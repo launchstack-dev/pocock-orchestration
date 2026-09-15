@@ -8,7 +8,10 @@ native GitHub dependencies read as no edges at all.
 
 from __future__ import annotations
 
+import json
+import os
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -637,3 +640,233 @@ def test_classify_returns_rows_ascending_by_id(f):
     rows = f.classify(issues, set(issues), local=True, landed=ORDERING_LANDED)
     ids = [row["id"] for row in rows]
     assert ids == sorted(ids), ids
+
+
+# --------------------------------------------------------------------------- #
+# The dirty-tree gate (#07)
+# --------------------------------------------------------------------------- #
+#
+# A dirty tree means a session is mid-ticket in that repo, so driving into it
+# races a human. `--scan` already skips such a repo; these pin the same guard
+# on the single-scope modes, at the subprocess seam because the contract being
+# added is an exit code.
+#
+# Every fixture here git-inits `tmp_path`: the other exit-code tests run in a
+# directory that is no repo at all, which is exactly the case the gate must not
+# fire on, and they keep covering it.
+
+
+def git_repo(root):
+    subprocess.run(
+        ["git", "init", "-q", str(root)], check=True, capture_output=True
+    )
+    return root
+
+
+def ready_ticket(root, feature="feat"):
+    return local_tracker(
+        root, feature, {"01-a.md": "# 01 — A\n\n**Status:** ready-for-agent\n"}
+    )
+
+
+def test_a_dirty_tree_refuses_with_its_own_exit_code(tmp_path):
+    """Not 3: there *is* work here, it is just not ours to take."""
+    ready_ticket(git_repo(tmp_path))
+    (tmp_path / "half_written.py").write_text("def unfinished(\n")
+    done = run_frontier(tmp_path, "--local", "feat")
+    assert done.returncode == 5, (done.returncode, done.stdout, done.stderr)
+
+
+def test_the_refusal_names_the_count_of_uncommitted_changes(tmp_path):
+    ready_ticket(git_repo(tmp_path))
+    for name in ("a.py", "b.py", "c.py"):
+        (tmp_path / name).write_text("x = 1\n")
+    done = run_frontier(tmp_path, "--local", "feat")
+    assert "3 uncommitted change(s)" in done.stderr, done.stderr
+
+
+def test_allow_dirty_downgrades_the_refusal_to_the_warning_it_printed_before(
+    tmp_path,
+):
+    ready_ticket(git_repo(tmp_path))
+    (tmp_path / "half_written.py").write_text("def unfinished(\n")
+    done = run_frontier(tmp_path, "--local", "feat", "--allow-dirty")
+    assert done.returncode == 0, (done.returncode, done.stderr)
+    assert "work looks in flight here" in done.stdout, done.stdout
+
+
+def test_dirt_confined_to_the_tracker_does_not_refuse(tmp_path):
+    """Claiming a ticket dirties `.scratch/`, so that cannot be a refusal.
+
+    Autopilot writes `Status: claimed` into the tracker and then wants the
+    next ticket; a gate that counted its own bookkeeping would refuse every
+    run after the first.
+    """
+    ready_ticket(git_repo(tmp_path))
+    done = run_frontier(tmp_path, "--local", "feat")
+    assert done.returncode == 0, (done.returncode, done.stderr)
+
+
+def test_scan_still_skips_a_dirty_repo_rather_than_refusing(tmp_path):
+    """`--scan` is over many repos, so one in flight is a skip, not a stop."""
+    root = tmp_path / "root"
+    repo = root / "repo-a"
+    (repo / "docs" / "agents").mkdir(parents=True)
+    (repo / "docs" / "agents" / "issue-tracker.md").write_text(
+        "# Issue tracker: Local Markdown\n"
+    )
+    git_repo(repo)
+    (repo / "half_written.py").write_text("def unfinished(\n")
+    done = run_frontier(repo, "--scan", "--roots", str(root))
+    assert done.returncode == 3, (done.returncode, done.stdout, done.stderr)
+    assert "repo-a" in done.stdout, done.stdout
+
+
+def test_dirt_outside_the_tracker_drops_tracker_paths_only(f):
+    paths = [
+        ".scratch/review-debt/issues/07-x.md",
+        ".scratch/",
+        "skills/autopilot/bin/frontier",
+        "scratch_pad.py",
+    ]
+    assert f.dirt_outside_tracker(paths) == [
+        "skills/autopilot/bin/frontier",
+        # Not `.scratch/`-prefixed, however much it reads like it.
+        "scratch_pad.py",
+    ]
+
+
+def test_dirty_paths_reports_a_rename_by_its_new_name(f, tmp_path, monkeypatch):
+    """Porcelain writes a rename as "orig -> new"; the arrow is not a path."""
+    git_repo(tmp_path)
+    (tmp_path / "old.py").write_text("x = 1\n")
+    for cmd in (
+        ["git", "add", "-A"],
+        ["git", "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "x"],
+        ["git", "mv", "old.py", "new.py"],
+    ):
+        subprocess.run(cmd, cwd=str(tmp_path), check=True, capture_output=True)
+    monkeypatch.chdir(tmp_path)
+    assert f.dirty_paths() == ["new.py"]
+
+
+def test_dirty_paths_is_empty_where_there_is_no_git_repo_at_all(
+    f, tmp_path, monkeypatch
+):
+    """The gate must not fire outside a repo, and git failing looks the same."""
+    monkeypatch.chdir(tmp_path)
+    assert f.dirty_paths() == []
+
+
+# --------------------------------------------------------------------------- #
+# One run, one definition of dirt
+# --------------------------------------------------------------------------- #
+#
+# The gate and the report used to read the tree separately: the gate filtered
+# `.scratch/` out, the report did not. So a tree dirty only in the tracker —
+# which is exactly what claiming a ticket leaves behind — produced a run that
+# exited 0 having declared the tree clean, and printed "work looks in flight
+# here" underneath it. Autopilot's own skill tells the driver to skip a repo
+# whose tree is dirty, so the two answers landed in the same consumer.
+#
+# These pin that the exit code and the printed figures agree, that the
+# bookkeeping half is still reported but labelled as not blocking, and that
+# `--json`'s fields mean what the text says.
+
+
+def test_tracker_only_dirt_does_not_report_work_in_flight(tmp_path):
+    """The run that exits 0 must not also say a session is mid-ticket here."""
+    ready_ticket(git_repo(tmp_path))
+    done = run_frontier(tmp_path, "--local", "feat")
+    assert done.returncode == 0, (done.returncode, done.stdout, done.stderr)
+    assert "work looks in flight" not in done.stdout, done.stdout
+
+
+def test_tracker_only_dirt_is_still_reported_as_bookkeeping(tmp_path):
+    """Nothing is hidden — the bookkeeping is named as what it is."""
+    ready_ticket(git_repo(tmp_path))
+    done = run_frontier(tmp_path, "--local", "feat")
+    assert "1 uncommitted change(s) in .scratch/ ticket bookkeeping" in done.stdout
+    assert "does not block a run" in done.stdout, done.stdout
+
+
+def test_source_dirt_is_labelled_as_source_and_blocks(tmp_path):
+    ready_ticket(git_repo(tmp_path))
+    (tmp_path / "half_written.py").write_text("def unfinished(\n")
+    blocked = run_frontier(tmp_path, "--local", "feat")
+    assert blocked.returncode == 5, (blocked.returncode, blocked.stderr)
+    assert "1 uncommitted change(s) in source" in blocked.stderr, blocked.stderr
+
+    forced = run_frontier(tmp_path, "--local", "feat", "--allow-dirty")
+    assert forced.returncode == 0, (forced.returncode, forced.stderr)
+    assert "1 uncommitted change(s) in source" in forced.stdout, forced.stdout
+    assert "work looks in flight here" in forced.stdout, forced.stdout
+    # Both halves, each saying which it is, in the same footer.
+    assert "1 uncommitted change(s) in .scratch/ ticket bookkeeping" in forced.stdout
+
+
+def test_json_dirty_files_is_the_source_count_and_agrees_with_the_text(tmp_path):
+    """`dirty_files` is the figure the gate refuses on, nothing wider."""
+    ready_ticket(git_repo(tmp_path))
+    for name in ("a.py", "b.py"):
+        (tmp_path / name).write_text("x = 1\n")
+    done = run_frontier(tmp_path, "--local", "feat", "--allow-dirty", "--json")
+    assert done.returncode == 0, (done.returncode, done.stderr)
+    payload = json.loads(done.stdout)
+    assert payload["dirty_files"] == 2, payload
+    assert payload["dirty_tracker_files"] == 1, payload
+
+    text = run_frontier(tmp_path, "--local", "feat", "--allow-dirty")
+    assert (
+        f"{payload['dirty_files']} uncommitted change(s) in source" in text.stdout
+    ), text.stdout
+    assert (
+        f"{payload['dirty_tracker_files']} uncommitted change(s) in "
+        f".scratch/ ticket bookkeeping" in text.stdout
+    ), text.stdout
+
+
+def test_json_dirty_files_is_zero_when_only_the_tracker_is_dirty(tmp_path):
+    """The exit code says clean, so the field a consumer gates on must too."""
+    ready_ticket(git_repo(tmp_path))
+    done = run_frontier(tmp_path, "--local", "feat", "--json")
+    assert done.returncode == 0, (done.returncode, done.stderr)
+    payload = json.loads(done.stdout)
+    assert payload["dirty_files"] == 0, payload
+    assert payload["dirty_tracker_files"] == 1, payload
+
+
+def git_shim(root):
+    """A `git` on PATH that logs its arguments and delegates to the real one."""
+    real = shutil.which("git")
+    assert real, "no git on PATH"
+    bin_dir = root / "shim-bin"
+    bin_dir.mkdir()
+    log = root / "git-calls.log"
+    shim = bin_dir / "git"
+    shim.write_text(
+        "#!/bin/sh\n"
+        f'printf "%s\\n" "$*" >> "{log}"\n'
+        f'exec "{real}" "$@"\n'
+    )
+    shim.chmod(0o755)
+    return bin_dir, log
+
+
+def test_git_status_is_consulted_once_per_run(tmp_path):
+    """Two readings of the tree are how the two answers diverged in the first
+    place; one reading is also one subprocess."""
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    ready_ticket(git_repo(repo))
+    (repo / "half_written.py").write_text("def unfinished(\n")
+    bin_dir, log = git_shim(tmp_path)
+    env = {**os.environ, "PATH": f"{bin_dir}:{os.environ['PATH']}"}
+    done = subprocess.run(
+        [sys.executable, str(FRONTIER), "--local", "feat", "--allow-dirty"],
+        cwd=str(repo), capture_output=True, text=True, env=env,
+    )
+    assert done.returncode == 0, (done.returncode, done.stderr)
+    calls = [line for line in log.read_text().splitlines() if line.strip()]
+    statuses = [line for line in calls if "status --porcelain" in line]
+    assert statuses == ["status --porcelain"], calls

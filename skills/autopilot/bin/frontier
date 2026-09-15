@@ -12,8 +12,16 @@ Usage:
   frontier --scan               # every configured repo under the scan roots
   frontier --scan --roots A,B   # scan roots other than ~/Projects
   frontier ... --json           # structured output
+  frontier ... --allow-dirty    # drive anyway when the tree is dirty
 
-Exit codes: 0 frontier non-empty · 3 nothing workable · 4 tracker unreadable.
+`--json` reports the working tree as two counts, matching the two lines the
+text report prints: `dirty_files` is uncommitted changes **in source** — the
+figure the dirty gate refuses on, so a non-zero one with exit 0 means
+`--allow-dirty` — and `dirty_tracker_files` is uncommitted changes under
+`.scratch/`, autopilot's own ticket bookkeeping, which never blocks a run.
+
+Exit codes: 0 frontier non-empty · 3 nothing workable · 4 tracker unreadable ·
+5 working tree dirty (single-scope modes; see `refuse_if_dirty`).
 """
 
 from __future__ import annotations
@@ -24,7 +32,7 @@ import os
 import re
 import subprocess
 import sys
-from typing import NoReturn, TypedDict
+from typing import NamedTuple, NoReturn, TypedDict
 
 # A blocking edge: "#12", tolerating the "- #12 (why)" list form to-tickets emits.
 REF = re.compile(r"#(\d+)")
@@ -204,15 +212,102 @@ def landed_refs(limit: int = 300, known_issues: set[int] | None = None) -> set[i
     return refs
 
 
-def dirty_tree() -> int:
+# Refusing to drive into someone's session is its own outcome, so it gets its
+# own code: a caller has to tell "no work here" (3) and "tracker unreadable"
+# (4) from "there is work here, but not yours to take".
+EXIT_DIRTY = 5
+
+# Everything the local tracker writes lives under here. Claiming a ticket edits
+# a file in it, so a tree dirty only in the tracker is autopilot's own
+# bookkeeping rather than a human mid-edit, and must not stop the next ticket.
+TRACKER_PREFIX = ".scratch/"
+
+
+def dirty_paths() -> list[str]:
+    """Paths `git status` reports as changed, relative to the repo root.
+
+    Empty when git fails — which is also exactly how a directory that is no
+    git repo at all looks. `frontier` runs from arbitrary places, and the
+    absence of a repo is not a reason to refuse anything.
+    """
     try:
         out = subprocess.run(
             ["git", "status", "--porcelain"],
             capture_output=True, text=True, check=True,
         ).stdout
     except (FileNotFoundError, subprocess.CalledProcessError):
-        return 0
-    return len([line for line in out.splitlines() if line.strip()])
+        return []
+    paths = []
+    for line in out.splitlines():
+        if not line.strip():
+            continue
+        # "XY path", or "XY orig -> new" for a rename, where the new name is
+        # the one on disk. A path with odd characters comes back quoted.
+        paths.append(line[3:].split(" -> ")[-1].strip().strip('"'))
+    return paths
+
+
+def dirt_outside_tracker(paths: list[str]) -> list[str]:
+    """The changes that mean a human, not autopilot's own bookkeeping."""
+    return [path for path in paths if not path.startswith(TRACKER_PREFIX)]
+
+
+class Dirt(NamedTuple):
+    """One run's single reading of the working tree, split by what it means.
+
+    `git status` is asked two different questions here and they have different
+    answers: the gate asks "is a human mid-edit in source?", the report asks
+    "is anything uncommitted?". Answering both with one number is what let a
+    run declare the tree clean, drive on, and print "work looks in flight" in
+    the same breath. So the reading is taken once, kept in halves, and every
+    place that prints a half says which half it is.
+
+    The halves are complements by construction — `tracker` is whatever
+    `dirt_outside_tracker` did not claim — so the two can never disagree
+    about a path or double-count one.
+    """
+
+    blocking: list[str]
+    tracker: list[str]
+
+    @classmethod
+    def read(cls) -> Dirt:
+        """Shell out to `git status` once, for the whole run."""
+        paths = dirty_paths()
+        blocking = dirt_outside_tracker(paths)
+        outside = set(blocking)
+        return cls(blocking, [p for p in paths if p not in outside])
+
+
+def dirt_label(count: int, *, tracker: bool) -> str:
+    """A count of dirt that says, in words, which dirt it counted.
+
+    Blocking dirt and bookkeeping dirt are both legitimate things to report
+    and mean opposite things for whether a run may proceed, so a reader must
+    be able to tell them apart without knowing that `.scratch/` is carved out.
+    """
+    where = f"{TRACKER_PREFIX} ticket bookkeeping" if tracker else "source"
+    return f"{count} uncommitted change(s) in {where}"
+
+
+def refuse_if_dirty(allow_dirty: bool, dirt: Dirt) -> None:
+    """Stop a single-scope run before it drives into someone else's session.
+
+    A dirty tree means work is in flight in this repo, and `frontier` is what
+    autopilot consults to decide what to drive — so driving anyway races a
+    human. `--scan` never calls this: a run over many repos reports the dirty
+    one as in flight and carries on with the rest, which is the right move
+    there and the wrong one when the run was scoped to this repo alone.
+
+    `--allow-dirty` downgrades the refusal to the trailing warning it has
+    always printed, for the caller who knows the dirt is theirs.
+    """
+    if allow_dirty:
+        return
+    if dirt.blocking:
+        die(f"working tree has {dirt_label(len(dirt.blocking), tracker=False)}"
+            f" — work looks in flight here. Commit, stash, or re-run with "
+            f"--allow-dirty.", EXIT_DIRTY)
 
 
 class Deps:
@@ -439,7 +534,9 @@ def scan_repo(repo: str, label: str) -> dict:
 
         landed = landed_refs(known_issues=set(issues))
         deps = Deps()
-        entry["dirty"] = dirty_tree()
+        repo_dirt = Dirt.read()
+        entry["dirty"] = len(repo_dirt.blocking)
+        entry["dirty_tracker"] = len(repo_dirt.tracker)
 
         claimed: set[int] = set()
         for scope_title, scope in scopes_in(issues, label):
@@ -465,10 +562,16 @@ def print_scan(report: list[dict], total: int) -> None:
             print(f"\n## {repo_name}  ({repo_entry.get('note', 'nothing open')})")
             continue
         in_flight = (
-            f"  — {repo_entry['dirty']} uncommitted change(s), work in flight"
+            f"  — {dirt_label(repo_entry['dirty'], tracker=False)}, "
+            f"work in flight"
             if repo_entry.get("dirty") else ""
         )
-        print(f"\n## {repo_name}  [{repo_entry['tracker']}]{in_flight}")
+        bookkeeping = (
+            f"  — {dirt_label(repo_entry['dirty_tracker'], tracker=True)}"
+            if repo_entry.get("dirty_tracker") else ""
+        )
+        print(f"\n## {repo_name}  [{repo_entry['tracker']}]"
+              f"{in_flight}{bookkeeping}")
         for scope in repo_entry["scopes"]:
             # Account for every ticket, so none disappears without a reason.
             tally = ", ".join(
@@ -717,6 +820,11 @@ def run(args: argparse.Namespace) -> int:
         )
         return scan(roots, args.label, args.as_json)
 
+    # One reading of the tree for the whole run: the gate and the report
+    # must not be able to disagree about what is dirty (see `Dirt`).
+    dirt = Dirt.read()
+    refuse_if_dirty(args.allow_dirty, dirt)
+
     use_local = bool(args.local)
     issues = load_local(args.local) if use_local else load_github()
     if not issues:
@@ -737,7 +845,6 @@ def run(args: argparse.Namespace) -> int:
     # all — which is also why `landed_refs` is never called here without a
     # `known_issues` set to corroborate bare candidates against.
     landed = set() if use_local else landed_refs(known_issues=set(issues))
-    dirty = dirty_tree()
 
     deps = None if use_local else Deps()
     found = frontier_of(issues, scope, local=use_local, landed=landed, deps=deps)
@@ -746,20 +853,27 @@ def run(args: argparse.Namespace) -> int:
         print(json.dumps(
             {
                 "scope": title,
-                "dirty_files": dirty,
+                # `dirty_files` is the blocking count — uncommitted
+                # changes in source, the same figure the gate refuses
+                # on and the text reports as work in flight. Dirt
+                # confined to the tracker is counted separately in
+                # `dirty_tracker_files`: it is autopilot's own
+                # bookkeeping and never blocks a run.
+                "dirty_files": len(dirt.blocking),
+                "dirty_tracker_files": len(dirt.tracker),
                 **found.buckets,
                 "excluded_parents": sorted(found.excluded),
             },
             indent=2,
         ))
     else:
-        print_frontier(title, found, deps, dirty)
+        print_frontier(title, found, deps, dirt)
 
     return 0 if found.frontier else 3
 
 
 def print_frontier(
-    title: str, found: Frontier, deps: Deps | None, dirty: int
+    title: str, found: Frontier, deps: Deps | None, dirt: Dirt
 ) -> None:
     print(f"# scope: {title}")
     for row in found.ordered:
@@ -782,9 +896,25 @@ def print_frontier(
         print("# WARNING: the issue-dependencies API is unavailable here, so "
               "only text `## Blocked by` edges were read — the graph may be "
               "incomplete")
-    if dirty:
-        print(f"# working tree has {dirty} uncommitted change(s) — "
+    print_dirt(dirt)
+
+
+def print_dirt(dirt: Dirt) -> None:
+    """Report both readings of the tree, each saying which one it is.
+
+    Only the first line is the one the exit code agrees with: dirt in source
+    is what the gate refuses on, so a run that prints it and still exits 0 was
+    let through by `--allow-dirty`. The second line exists so that bookkeeping
+    dirt is not hidden either, and says in words that it does not block.
+    """
+    if dirt.blocking:
+        print(f"# working tree: "
+              f"{dirt_label(len(dirt.blocking), tracker=False)} — "
               f"work looks in flight here")
+    if dirt.tracker:
+        print(f"# working tree: "
+              f"{dirt_label(len(dirt.tracker), tracker=True)} — "
+              f"autopilot's own, does not block a run")
 
 
 def main() -> NoReturn:
@@ -795,6 +925,7 @@ def main() -> NoReturn:
     parser.add_argument("--scan", action="store_true")
     parser.add_argument("--roots")
     parser.add_argument("--json", action="store_true", dest="as_json")
+    parser.add_argument("--allow-dirty", action="store_true")
     try:
         sys.exit(run(parser.parse_args()))
     except TrackerError as err:

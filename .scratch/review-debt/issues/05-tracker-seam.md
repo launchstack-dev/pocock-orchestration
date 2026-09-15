@@ -8,6 +8,13 @@ The same switch on tracker kind is written in three places today: choosing the
 loader, choosing how edges are read, and choosing whether commit-derived LANDED
 applies. One seam retires all three.
 
+The #04 review named the clump precisely, and `frontier_of`'s own docstring
+concedes it: `local`, `landed` and `deps` are one concept — the tracker —
+travelling as three parameters, so the signature reads
+`frontier_of(issues, scope, local, landed=None, deps=None, taken=None)` where
+`frontier_of(issues, tracker, scope, taken=None)` would do. `taken` and `scope`
+genuinely are per-call, so they stay.
+
 Use `/codebase-design` for the vocabulary before choosing where the seam goes.
 
 **Blocked by:** 04

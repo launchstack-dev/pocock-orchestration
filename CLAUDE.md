@@ -10,8 +10,8 @@ are live immediately — there is no build or install step.
 
 - `python3 -m pytest -q` runs the tests. They pin the frontier's status
   precedence and edge parsing, which is the safety story of the whole skill.
-- `ruff check skills/autopilot/bin/frontier` — 9 known findings are being worked
-  through as the tickets in `.scratch/review-debt/`.
+- `ruff check skills/autopilot/bin/frontier` reports clean, and should stay
+  that way. Remaining work is tracked as tickets in `.scratch/review-debt/`.
 - `bin/frontier` is extensionless so it can run as `frontier`. Avoid
   `py_compile` on it: it leaves a `frontiercpython-*.pyc` that shadows the
   source and can make tests pass or fail against stale bytecode.

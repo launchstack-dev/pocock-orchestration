@@ -536,3 +536,25 @@ def test_exit_4_and_one_error_line_when_the_tracker_is_unreadable(tmp_path):
     assert done.stderr.splitlines() == [
         "frontier: no local tracker at .scratch/no-such-feature/issues"
     ]
+
+
+def test_map_zero_selects_map_mode(tmp_path):
+    """`--map 0` is an argument that was *given*, not one that is truthy.
+
+    Issue #0 cannot exist on GitHub, so this pins the dispatch rule rather
+    than a live queue: with a truthiness test the run silently reports the
+    local queue instead of the map, and ticket 02 — no parent at all — shows
+    up as workable.
+    """
+    local_tracker(
+        tmp_path,
+        "feat",
+        {
+            "01-a.md": "# 01 — A\n\n**Status:** ready-for-agent\n\nPart of #0\n",
+            "02-b.md": "# 02 — B\n\n**Status:** ready-for-agent\n",
+        },
+    )
+    done = run_frontier(tmp_path, "--local", "feat", "--map", "0")
+    assert done.stdout.splitlines()[0] == "# scope: map #0", done.stdout
+    listed = re.findall(r"^FRONTIER\s+#(\d+)", done.stdout, re.MULTILINE)
+    assert listed == ["1"], done.stdout

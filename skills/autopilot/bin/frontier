@@ -322,7 +322,8 @@ def load_local(feature: str) -> dict[int, Ticket]:
         if not numbered:
             continue
         num = int(numbered.group(1))
-        body = open(os.path.join(root, name), encoding="utf-8").read()
+        with open(os.path.join(root, name), encoding="utf-8") as handle:
+            body = handle.read()
         status_match = STATUS.search(body)
         raw_status = (
             status_match.group(1).strip().lower()
@@ -372,7 +373,8 @@ DEFAULT_ROOTS = [os.path.expanduser("~/Projects")]
 def tracker_kind(repo: str) -> str:
     """Which tracker the setup skill configured, read from its own output."""
     try:
-        head = open(os.path.join(repo, CONFIG), encoding="utf-8").read(400)
+        with open(os.path.join(repo, CONFIG), encoding="utf-8") as handle:
+            head = handle.read(400)
     except OSError:
         return "unknown"
     first = head.splitlines()[0] if head else ""
@@ -634,7 +636,8 @@ def run(args: argparse.Namespace) -> int:
 
     open_ids = {num for num, ticket in issues.items() if ticket["state"] == "OPEN"}
 
-    if args.map:
+    # Presence, not truth: `--map 0` is a map that was asked for.
+    if args.map is not None:
         candidates = map_children(args.map, issues) & open_ids
         scope = f"map #{args.map}"
     elif use_local:

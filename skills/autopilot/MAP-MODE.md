@@ -96,7 +96,8 @@ research ticket, `prototype/<name>` for a prototype.
 
 Follow the map's own protocol, in this order:
 
-1. Post the answer as a resolution comment on the ticket
+1. Post the answer as a resolution comment on the ticket, opening with the
+   disclaimer from [SKILL.md](SKILL.md) Step 3
 2. Close the ticket
 3. Append a **context pointer** — a one-line gist plus the link — to the map's
    `## Decisions so far`

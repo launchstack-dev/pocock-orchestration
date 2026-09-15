@@ -66,7 +66,19 @@ class Ticket(_TicketBase, total=False):
     path: str
 
 
+class TrackerError(Exception):
+    """The tracker could not be read.
+
+    Raised by the tracker readers rather than exiting, because some callers
+    recover: `map_children` falls back to inferring children from bodies, and
+    `scan` notes one unreadable repo and carries on with the rest. Only `main`
+    turns an unhandled one into an exit, so a recovered failure never reaches
+    stderr at all.
+    """
+
+
 def die(msg: str, code: int = 4) -> NoReturn:
+    """Stop for a failure no caller can recover from."""
     print(f"frontier: {msg}", file=sys.stderr)
     sys.exit(code)
 
@@ -77,9 +89,9 @@ def gh_json(args: list[str]) -> object:
             ["gh", *args], capture_output=True, text=True, check=True
         ).stdout
     except FileNotFoundError:
-        die("`gh` not found. Install the GitHub CLI or use --local.")
+        raise TrackerError("`gh` not found. Install the GitHub CLI or use --local.")
     except subprocess.CalledProcessError as err:
-        die(f"gh {' '.join(args)} failed: {err.stderr.strip()}")
+        raise TrackerError(f"gh {' '.join(args)} failed: {err.stderr.strip()}")
     return json.loads(out or "[]")
 
 
@@ -126,7 +138,7 @@ def load_github() -> dict[int, Ticket]:
         ]
     )
     if not isinstance(rows, list):
-        die("unexpected gh output")
+        raise TrackerError("unexpected gh output")
     return {
         row["number"]: {
             "id": row["number"],
@@ -249,7 +261,7 @@ def map_children(map_id: int, issues: dict[int, Ticket]) -> set[int]:
         )
         if isinstance(rows, list):
             kids = {int(n) for n in rows}
-    except SystemExit:
+    except TrackerError:
         kids = set()
     if not kids:
         kids = {
@@ -301,7 +313,7 @@ def split_status(raw: str) -> tuple[str, str]:
 def load_local(feature: str) -> dict[int, Ticket]:
     root = os.path.join(".scratch", feature, "issues")
     if not os.path.isdir(root):
-        die(f"no local tracker at {root}")
+        raise TrackerError(f"no local tracker at {root}")
     issues: dict[int, Ticket] = {}
     for name in sorted(os.listdir(root)):
         if not name.endswith(".md"):
@@ -426,7 +438,7 @@ def scan(roots: list[str], label: str, as_json: bool) -> int:
             os.chdir(repo)
             try:
                 issues = load_github()
-            except SystemExit:
+            except TrackerError:
                 entry["note"] = "tracker unreadable"
                 report.append(entry)
                 continue
@@ -601,23 +613,19 @@ def classify(
     return out
 
 
-def main() -> NoReturn:
-    parser = argparse.ArgumentParser(add_help=True)
-    parser.add_argument("--label", default="ready-for-agent")
-    parser.add_argument("--map", type=int)
-    parser.add_argument("--local")
-    parser.add_argument("--scan", action="store_true")
-    parser.add_argument("--roots")
-    parser.add_argument("--json", action="store_true", dest="as_json")
-    args = parser.parse_args()
+def run(args: argparse.Namespace) -> int:
+    """Compute and print one frontier, returning its exit code.
 
+    Raises `TrackerError` when the tracker cannot be read; `main` is the single
+    place that turns one into an exit.
+    """
     if args.scan:
         roots = (
             [os.path.expanduser(r.strip()) for r in args.roots.split(",")]
             if args.roots
             else DEFAULT_ROOTS
         )
-        sys.exit(scan(roots, args.label, args.as_json))
+        return scan(roots, args.label, args.as_json)
 
     use_local = bool(args.local)
     issues = load_local(args.local) if use_local else load_github()
@@ -705,7 +713,22 @@ def main() -> NoReturn:
             print(f"# working tree has {dirty} uncommitted change(s) — "
                   f"work looks in flight here")
 
-    sys.exit(0 if frontier else 3)
+    return 0 if frontier else 3
+
+
+def main() -> NoReturn:
+    parser = argparse.ArgumentParser(add_help=True)
+    parser.add_argument("--label", default="ready-for-agent")
+    parser.add_argument("--map", type=int)
+    parser.add_argument("--local")
+    parser.add_argument("--scan", action="store_true")
+    parser.add_argument("--roots")
+    parser.add_argument("--json", action="store_true", dest="as_json")
+    try:
+        sys.exit(run(parser.parse_args()))
+    except TrackerError as err:
+        # The one place an unreadable tracker reaches stderr.
+        die(str(err))
 
 
 if __name__ == "__main__":

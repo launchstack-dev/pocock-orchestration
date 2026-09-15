@@ -9,9 +9,22 @@ native GitHub dependencies read as no edges at all.
 from __future__ import annotations
 
 import re
+import subprocess
+import sys
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+
+FRONTIER = Path(__file__).resolve().parents[1] / "skills/autopilot/bin/frontier"
+
+
+def run_frontier(cwd, *args):
+    """Run the script as a process, so exit codes are the real contract."""
+    return subprocess.run(
+        [sys.executable, str(FRONTIER), *args],
+        cwd=str(cwd), capture_output=True, text=True,
+    )
 
 
 def gh(num, *, state="OPEN", body="", labels=("ready-for-agent",), assignees=(),
@@ -409,3 +422,117 @@ def test_landed_outranks_held(f):
 def test_wayfinder_type_is_surfaced(f):
     issues = {1: gh(1, labels=("wayfinder:prototype", "bug"))}
     assert f.classify(issues, {1}, local=False)[0]["type"] == "wayfinder:prototype"
+
+
+# --------------------------------------------------------------------------- #
+# Tracker failure is an error the caller handles, not an exit
+# --------------------------------------------------------------------------- #
+#
+# Both recoveries below used to `except SystemExit`, which meant `die()` had
+# already printed `frontier: ...` to stderr before the program carried on: the
+# user saw an error the program went on to treat as handled. They also swallowed
+# any SystemExit, including one raised for an unrelated reason deeper down.
+
+
+def stub_gh_failure(monkeypatch, f, stderr="not a git repository"):
+    """Make every `gh` call fail the way an unreadable tracker does."""
+
+    def fake_run(cmd, *args, **kwargs):
+        raise f.subprocess.CalledProcessError(1, cmd, output="", stderr=stderr)
+
+    monkeypatch.setattr(f.subprocess, "run", fake_run)
+
+
+def github_repo(root, name="repo-a"):
+    """A directory `discover` recognises as a GitHub-tracker repo."""
+    repo = root / name
+    (repo / ".git").mkdir(parents=True)
+    config = repo / "docs" / "agents"
+    config.mkdir(parents=True)
+    (config / "issue-tracker.md").write_text("# Issue tracker: GitHub\n")
+    return repo
+
+
+def test_gh_json_raises_tracker_error_and_prints_nothing(f, monkeypatch, capsys):
+    stub_gh_failure(monkeypatch, f)
+    with pytest.raises(f.TrackerError):
+        f.gh_json(["issue", "list"])
+    assert capsys.readouterr().err == ""
+
+
+def test_missing_gh_raises_tracker_error(f, monkeypatch):
+    def fake_run(cmd, *args, **kwargs):
+        raise FileNotFoundError(cmd)
+
+    monkeypatch.setattr(f.subprocess, "run", fake_run)
+    with pytest.raises(f.TrackerError):
+        f.gh_json(["issue", "list"])
+
+
+def test_load_local_missing_tracker_raises_tracker_error(f, tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    with pytest.raises(f.TrackerError):
+        f.load_local("no-such-feature")
+
+
+def test_map_children_falls_back_to_body_inference(f, monkeypatch, capsys):
+    """The legitimate recovery: no sub-issue API, so infer from `Part of #N`."""
+    stub_gh_failure(monkeypatch, f)
+    issues = {5: gh(5, body="Part of #79\n"), 6: gh(6, body="Part of #80\n")}
+    assert f.map_children(79, issues) == {5}
+    assert capsys.readouterr().err == ""
+
+
+def test_scan_notes_an_unreadable_repo_with_no_stray_error_line(
+    f, tmp_path, monkeypatch, capsys
+):
+    github_repo(tmp_path)
+    stub_gh_failure(monkeypatch, f)
+    code = f.scan([str(tmp_path)], "ready-for-agent", False)
+    captured = capsys.readouterr()
+    assert code == 3
+    assert "tracker unreadable" in captured.out
+    assert captured.err == ""
+
+
+def test_scan_leaves_the_working_directory_where_it_found_it(
+    f, tmp_path, monkeypatch
+):
+    github_repo(tmp_path)
+    stub_gh_failure(monkeypatch, f)
+    monkeypatch.chdir(tmp_path)
+    f.scan([str(tmp_path)], "ready-for-agent", True)
+    assert f.os.getcwd() == f.os.path.realpath(str(tmp_path))
+
+
+# --- Exit codes: 0 workable, 3 nothing workable, 4 tracker unreadable ----- #
+
+
+def local_tracker(root, feature, files):
+    issues = root / ".scratch" / feature / "issues"
+    issues.mkdir(parents=True)
+    for name, text in files.items():
+        (issues / name).write_text(text)
+    return root
+
+
+def test_exit_0_when_the_frontier_is_non_empty(tmp_path):
+    local_tracker(
+        tmp_path, "feat", {"01-a.md": "# 01 — A\n\n**Status:** ready-for-agent\n"}
+    )
+    done = run_frontier(tmp_path, "--local", "feat")
+    assert done.returncode == 0, done.stderr
+
+
+def test_exit_3_when_nothing_is_workable(tmp_path):
+    local_tracker(tmp_path, "feat", {"01-a.md": "# 01 — A\n\n**Status:** resolved\n"})
+    done = run_frontier(tmp_path, "--local", "feat")
+    assert done.returncode == 3, done.stderr
+
+
+def test_exit_4_and_one_error_line_when_the_tracker_is_unreadable(tmp_path):
+    done = run_frontier(tmp_path, "--local", "no-such-feature")
+    assert done.returncode == 4
+    assert done.stderr.splitlines() == [
+        "frontier: no local tracker at .scratch/no-such-feature/issues"
+    ]

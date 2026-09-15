@@ -22,11 +22,12 @@ import pytest
 FRONTIER = Path(__file__).resolve().parents[1] / "skills/autopilot/bin/frontier"
 
 
-def run_frontier(cwd, *args):
+def run_frontier(cwd, *args, env=None):
     """Run the script as a process, so exit codes are the real contract."""
     return subprocess.run(
         [sys.executable, str(FRONTIER), *args],
         cwd=str(cwd), capture_output=True, text=True,
+        env={**os.environ, **env} if env else None,
     )
 
 
@@ -446,6 +447,15 @@ def stub_gh_failure(monkeypatch, f, stderr="not a git repository"):
     monkeypatch.setattr(f.subprocess, "run", fake_run)
 
 
+def stub_gh_output(monkeypatch, f, payload):
+    """Make every `gh` call succeed, returning `payload` as JSON."""
+
+    def fake_run(cmd, *args, **kwargs):
+        return SimpleNamespace(stdout=json.dumps(payload), stderr="", returncode=0)
+
+    monkeypatch.setattr(f.subprocess, "run", fake_run)
+
+
 def github_repo(root, name="repo-a"):
     """A directory `discover` recognises as a GitHub-tracker repo."""
     repo = root / name
@@ -484,6 +494,33 @@ def test_map_children_falls_back_to_body_inference(f, monkeypatch, capsys):
     issues = {5: gh(5, body="Part of #79\n"), 6: gh(6, body="Part of #80\n")}
     assert f.map_children(79, issues) == {5}
     assert capsys.readouterr().err == ""
+
+
+def test_map_children_authoritative_empty_infers_nothing(f, monkeypatch):
+    """A map the API says has no children is childless, not unread.
+
+    The fail-open shape: with `if not kids:` an empty *answer* is
+    indistinguishable from a failed call, so a genuinely childless map
+    collects every ticket whose body happens to say `Part of #79` — tickets
+    the map's own sub-issue list does not claim.
+    """
+    stub_gh_output(monkeypatch, f, [])
+    issues = {5: gh(5, body="Part of #79\n"), 6: gh(6, body="Part of #80\n")}
+    assert f.map_children(79, issues) == set()
+
+
+def test_map_children_uses_the_api_answer_when_it_has_one(f, monkeypatch):
+    """The non-empty case still comes from the API, not from bodies."""
+    stub_gh_output(monkeypatch, f, [6])
+    issues = {5: gh(5, body="Part of #79\n"), 6: gh(6, body="Part of #80\n")}
+    assert f.map_children(79, issues) == {6}
+
+
+def test_map_children_falls_back_when_the_api_answer_is_unreadable(f, monkeypatch):
+    """A payload that is not a list is a failure, not an empty answer."""
+    stub_gh_output(monkeypatch, f, {"message": "Not Found"})
+    issues = {5: gh(5, body="Part of #79\n"), 6: gh(6, body="Part of #80\n")}
+    assert f.map_children(79, issues) == {5}
 
 
 def test_scan_notes_an_unreadable_repo_with_no_stray_error_line(
@@ -561,6 +598,98 @@ def test_map_zero_selects_map_mode(tmp_path):
     assert done.stdout.splitlines()[0] == "# scope: map #0", done.stdout
     listed = re.findall(r"^FRONTIER\s+#(\d+)", done.stdout, re.MULTILINE)
     assert listed == ["1"], done.stdout
+
+
+# --- Empty option values are usage errors (exit 2), never a mode switch --- #
+#
+# `--local ""` and `--roots ""` are presence-versus-truth the other way round
+# from `--map 0`: the value was given but is empty, and a truthiness test reads
+# that as "not given" and silently picks the *other* mode. `--local ""` is the
+# fail-open one — it reads GitHub, a different tracker entirely. argparse
+# rejects both at parse time, so they exit 2 with a usage line on stderr.
+
+
+def homeless(tmp_path):
+    """Env that keeps a default-roots scan away from the real ~/Projects.
+
+    `DEFAULT_ROOTS` is `~/Projects`, so a test that asserts `--roots ""` no
+    longer falls back to it has to be able to tell a fallback apart from a
+    refusal without walking the developer's actual checkouts.
+    """
+    return {"HOME": str(tmp_path)}
+
+
+def test_empty_local_is_a_usage_error_not_github_mode(tmp_path):
+    """The fail-open case: the user asked for the local tracker.
+
+    Reading GitHub instead reports a frontier from the wrong place — and in a
+    repo that has a remote it does so without an error.
+    """
+    local_tracker(
+        tmp_path, "feat", {"01-a.md": "# 01 — A\n\n**Status:** ready-for-agent\n"}
+    )
+    done = run_frontier(tmp_path, "--local", "", env=homeless(tmp_path))
+    assert done.returncode == 2, done.stdout + done.stderr
+    assert "--local" in done.stderr
+
+
+def test_empty_roots_is_a_usage_error_not_the_default_scan(tmp_path):
+    done = run_frontier(tmp_path, "--scan", "--roots", "", env=homeless(tmp_path))
+    assert done.returncode == 2, done.stdout + done.stderr
+    assert "--roots" in done.stderr
+
+
+@pytest.mark.parametrize("value", [",,", " ", "  ,  "])
+def test_roots_that_split_into_empty_entries_are_refused(tmp_path, value):
+    """Splitting is where `--roots ",,"` stops looking empty and starts
+    looking like a list of directories named "".
+    """
+    done = run_frontier(tmp_path, "--scan", "--roots", value, env=homeless(tmp_path))
+    assert done.returncode == 2, done.stdout + done.stderr
+    assert "--roots" in done.stderr
+
+
+def test_an_empty_entry_among_valid_roots_is_refused(tmp_path):
+    """Not dropped: an empty entry is a silent no-op.
+
+    `discover` guards every root with `os.path.isdir`, and `""` is not a
+    directory, so the entry scans nothing. `--roots "$A,$B"` with `$B` unset
+    would cover one root while the user asked for two and report the shortfall
+    nowhere. Refusing is the only way the malformed input is visible.
+    """
+    done = run_frontier(
+        tmp_path, "--scan", "--roots", f"{tmp_path},", env=homeless(tmp_path)
+    )
+    assert done.returncode == 2, done.stdout + done.stderr
+    assert "--roots" in done.stderr
+
+
+def test_roots_with_real_directories_still_scans_them(tmp_path):
+    """The refusals above must not have made every `--roots` value a failure."""
+    (tmp_path / "empty-root").mkdir()
+    done = run_frontier(
+        tmp_path, "--scan", "--roots", str(tmp_path / "empty-root"),
+        env=homeless(tmp_path),
+    )
+    assert done.returncode == 3, done.stdout + done.stderr
+
+
+def test_scan_roots_expands_a_leading_tilde(f, tmp_path, monkeypatch):
+    """`~` expansion is `scan_roots`' job since #12, and nothing re-does it.
+
+    It used to live in `run`; moving it here left the behaviour untested, and
+    an unexpanded root fails the same silent way an empty one does — `discover`
+    guards on `os.path.isdir`, a literal `"~/Projects"` is not a directory, so
+    the root scans nothing and says nothing. Asserted against `scan_roots`
+    directly because that is where the expansion is, and with `HOME` pointed at
+    `tmp_path` because `expanduser` reads it on POSIX — the real home's shape
+    is then irrelevant.
+    """
+    monkeypatch.setenv("HOME", str(tmp_path))
+    assert f.scan_roots("~/Projects") == [str(tmp_path / "Projects")]
+    assert f.scan_roots(f"~/a,{tmp_path}") == [
+        str(tmp_path / "a"), str(tmp_path)
+    ]
 
 
 # --------------------------------------------------------------------------- #

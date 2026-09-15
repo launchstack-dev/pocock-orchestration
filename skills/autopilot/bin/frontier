@@ -20,8 +20,11 @@ figure the dirty gate refuses on, so a non-zero one with exit 0 means
 `--allow-dirty` — and `dirty_tracker_files` is uncommitted changes under
 `.scratch/`, autopilot's own ticket bookkeeping, which never blocks a run.
 
-Exit codes: 0 frontier non-empty · 3 nothing workable · 4 tracker unreadable ·
-5 working tree dirty (single-scope modes; see `refuse_if_dirty`).
+Exit codes: 0 frontier non-empty · 2 usage error · 3 nothing workable ·
+4 tracker unreadable · 5 working tree dirty (single-scope modes; see
+`refuse_if_dirty`). 2 is argparse's own: an empty `--local` or `--roots` value
+is refused at parse time rather than read as "not given" (see `feature_name`
+and `scan_roots`).
 """
 
 from __future__ import annotations
@@ -346,25 +349,35 @@ class Deps:
         return refs
 
 
+def children_by_body(map_id: int, issues: dict[int, Ticket]) -> set[int]:
+    """Children inferred from `Part of #N` lines — the recovery, not the answer."""
+    return {
+        num
+        for num, ticket in issues.items()
+        if map_id in parents_in(ticket["body"])
+    }
+
+
 def map_children(map_id: int, issues: dict[int, Ticket]) -> set[int]:
-    """Children of a map: the sub-issue API, falling back to body inference."""
-    kids: set[int] = set()
+    """Children of a map: the sub-issue API, falling back to body inference.
+
+    The fallback fires only when the API could not be *read* — it raised, or
+    answered with something that is not a list. An API that answers with an
+    empty list has told us the map is childless, which is an empty frontier;
+    treating that as a failure (`if not kids:`) would hand a childless map
+    every ticket whose body happens to name it, which its own sub-issue list
+    does not claim.
+    """
     try:
         rows = gh_json(
             ["api", f"repos/:owner/:repo/issues/{map_id}/sub_issues",
              "--jq", "[.[].number]"]
         )
-        if isinstance(rows, list):
-            kids = {int(n) for n in rows}
     except TrackerError:
-        kids = set()
-    if not kids:
-        kids = {
-            num
-            for num, ticket in issues.items()
-            if map_id in parents_in(ticket["body"])
-        }
-    return kids
+        return children_by_body(map_id, issues)
+    if not isinstance(rows, list):
+        return children_by_body(map_id, issues)
+    return {int(n) for n in rows}
 
 
 # --------------------------------------------------------------------------- #
@@ -745,7 +758,7 @@ def classify(
     Rows come back ascending by id. `Frontier` re-sorts rather than trust that,
     but callers reading these rows directly still get a stable order.
     """
-    landed = landed or set()
+    landed = set() if landed is None else landed
     out: list[dict] = []
     for num in sorted(candidates):
         ticket = issues[num]
@@ -813,11 +826,8 @@ def run(args: argparse.Namespace) -> int:
     place that turns one into an exit.
     """
     if args.scan:
-        roots = (
-            [os.path.expanduser(r.strip()) for r in args.roots.split(",")]
-            if args.roots
-            else DEFAULT_ROOTS
-        )
+        # `--roots` arrives already split and expanded by `scan_roots`.
+        roots = DEFAULT_ROOTS if args.roots is None else args.roots
         return scan(roots, args.label, args.as_json)
 
     # One reading of the tree for the whole run: the gate and the report
@@ -825,7 +835,9 @@ def run(args: argparse.Namespace) -> int:
     dirt = Dirt.read()
     refuse_if_dirty(args.allow_dirty, dirt)
 
-    use_local = bool(args.local)
+    # Presence, not truth, in both directions: `--local ""` never reaches
+    # here (`feature_name` refuses it), and any name that does is local mode.
+    use_local = args.local is not None
     issues = load_local(args.local) if use_local else load_github()
     if not issues:
         die("tracker holds no issues", 3)
@@ -917,13 +929,57 @@ def print_dirt(dirt: Dirt) -> None:
               f"autopilot's own, does not block a run")
 
 
+def feature_name(value: str) -> str:
+    """An argparse `type` for `--local`: a feature directory name, never empty.
+
+    Refused here rather than in `run` so the empty case is a usage error with
+    argparse's usage line and exit 2, which is what it is — the tracker was
+    never read, so 4 would be a lie. This is the fail-open case that motivated
+    the guard: `run` used to test `bool(args.local)`, so `--local ""` read as
+    "not given" and silently selected GitHub — a frontier from a different
+    tracker entirely. `run` now tests `is not None`, so an empty name getting
+    past here would take local mode instead and look for `.scratch/issues`,
+    the wrong feature rather than the wrong tracker. Both answer a question
+    nobody asked; refusing at parse time means neither can happen.
+    """
+    name = value.strip()
+    if not name:
+        raise argparse.ArgumentTypeError(
+            "needs a feature name; an empty one names no feature directory"
+        )
+    return name
+
+
+def scan_roots(value: str) -> list[str]:
+    """An argparse `type` for `--roots`: comma-separated directories, none empty.
+
+    Every entry must be non-empty, not just the value as a whole, so `",,"`
+    and `" "` are refused alongside `""`. An empty entry among valid ones is
+    an error rather than something to drop because it is a silent no-op:
+    `discover` guards every root with `os.path.isdir`, and `""` is not a
+    directory, so the entry scans nothing at all. `--roots "$A,$B"` with `$B`
+    unset would then cover one root while the user asked for two, and say
+    nothing about the difference. Refusing surfaces the malformed input.
+
+    Entries are `expanduser`'d here rather than in `run`, so `~` works for
+    every caller of this type and a root reaches `discover` already absolute.
+    """
+    entries = [part.strip() for part in value.split(",")]
+    if any(not part for part in entries):
+        raise argparse.ArgumentTypeError(
+            "needs a comma-separated list of directories; an empty entry "
+            f"would scan nothing and say nothing (got {value!r})"
+        )
+    return [os.path.expanduser(part) for part in entries]
+
+
 def main() -> NoReturn:
     parser = argparse.ArgumentParser(add_help=True)
     parser.add_argument("--label", default="ready-for-agent")
     parser.add_argument("--map", type=int)
-    parser.add_argument("--local")
+    parser.add_argument("--local", type=feature_name)
     parser.add_argument("--scan", action="store_true")
-    parser.add_argument("--roots")
+    parser.add_argument("--roots", type=scan_roots)
     parser.add_argument("--json", action="store_true", dest="as_json")
     parser.add_argument("--allow-dirty", action="store_true")
     try:

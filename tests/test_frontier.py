@@ -8,6 +8,9 @@ native GitHub dependencies read as no edges at all.
 
 from __future__ import annotations
 
+import re
+from types import SimpleNamespace
+
 import pytest
 
 
@@ -84,9 +87,99 @@ def test_parents_in_reads_both_shapes(f):
     assert f.parents_in("Body text.\n\nPart of #79\n") == {79}
 
 
-def test_commit_ref_matches_ticket_forms(f):
-    subjects = "guide: things (ticket #16)\nfix: thing, closes #17\n"
-    assert {int(a or b) for a, b in f.COMMIT_REF.findall(subjects)} == {16, 17}
+def stub_git_log(monkeypatch, f, subjects):
+    """Make `landed_refs` read `subjects` instead of the real git log.
+
+    The fake pins the command shape it is standing in for. Without that, the
+    subjects handed back stop being evidence about anything: reading whole
+    commit bodies (`%B`) or dropping the limit would still pass every test
+    below while changing what `landed_refs` actually sees in a real repo.
+    """
+    def fake_run(argv, **kwargs):
+        assert argv[:2] == ["git", "log"]
+        assert "--pretty=%s" in argv, "subjects only — a body may quote a ref"
+        assert any(re.fullmatch(r"-\d+", arg) for arg in argv), "bounded history"
+        return SimpleNamespace(stdout=subjects, returncode=0)
+    monkeypatch.setattr(f.subprocess, "run", fake_run)
+
+
+def test_landed_refs_reads_keyword_forms(f, monkeypatch):
+    """The keyword forms are how a commit deliberately names its ticket."""
+    stub_git_log(monkeypatch, f, (
+        "guide: things (ticket #16)\n"
+        "fix: thing, closes #17\n"
+        "tracker: thing, fixes #18\n"
+        "tracker: thing, resolves #19\n"
+    ))
+    assert f.landed_refs() == {16, 17, 18, 19}
+
+
+def test_landed_refs_keyword_needs_no_corroboration(f, monkeypatch):
+    """A keyword is a deliberate signal, so it counts on its own.
+
+    resume-maker's `#16`-`#19` are real issues, but the point is that the
+    keyword is trusted whatever the tracker holds: an issue closed and pruned,
+    or a commit landed before the issue list was fetched, still reads as landed.
+    """
+    stub_git_log(monkeypatch, f, "fix: thing, closes #17\n")
+    assert f.landed_refs(known_issues={3, 4, 5}) == {17}
+
+
+def test_landed_refs_bare_candidate_counts_when_it_is_a_known_issue(f,
+                                                                   monkeypatch):
+    """resume-maker `98aa929`: a keyword-free subject naming a real issue.
+
+    "research: verify four best-practices adoptions at their primary sources
+    (#13)" — #13 is a genuine issue, closed, titled that same work. Dropping
+    bare candidates outright missed it, which leaves a landed ticket reporting
+    FRONTIER for autopilot to drive a second time.
+    """
+    stub_git_log(monkeypatch, f, "research: verify four adoptions (#13)\n")
+    assert f.landed_refs(known_issues=set(range(3, 25))) == {13}
+
+
+def test_landed_refs_bare_candidate_is_ignored_when_not_an_issue(f, monkeypatch):
+    """resume-maker `00d1a84`: `(#2)` is a merged PR, not an issue.
+
+    Issues and pull requests draw from one number sequence, so a number is one
+    or the other and never both — and the loaded tracker holds issues only.
+    #2 is absent from resume-maker's issue set, so the candidate was a PR.
+    """
+    stub_git_log(monkeypatch, f, "feat: executive resume positioning (#2)\n")
+    assert f.landed_refs(known_issues=set(range(3, 25))) == set()
+
+
+def test_landed_refs_ignores_bare_candidates_with_no_issue_set(f, monkeypatch):
+    """With nothing to corroborate against, a bare candidate is not evidence."""
+    stub_git_log(monkeypatch, f, "Add widget (#412)\n")
+    assert f.landed_refs() == set()
+
+
+def test_squash_merge_pr_number_does_not_mark_a_ticket_landed(f, monkeypatch):
+    """End to end: a squash-merge PR number marks nothing in the tracker.
+
+    A false LANDED says "close this, it's done" about work nobody has started.
+    The tracker here holds issue #13 and no issue #2, which is exactly
+    resume-maker: `00d1a84 feat: executive resume positioning… (#2)` is a
+    merged PR, so #2 corroborates against nothing and #13 stays workable.
+    """
+    stub_git_log(monkeypatch, f, "feat: executive resume positioning (#2)\n")
+    issues = {13: gh(13, body="## Blocked by\nNone.\n")}
+    landed = f.landed_refs(known_issues=set(issues))
+    assert landed == set()
+    rows = f.classify(issues, {13}, local=False, landed=landed,
+                      deps=StubDeps())
+    assert statuses(rows) == {13: "FRONTIER"}
+
+
+def test_bare_reference_to_a_known_issue_marks_it_landed(f, monkeypatch):
+    """End to end the other way: the #13 case reports LANDED, not FRONTIER."""
+    stub_git_log(monkeypatch, f, "research: verify four adoptions (#13)\n")
+    issues = {13: gh(13, body="## Blocked by\nNone.\n")}
+    landed = f.landed_refs(known_issues=set(issues))
+    rows = f.classify(issues, {13}, local=False, landed=landed,
+                      deps=StubDeps())
+    assert statuses(rows) == {13: "LANDED"}
 
 
 # --------------------------------------------------------------------------- #

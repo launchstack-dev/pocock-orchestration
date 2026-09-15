@@ -149,15 +149,35 @@ def load_github() -> dict[int, Ticket]:
 
 # A commit that names its ticket — "(ticket #16)", "closes #16" — means the work
 # already landed, so an open ticket referencing one is done-but-not-closed.
-COMMIT_REF = re.compile(
-    r"(?:ticket|issue|closes|close|closed|fixes|fix|fixed|resolves|resolve)\s*#(\d+)"
-    r"|\(#(\d+)\)",
+#
+# Two shapes, each its own single-group pattern because they carry different
+# weight. A keyword is a deliberate reference and counts on its own. A bare
+# "(#412)" is what GitHub's squash merge appends, and that is a *pull request*
+# number — but plenty of hand-written subjects end the same way meaning their
+# issue, so it is a candidate, not a reference.
+#
+# Both mistakes cost. A false LANDED tells a human to close untouched work; a
+# false FRONTIER hands autopilot a ticket whose work already landed and it
+# drives it a second time, unattended. The subject cannot tell the two apart,
+# but the tracker can: issues and pull requests draw from one number sequence,
+# so a number is one or the other and never both, and `gh issue list` returns
+# issues only. A candidate absent from the loaded issue set was a PR.
+COMMIT_KEYWORD_REF = re.compile(
+    r"(?:ticket|issue|closes|close|closed|fixes|fix|fixed|resolves|resolve)\s*#(\d+)",
     re.IGNORECASE,
 )
+COMMIT_BARE_REF = re.compile(r"\(#(\d+)\)")
 
 
-def landed_refs(limit: int = 300) -> set[int]:
-    """Ticket numbers named by recent commit subjects."""
+def landed_refs(limit: int = 300, known_issues: set[int] | None = None) -> set[int]:
+    """Ticket numbers named by recent commit subjects.
+
+    `known_issues` is what corroborates a bare "(#N)" candidate: it counts only
+    if the tracker holds an issue with that number. Pass `None` when there is no
+    issue set to check against — the local-markdown tracker — and bare
+    candidates are ignored entirely, since local numbers are small, ambiguous
+    (`01`, `02`) and drawn from a different sequence than any `#N` in a commit.
+    """
     try:
         out = subprocess.run(
             ["git", "log", f"-{limit}", "--pretty=%s"],
@@ -165,9 +185,10 @@ def landed_refs(limit: int = 300) -> set[int]:
         ).stdout
     except (FileNotFoundError, subprocess.CalledProcessError):
         return set()
-    refs: set[int] = set()
-    for keyword_ref, paren_ref in COMMIT_REF.findall(out):
-        refs.add(int(keyword_ref or paren_ref))
+    refs = {int(ref) for ref in COMMIT_KEYWORD_REF.findall(out)}
+    if known_issues is not None:
+        candidates = {int(ref) for ref in COMMIT_BARE_REF.findall(out)}
+        refs |= candidates & known_issues
     return refs
 
 
@@ -413,7 +434,7 @@ def scan(roots: list[str], label: str, as_json: bool) -> int:
             open_ids = {
                 num for num, ticket in issues.items() if ticket["state"] == "OPEN"
             }
-            landed = landed_refs()
+            landed = landed_refs(known_issues=set(issues))
             deps = Deps()
             entry["dirty"] = dirty_tree()
             parents: set[int] = {
@@ -626,9 +647,13 @@ def main() -> NoReturn:
     excluded = candidates & parents
     candidates -= parents
 
-    # Commit-derived "landed" is GitHub-only: local tickets are numbered 01-99,
-    # where a bare "(#7)" in a commit is far more likely a PR than the ticket.
-    landed = set() if use_local else landed_refs()
+    # Commit-derived "landed" is GitHub-only. A local ticket is numbered by its
+    # filename, in a sequence of its own that no commit message refers to: a
+    # "#7" in a subject is a GitHub number, and reading it as local ticket 07
+    # would be a coincidence, not a reference. So local mode reads no commits at
+    # all — which is also why `landed_refs` is never called here without a
+    # `known_issues` set to corroborate bare candidates against.
+    landed = set() if use_local else landed_refs(known_issues=set(issues))
     dirty = dirty_tree()
 
     deps = None if use_local else Deps()

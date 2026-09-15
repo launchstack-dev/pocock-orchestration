@@ -24,6 +24,7 @@ import os
 import re
 import subprocess
 import sys
+from typing import NoReturn, TypedDict
 
 # A blocking edge: "#12", tolerating the "- #12 (why)" list form to-tickets emits.
 REF = re.compile(r"#(\d+)")
@@ -35,7 +36,37 @@ MAP_LABEL = "wayfinder:map"
 TYPE_PREFIX = "wayfinder:"
 
 
-def die(msg: str, code: int = 4) -> None:
+class _TicketBase(TypedDict):
+    """The keys every tracker can answer. See `Ticket` for the whole shape."""
+
+    id: int
+    title: str
+    state: str
+    body: str
+    labels: list[str]
+    assignees: list[str]
+    held: bool
+
+
+class Ticket(_TicketBase, total=False):
+    """One ticket, in the shape both loaders hand to `classify`.
+
+    `_TicketBase` holds the required keys — the ones every tracker can answer.
+    The three optional keys below are things only the local markdown tracker
+    knows — a ticket's raw `Status:` state, its bare-numbered edges, and the
+    file it was read from — so they are absent from a GitHub ticket rather than
+    present and empty. Split across two classes (rather than one class using
+    `typing.NotRequired`) so this script still imports on Python 3.8-3.10:
+    `frontier` is invoked via `#!/usr/bin/env python3` from arbitrary repos,
+    and macOS ships 3.9 at /usr/bin/python3.
+    """
+
+    status: str
+    edges: list[int]
+    path: str
+
+
+def die(msg: str, code: int = 4) -> NoReturn:
     print(f"frontier: {msg}", file=sys.stderr)
     sys.exit(code)
 
@@ -47,8 +78,8 @@ def gh_json(args: list[str]) -> object:
         ).stdout
     except FileNotFoundError:
         die("`gh` not found. Install the GitHub CLI or use --local.")
-    except subprocess.CalledProcessError as e:
-        die(f"gh {' '.join(args)} failed: {e.stderr.strip()}")
+    except subprocess.CalledProcessError as err:
+        die(f"gh {' '.join(args)} failed: {err.stderr.strip()}")
     return json.loads(out or "[]")
 
 
@@ -87,7 +118,7 @@ def parents_in(body: str) -> set[int]:
 # --------------------------------------------------------------------------- #
 
 
-def load_github() -> dict[int, dict]:
+def load_github() -> dict[int, Ticket]:
     rows = gh_json(
         [
             "issue", "list", "--state", "all", "--limit", "800",
@@ -97,22 +128,22 @@ def load_github() -> dict[int, dict]:
     if not isinstance(rows, list):
         die("unexpected gh output")
     return {
-        r["number"]: {
-            "id": r["number"],
-            "title": r["title"],
-            "state": r["state"].upper(),
-            "body": r.get("body") or "",
-            "labels": [l["name"] for l in r.get("labels") or []],
+        row["number"]: {
+            "id": row["number"],
+            "title": row["title"],
+            "state": row["state"].upper(),
+            "body": row.get("body") or "",
+            "labels": [label["name"] for label in row.get("labels") or []],
             # An assignee is the tracker's native claim: `wayfinder` assigns a
             # ticket to itself before any work, so an assigned ticket is taken.
-            "assignees": [a["login"] for a in r.get("assignees") or []],
+            "assignees": [who["login"] for who in row.get("assignees") or []],
             # A ticket parked for a human stays parked; autopilot writes
             # `ready-for-human` itself and must not pick it back up.
             "held": any(
-                lbl["name"] in HELD_STATES for lbl in r.get("labels") or []
+                label["name"] in HELD_STATES for label in row.get("labels") or []
             ),
         }
-        for r in rows
+        for row in rows
     }
 
 
@@ -135,8 +166,8 @@ def landed_refs(limit: int = 300) -> set[int]:
     except (FileNotFoundError, subprocess.CalledProcessError):
         return set()
     refs: set[int] = set()
-    for a, b in COMMIT_REF.findall(out):
-        refs.add(int(a or b))
+    for keyword_ref, paren_ref in COMMIT_REF.findall(out):
+        refs.add(int(keyword_ref or paren_ref))
     return refs
 
 
@@ -148,7 +179,7 @@ def dirty_tree() -> int:
         ).stdout
     except (FileNotFoundError, subprocess.CalledProcessError):
         return 0
-    return len([l for l in out.splitlines() if l.strip()])
+    return len([line for line in out.splitlines() if line.strip()])
 
 
 class Deps:
@@ -187,7 +218,7 @@ class Deps:
         return refs
 
 
-def map_children(map_id: int, issues: dict[int, dict]) -> set[int]:
+def map_children(map_id: int, issues: dict[int, Ticket]) -> set[int]:
     """Children of a map: the sub-issue API, falling back to body inference."""
     kids: set[int] = set()
     try:
@@ -200,7 +231,11 @@ def map_children(map_id: int, issues: dict[int, dict]) -> set[int]:
     except SystemExit:
         kids = set()
     if not kids:
-        kids = {i for i, t in issues.items() if map_id in parents_in(t["body"])}
+        kids = {
+            num
+            for num, ticket in issues.items()
+            if map_id in parents_in(ticket["body"])
+        }
     return kids
 
 
@@ -236,36 +271,46 @@ STATUS_OWNER = re.compile(r"^([^(]+?)\s*(?:\(([^)]*)\))?$")
 
 def split_status(raw: str) -> tuple[str, str]:
     """Split a local `Status:` value into its state and its holder."""
-    m = STATUS_OWNER.match((raw or "").strip().lower())
-    if not m:
+    parsed = STATUS_OWNER.match((raw or "").strip().lower())
+    if not parsed:
         return (raw or "").strip().lower(), ""
-    return m.group(1).strip(), (m.group(2) or "").strip()
+    return parsed.group(1).strip(), (parsed.group(2) or "").strip()
 
 
-def load_local(feature: str) -> dict[int, dict]:
+def load_local(feature: str) -> dict[int, Ticket]:
     root = os.path.join(".scratch", feature, "issues")
     if not os.path.isdir(root):
         die(f"no local tracker at {root}")
-    issues: dict[int, dict] = {}
+    issues: dict[int, Ticket] = {}
     for name in sorted(os.listdir(root)):
         if not name.endswith(".md"):
             continue
-        m = re.match(r"^(\d+)", name)
-        if not m:
+        numbered = re.match(r"^(\d+)", name)
+        if not numbered:
             continue
-        num = int(m.group(1))
+        num = int(numbered.group(1))
         body = open(os.path.join(root, name), encoding="utf-8").read()
-        st = STATUS.search(body)
-        raw_status = (st.group(1).strip().lower() if st else "ready-for-agent")
+        status_match = STATUS.search(body)
+        raw_status = (
+            status_match.group(1).strip().lower()
+            if status_match
+            else "ready-for-agent"
+        )
         status, holder = split_status(raw_status)
         title = next(
-            (l.lstrip("# ").strip() for l in body.splitlines() if l.startswith("# ")),
+            (
+                line.lstrip("# ").strip()
+                for line in body.splitlines()
+                if line.startswith("# ")
+            ),
             name,
         )
         # Local files carry edges on a "Blocked by:" line, not a section.
-        bl = BLOCKED_LINE.search(body)
+        blocked_line = BLOCKED_LINE.search(body)
         edges = (
-            sorted({int(n) for n in LOCAL_REF.findall(bl.group(1))}) if bl else []
+            sorted({int(n) for n in LOCAL_REF.findall(blocked_line.group(1))})
+            if blocked_line
+            else []
         )
         issues[num] = {
             "id": num,
@@ -319,20 +364,23 @@ def discover(roots: list[str]) -> list[str]:
     return found
 
 
-def scopes_in(issues: dict[int, dict], label: str) -> list[tuple[str, dict]]:
+def scopes_in(issues: dict[int, Ticket], label: str) -> list[tuple[str, dict]]:
     """Every workable scope in one repo.
 
     The label queue comes first so it claims the build work: a `ready-for-agent`
     ticket is implementable whichever map spawned it. Maps then own what is
     left, which is the decision work.
     """
-    out: list[tuple[str, dict]] = []
-    if any(label in t["labels"] and t["state"] == "OPEN" for t in issues.values()):
-        out.append((f"queue [{label}]", {"label": label}))
-    for i, t in sorted(issues.items()):
-        if MAP_LABEL in t["labels"] and t["state"] == "OPEN":
-            out.append((f"map #{i} — {t['title']}", {"map": i}))
-    return out
+    scopes: list[tuple[str, dict]] = []
+    if any(
+        label in ticket["labels"] and ticket["state"] == "OPEN"
+        for ticket in issues.values()
+    ):
+        scopes.append((f"queue [{label}]", {"label": label}))
+    for num, ticket in sorted(issues.items()):
+        if MAP_LABEL in ticket["labels"] and ticket["state"] == "OPEN":
+            scopes.append((f"map #{num} — {ticket['title']}", {"map": num}))
+    return scopes
 
 
 def scan(roots: list[str], label: str, as_json: bool) -> int:
@@ -362,41 +410,55 @@ def scan(roots: list[str], label: str, as_json: bool) -> int:
                 report.append(entry)
                 continue
 
-            open_ids = {i for i, t in issues.items() if t["state"] == "OPEN"}
+            open_ids = {
+                num for num, ticket in issues.items() if ticket["state"] == "OPEN"
+            }
             landed = landed_refs()
             deps = Deps()
             entry["dirty"] = dirty_tree()
             parents: set[int] = {
-                i for i, t in issues.items() if MAP_LABEL in t["labels"]
+                num
+                for num, ticket in issues.items()
+                if MAP_LABEL in ticket["labels"]
             }
-            for t in issues.values():
-                parents |= parents_in(t["body"])
+            for ticket in issues.values():
+                parents |= parents_in(ticket["body"])
 
             claimed: set[int] = set()
-            for title, sel in scopes_in(issues, label):
-                if "map" in sel:
-                    cands = map_children(sel["map"], issues) & open_ids
+            for scope_title, selector in scopes_in(issues, label):
+                if "map" in selector:
+                    candidates = map_children(selector["map"], issues) & open_ids
                 else:
-                    cands = {
-                        i for i in open_ids if sel["label"] in issues[i]["labels"]
+                    candidates = {
+                        num
+                        for num in open_ids
+                        if selector["label"] in issues[num]["labels"]
                     }
                 # Each ticket belongs to exactly one scope, so the totals are
                 # a count of work and not of memberships.
-                cands = cands - parents - claimed
-                claimed |= cands
-                if not cands:
+                candidates = candidates - parents - claimed
+                claimed |= candidates
+                if not candidates:
                     continue
-                rows = classify(issues, cands, local=False, landed=landed,
-                                    deps=deps)
+                rows = classify(issues, candidates, local=False, landed=landed,
+                                deps=deps)
                 entry["scopes"].append(
                     {
-                        "scope": title,
-                        "selector": sel,
-                        "frontier": [r for r in rows if r["status"] == "FRONTIER"],
-                        "landed": [r for r in rows if r["status"] == "LANDED"],
-                        "claimed": [r for r in rows if r["status"] == "CLAIMED"],
-                        "held": [r for r in rows if r["status"] == "HELD"],
-                        "blocked": [r for r in rows if r["status"] == "BLOCKED"],
+                        "scope": scope_title,
+                        "selector": selector,
+                        "frontier": [
+                            row for row in rows if row["status"] == "FRONTIER"
+                        ],
+                        "landed": [
+                            row for row in rows if row["status"] == "LANDED"
+                        ],
+                        "claimed": [
+                            row for row in rows if row["status"] == "CLAIMED"
+                        ],
+                        "held": [row for row in rows if row["status"] == "HELD"],
+                        "blocked": [
+                            row for row in rows if row["status"] == "BLOCKED"
+                        ],
                     }
                 )
         finally:
@@ -404,35 +466,39 @@ def scan(roots: list[str], label: str, as_json: bool) -> int:
         report.append(entry)
 
     total = sum(
-        len(s["frontier"]) for e in report for s in e.get("scopes", [])
+        len(scope["frontier"])
+        for repo_entry in report
+        for scope in repo_entry.get("scopes", [])
     )
     if as_json:
         print(json.dumps({"roots": roots, "repos": report, "workable": total},
                          indent=2))
         return 0 if total else 3
 
-    for e in report:
-        name = os.path.basename(e["repo"])
-        if not e.get("scopes"):
-            print(f"\n## {name}  ({e.get('note', 'nothing open')})")
+    for repo_entry in report:
+        repo_name = os.path.basename(repo_entry["repo"])
+        if not repo_entry.get("scopes"):
+            print(f"\n## {repo_name}  ({repo_entry.get('note', 'nothing open')})")
             continue
-        flight = (f"  — {e['dirty']} uncommitted change(s), work in flight"
-                  if e.get("dirty") else "")
-        print(f"\n## {name}  [{e['tracker']}]{flight}")
-        for s in e["scopes"]:
+        in_flight = (
+            f"  — {repo_entry['dirty']} uncommitted change(s), work in flight"
+            if repo_entry.get("dirty") else ""
+        )
+        print(f"\n## {repo_name}  [{repo_entry['tracker']}]{in_flight}")
+        for scope in repo_entry["scopes"]:
             # Account for every ticket, so none disappears without a reason.
             tally = ", ".join(
-                f"{len(s[k])} {k}"
-                for k in ("frontier", "landed", "claimed", "held", "blocked")
-                if s[k]
+                f"{len(scope[bucket])} {bucket}"
+                for bucket in ("frontier", "landed", "claimed", "held", "blocked")
+                if scope[bucket]
             ) or "nothing open"
-            print(f"  {s['scope']}  —  {tally}")
-            for r in s["frontier"]:
-                print(f"    FRONTIER  #{r['id']:<5} [{r['type']}] {r['title']}")
-            for k in ("landed", "claimed", "held"):
-                for r in s[k]:
-                    print(f"    {k.upper():<9} #{r['id']:<5} [{r['type']}] "
-                          f"{r['title']}  ({r['note']})")
+            print(f"  {scope['scope']}  —  {tally}")
+            for row in scope["frontier"]:
+                print(f"    FRONTIER  #{row['id']:<5} [{row['type']}] {row['title']}")
+            for bucket in ("landed", "claimed", "held"):
+                for row in scope[bucket]:
+                    print(f"    {bucket.upper():<9} #{row['id']:<5} [{row['type']}] "
+                          f"{row['title']}  ({row['note']})")
     print(f"\n# {total} workable across {len(report)} repo(s)")
     return 0 if total else 3
 
@@ -441,11 +507,11 @@ def scan(roots: list[str], label: str, as_json: bool) -> int:
 
 
 def classify(
-    issues: dict[int, dict],
+    issues: dict[int, Ticket],
     candidates: set[int],
     local: bool,
     landed: set[int] | None = None,
-    deps: "Deps | None" = None,
+    deps: Deps | None = None,
 ) -> list[dict]:
     """Sort candidates into LANDED, HELD, CLAIMED, BLOCKED and FRONTIER.
 
@@ -455,33 +521,36 @@ def classify(
     """
     landed = landed or set()
     out: list[dict] = []
-    for i in sorted(candidates):
-        t = issues[i]
+    for num in sorted(candidates):
+        ticket = issues[num]
         if local:
-            edges = t["edges"]
+            edges = ticket["edges"]
         else:
             # Union both declarations; either alone fails open.
-            native = deps.blockers_of(i) if deps else []
-            edges = sorted(set(blockers_of(t["body"])) | set(native))
-        unmet = []
-        for b in edges:
-            blocker = issues.get(b)
+            native = deps.blockers_of(num) if deps else []
+            edges = sorted(set(blockers_of(ticket["body"])) | set(native))
+        unmet: list[str] = []
+        for edge in edges:
+            blocker = issues.get(edge)
             if blocker is None:
-                unmet.append(f"#{b}(UNKNOWN)")
+                unmet.append(f"#{edge}(UNKNOWN)")
             elif blocker["state"] != "CLOSED":
-                unmet.append(f"#{b}")
+                unmet.append(f"#{edge}")
         ticket_type = next(
-            (l for l in t["labels"] if l.startswith(TYPE_PREFIX)), None
-        ) or next((l for l in t["labels"] if l != "bug"), "ticket")
+            (label for label in ticket["labels"] if label.startswith(TYPE_PREFIX)),
+            None,
+        ) or next(
+            (label for label in ticket["labels"] if label != "bug"), "ticket"
+        )
 
-        holders = t.get("assignees") or []
+        holders = ticket.get("assignees") or []
         # Whose claim is it? An assignee alone cannot say, because autopilot
         # assigns the same account the user does — the marker is what separates
         # a claim autopilot may resume from one it must leave alone.
-        mine = AUTOPILOT_LABEL in t["labels"] or AUTOPILOT_LABEL in holders
-        if i in landed:
+        mine = AUTOPILOT_LABEL in ticket["labels"] or AUTOPILOT_LABEL in holders
+        if num in landed:
             status, note = "LANDED", "commit names this ticket — close it?"
-        elif t.get("held"):
+        elif ticket.get("held"):
             status, note = "HELD", "parked for a human"
         elif holders:
             who = ",".join(holders)
@@ -498,98 +567,111 @@ def classify(
 
         out.append(
             {
-                "id": i,
-                "title": t["title"],
+                "id": num,
+                "title": ticket["title"],
                 "type": ticket_type,
                 "status": status,
                 "note": note,
                 "mine": mine,
                 "waiting_on": unmet,
-                "path": t.get("path"),
+                "path": ticket.get("path"),
             }
         )
     return out
 
 
-def main() -> None:
-    ap = argparse.ArgumentParser(add_help=True)
-    ap.add_argument("--label", default="ready-for-agent")
-    ap.add_argument("--map", type=int)
-    ap.add_argument("--local")
-    ap.add_argument("--scan", action="store_true")
-    ap.add_argument("--roots")
-    ap.add_argument("--json", action="store_true", dest="as_json")
-    a = ap.parse_args()
+def main() -> NoReturn:
+    parser = argparse.ArgumentParser(add_help=True)
+    parser.add_argument("--label", default="ready-for-agent")
+    parser.add_argument("--map", type=int)
+    parser.add_argument("--local")
+    parser.add_argument("--scan", action="store_true")
+    parser.add_argument("--roots")
+    parser.add_argument("--json", action="store_true", dest="as_json")
+    args = parser.parse_args()
 
-    if a.scan:
+    if args.scan:
         roots = (
-            [os.path.expanduser(r.strip()) for r in a.roots.split(",")]
-            if a.roots
+            [os.path.expanduser(r.strip()) for r in args.roots.split(",")]
+            if args.roots
             else DEFAULT_ROOTS
         )
-        sys.exit(scan(roots, a.label, a.as_json))
+        sys.exit(scan(roots, args.label, args.as_json))
 
-    local = bool(a.local)
-    issues = load_local(a.local) if local else load_github()
+    use_local = bool(args.local)
+    issues = load_local(args.local) if use_local else load_github()
     if not issues:
         die("tracker holds no issues", 3)
 
-    open_ids = {i for i, t in issues.items() if t["state"] == "OPEN"}
+    open_ids = {num for num, ticket in issues.items() if ticket["state"] == "OPEN"}
 
-    if a.map:
-        candidates = map_children(a.map, issues) & open_ids
-        scope = f"map #{a.map}"
-    elif local:
+    if args.map:
+        candidates = map_children(args.map, issues) & open_ids
+        scope = f"map #{args.map}"
+    elif use_local:
         candidates = open_ids
-        scope = f"local .scratch/{a.local}"
+        scope = f"local .scratch/{args.local}"
     else:
-        candidates = {i for i in open_ids if a.label in issues[i]["labels"]}
-        scope = f"label {a.label}"
+        candidates = {
+            num for num in open_ids if args.label in issues[num]["labels"]
+        }
+        scope = f"label {args.label}"
 
     # Parents are containers, not work: a spec or a map, never implemented itself.
-    parents: set[int] = {i for i, t in issues.items() if MAP_LABEL in t["labels"]}
-    for t in issues.values():
-        parents |= parents_in(t["body"])
+    parents: set[int] = {
+        num for num, ticket in issues.items() if MAP_LABEL in ticket["labels"]
+    }
+    for ticket in issues.values():
+        parents |= parents_in(ticket["body"])
     excluded = candidates & parents
     candidates -= parents
 
     # Commit-derived "landed" is GitHub-only: local tickets are numbered 01-99,
     # where a bare "(#7)" in a commit is far more likely a PR than the ticket.
-    landed = set() if local else landed_refs()
+    landed = set() if use_local else landed_refs()
     dirty = dirty_tree()
 
-    deps = None if local else Deps()
-    rows = classify(issues, candidates, local, landed=landed, deps=deps)
-    frontier = [r for r in rows if r["status"] == "FRONTIER"]
+    deps = None if use_local else Deps()
+    rows = classify(issues, candidates, use_local, landed=landed, deps=deps)
+    frontier = [row for row in rows if row["status"] == "FRONTIER"]
     order = {"FRONTIER": 0, "LANDED": 1, "CLAIMED": 2, "HELD": 3, "BLOCKED": 4}
 
-    if a.as_json:
+    if args.as_json:
         print(json.dumps(
             {
                 "scope": scope,
                 "dirty_files": dirty,
                 "frontier": frontier,
-                "landed": [r for r in rows if r["status"] == "LANDED"],
-                "claimed": [r for r in rows if r["status"] == "CLAIMED"],
-                "held": [r for r in rows if r["status"] == "HELD"],
-                "blocked": [r for r in rows if r["status"] == "BLOCKED"],
+                "landed": [row for row in rows if row["status"] == "LANDED"],
+                "claimed": [row for row in rows if row["status"] == "CLAIMED"],
+                "held": [row for row in rows if row["status"] == "HELD"],
+                "blocked": [row for row in rows if row["status"] == "BLOCKED"],
                 "excluded_parents": sorted(excluded),
             },
             indent=2,
         ))
     else:
         print(f"# scope: {scope}")
-        for r in sorted(rows, key=lambda r: (order[r["status"]], r["id"])):
-            waiting = " ".join(r["waiting_on"])
+        for row in sorted(rows, key=lambda r: (order[r["status"]], r["id"])):
+            waiting = " ".join(row["waiting_on"])
             tail = f"  waiting: {waiting}" if waiting else ""
-            if r["note"]:
-                tail += f"  ({r['note']})"
-            print(f"{r['status']:<9} #{r['id']:<5} [{r['type']}] {r['title']}{tail}")
+            if row["note"]:
+                tail += f"  ({row['note']})"
+            print(
+                f"{row['status']:<9} #{row['id']:<5} "
+                f"[{row['type']}] {row['title']}{tail}"
+            )
         if excluded:
             print(f"# parents excluded (containers, not work): "
                   f"{' '.join('#' + str(i) for i in sorted(excluded))}")
-        counts = {k: len([r for r in rows if r["status"] == k]) for k in order}
-        print("# " + ", ".join(f"{v} {k.lower()}" for k, v in counts.items() if v))
+        counts = {
+            state: len([row for row in rows if row["status"] == state])
+            for state in order
+        }
+        print("# " + ", ".join(
+            f"{count} {state.lower()}"
+            for state, count in counts.items() if count
+        ))
         if deps is not None and deps.available is False:
             print("# WARNING: the issue-dependencies API is unavailable here, so "
                   "only text `## Blocked by` edges were read — the graph may be "

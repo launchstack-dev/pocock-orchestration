@@ -1,0 +1,17 @@
+[project]
+name = "pocock-orchestration"
+version = "0.1.0"
+description = "Global /autopilot skill driving the Pocock engineering pipeline"
+requires-python = ">=3.11"
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 88
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "SIM", "C90", "E741"]

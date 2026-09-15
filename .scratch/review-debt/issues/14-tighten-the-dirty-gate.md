@@ -30,6 +30,11 @@ about it being exactly right rather than roughly right.
    of `--scan` but not of single-scope modes, which now refuse outright with a
    distinct exit code. The docs also do not mention `--allow-dirty` or exit 5.
 
+5. **README's exit-code table is stale.** It lists only `0`/`3`/`4`, omitting
+   `5` (dirty tree) and `2` (usage error, added by #12 for an empty `--local` or
+   `--roots`). The module docstring is accurate and complete; README is the
+   user-facing contract and now disagrees with it.
+
 **Blocked by:** None — can start immediately.
 
 **Status:** ready-for-agent
@@ -37,4 +42,4 @@ about it being exactly right rather than roughly right.
 - [ ] Tracker dirt is exempt only where it is genuinely bookkeeping, and a test pins a human's ticket edit still blocking
 - [ ] Porcelain output is parsed exactly, including escaped and renamed paths, with tests
 - [ ] Exit codes are named consistently
-- [ ] README.md and SKILL.md describe the refusal, the exit code, and `--allow-dirty`
+- [ ] README.md and SKILL.md describe the refusal, `--allow-dirty`, and the full exit-code set including 2 and 5

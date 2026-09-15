@@ -558,3 +558,82 @@ def test_map_zero_selects_map_mode(tmp_path):
     assert done.stdout.splitlines()[0] == "# scope: map #0", done.stdout
     listed = re.findall(r"^FRONTIER\s+#(\d+)", done.stdout, re.MULTILINE)
     assert listed == ["1"], done.stdout
+
+
+# --------------------------------------------------------------------------- #
+# Row ordering: status, then id
+# --------------------------------------------------------------------------- #
+#
+# Ticket #4 replaced an explicit `sorted(rows, key=lambda r: (order[r["status"]],
+# r["id"]))` with bucket iteration. `BUCKETS` still states the status half, but
+# the id half became implicit, resting on `classify` iterating `sorted(...)`, and
+# nothing pinned it. These tests pin both halves.
+#
+# The ids are 22-32, not 1-11, and are scrambled in the input dict. Both matter:
+# out-of-order insertion catches a fall back to dict order, and this particular
+# run of ids iterates out of order as a `set` (a small-int set of 1-11 happens to
+# come out ascending), so it also catches a fall back to candidate-set order.
+
+ORDERING_LANDED = {23, 29}
+
+
+def ordering_issues():
+    """Two tickets per bucket, inserted in a scrambled id order.
+
+    #22 is the open blocker that puts #27 and #32 in BLOCKED; it is frontier
+    itself, so the frontier bucket holds three.
+    """
+    rows = [
+        local(30, status="claimed (someone)"),
+        local(24),
+        local(32, edges=[22]),
+        local(26, status="ready-for-human"),
+        local(23),
+        local(29),
+        local(31, status="ready-for-human"),
+        local(27, edges=[22]),
+        local(25, status="claimed (someone)"),
+        local(28),
+        local(22),
+    ]
+    return {row["id"]: row for row in rows}
+
+
+def ordering_frontier(f):
+    return f.frontier_of(
+        ordering_issues(), f.Scope.all_open(), local=True, landed=ORDERING_LANDED
+    )
+
+
+def test_ordered_groups_rows_by_bucket_order(f):
+    """FRONTIER, then LANDED, CLAIMED, HELD, BLOCKED — the `BUCKETS` order."""
+    found = ordering_frontier(f)
+    assert [row["status"] for row in found.ordered] == [
+        "FRONTIER", "FRONTIER", "FRONTIER",
+        "LANDED", "LANDED",
+        "CLAIMED", "CLAIMED",
+        "HELD", "HELD",
+        "BLOCKED", "BLOCKED",
+    ]
+
+
+def test_ordered_is_ascending_by_id_within_a_bucket(f):
+    found = ordering_frontier(f)
+    assert [row["id"] for row in found.ordered] == [
+        22, 24, 28,   # frontier
+        23, 29,       # landed
+        25, 30,       # claimed
+        26, 31,       # held
+        27, 32,       # blocked
+    ]
+    for bucket in f.BUCKETS:
+        ids = [row["id"] for row in found.buckets[bucket]]
+        assert ids == sorted(ids), bucket
+
+
+def test_classify_returns_rows_ascending_by_id(f):
+    """`Frontier` re-sorts, but this is `classify`'s own half of the contract."""
+    issues = ordering_issues()
+    rows = f.classify(issues, set(issues), local=True, landed=ORDERING_LANDED)
+    ids = [row["id"] for row in rows]
+    assert ids == sorted(ids), ids

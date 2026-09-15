@@ -18,6 +18,11 @@ are live immediately — there is no build or install step.
 - When changing the frontier's behaviour, add the test first. Every regression
   found so far has been a fail-open one, where a blocked or claimed ticket
   reported as workable.
+- **Do not build an ordering test on small sequential ints.** `hash(int) == int`
+  in CPython, so `set(range(1, 12))` iterates ascending and a test using those
+  ids passes even when the code under test has stopped sorting. Ids in the 20s
+  and up genuinely iterate out of order (`set(range(22, 33))` yields 32 first).
+  A mutation that survives is the only way you find this out.
 
 ## Agent skills
 

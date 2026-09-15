@@ -399,117 +399,66 @@ def discover(roots: list[str]) -> list[str]:
     return found
 
 
-def scopes_in(issues: dict[int, Ticket], label: str) -> list[tuple[str, dict]]:
+def scopes_in(issues: dict[int, Ticket], label: str) -> list[tuple[str, Scope]]:
     """Every workable scope in one repo.
 
     The label queue comes first so it claims the build work: a `ready-for-agent`
     ticket is implementable whichever map spawned it. Maps then own what is
     left, which is the decision work.
     """
-    scopes: list[tuple[str, dict]] = []
+    scopes: list[tuple[str, Scope]] = []
     if any(
         label in ticket["labels"] and ticket["state"] == "OPEN"
         for ticket in issues.values()
     ):
-        scopes.append((f"queue [{label}]", {"label": label}))
+        scopes.append((f"queue [{label}]", Scope.for_label(label)))
     for num, ticket in sorted(issues.items()):
         if MAP_LABEL in ticket["labels"] and ticket["state"] == "OPEN":
-            scopes.append((f"map #{num} — {ticket['title']}", {"map": num}))
+            scopes.append((f"map #{num} — {ticket['title']}", Scope.for_map(num)))
     return scopes
 
 
-def scan(roots: list[str], label: str, as_json: bool) -> int:
-    repos = discover(roots)
-    if not repos:
-        die(f"no configured repos under {', '.join(roots)} "
-            f"(looking for {CONFIG})", 3)
-
-    report: list[dict] = []
+def scan_repo(repo: str, label: str) -> dict:
+    """One repo's report entry: its tracker, and a frontier per scope."""
+    kind = tracker_kind(repo)
+    entry: dict = {"repo": repo, "tracker": kind, "scopes": []}
+    if kind != "GitHub":
+        # Only the GitHub path is wired here; others are reported, not read.
+        entry["note"] = f"{kind} tracker — inspect in-repo"
+        return entry
+    # Stay in the repo for the whole computation: `gh` resolves
+    # :owner/:repo from the working directory.
     cwd = os.getcwd()
-    for repo in repos:
-        kind = tracker_kind(repo)
-        entry: dict = {"repo": repo, "tracker": kind, "scopes": []}
-        if kind != "GitHub":
-            # Only the GitHub path is wired here; others are reported, not read.
-            entry["note"] = f"{kind} tracker — inspect in-repo"
-            report.append(entry)
-            continue
-        # Stay in the repo for the whole computation: `gh` resolves
-        # :owner/:repo from the working directory.
+    try:
+        os.chdir(repo)
         try:
-            os.chdir(repo)
-            try:
-                issues = load_github()
-            except TrackerError:
-                entry["note"] = "tracker unreadable"
-                report.append(entry)
+            issues = load_github()
+        except TrackerError:
+            entry["note"] = "tracker unreadable"
+            return entry
+
+        landed = landed_refs(known_issues=set(issues))
+        deps = Deps()
+        entry["dirty"] = dirty_tree()
+
+        claimed: set[int] = set()
+        for scope_title, scope in scopes_in(issues, label):
+            found = frontier_of(issues, scope, local=False, landed=landed,
+                                deps=deps, taken=claimed)
+            # Each ticket belongs to exactly one scope, so the totals are
+            # a count of work and not of memberships.
+            claimed |= found.ids
+            if not found.ids:
                 continue
+            entry["scopes"].append(
+                {"scope": scope_title, "selector": scope.as_json(), **found.buckets}
+            )
+    finally:
+        os.chdir(cwd)
+    return entry
 
-            open_ids = {
-                num for num, ticket in issues.items() if ticket["state"] == "OPEN"
-            }
-            landed = landed_refs(known_issues=set(issues))
-            deps = Deps()
-            entry["dirty"] = dirty_tree()
-            parents: set[int] = {
-                num
-                for num, ticket in issues.items()
-                if MAP_LABEL in ticket["labels"]
-            }
-            for ticket in issues.values():
-                parents |= parents_in(ticket["body"])
 
-            claimed: set[int] = set()
-            for scope_title, selector in scopes_in(issues, label):
-                if "map" in selector:
-                    candidates = map_children(selector["map"], issues) & open_ids
-                else:
-                    candidates = {
-                        num
-                        for num in open_ids
-                        if selector["label"] in issues[num]["labels"]
-                    }
-                # Each ticket belongs to exactly one scope, so the totals are
-                # a count of work and not of memberships.
-                candidates = candidates - parents - claimed
-                claimed |= candidates
-                if not candidates:
-                    continue
-                rows = classify(issues, candidates, local=False, landed=landed,
-                                deps=deps)
-                entry["scopes"].append(
-                    {
-                        "scope": scope_title,
-                        "selector": selector,
-                        "frontier": [
-                            row for row in rows if row["status"] == "FRONTIER"
-                        ],
-                        "landed": [
-                            row for row in rows if row["status"] == "LANDED"
-                        ],
-                        "claimed": [
-                            row for row in rows if row["status"] == "CLAIMED"
-                        ],
-                        "held": [row for row in rows if row["status"] == "HELD"],
-                        "blocked": [
-                            row for row in rows if row["status"] == "BLOCKED"
-                        ],
-                    }
-                )
-        finally:
-            os.chdir(cwd)
-        report.append(entry)
-
-    total = sum(
-        len(scope["frontier"])
-        for repo_entry in report
-        for scope in repo_entry.get("scopes", [])
-    )
-    if as_json:
-        print(json.dumps({"roots": roots, "repos": report, "workable": total},
-                         indent=2))
-        return 0 if total else 3
-
+def print_scan(report: list[dict], total: int) -> None:
     for repo_entry in report:
         repo_name = os.path.basename(repo_entry["repo"])
         if not repo_entry.get("scopes"):
@@ -524,7 +473,7 @@ def scan(roots: list[str], label: str, as_json: bool) -> int:
             # Account for every ticket, so none disappears without a reason.
             tally = ", ".join(
                 f"{len(scope[bucket])} {bucket}"
-                for bucket in ("frontier", "landed", "claimed", "held", "blocked")
+                for bucket in BUCKETS
                 if scope[bucket]
             ) or "nothing open"
             print(f"  {scope['scope']}  —  {tally}")
@@ -535,10 +484,146 @@ def scan(roots: list[str], label: str, as_json: bool) -> int:
                     print(f"    {bucket.upper():<9} #{row['id']:<5} [{row['type']}] "
                           f"{row['title']}  ({row['note']})")
     print(f"\n# {total} workable across {len(report)} repo(s)")
+
+
+def scan(roots: list[str], label: str, as_json: bool) -> int:
+    repos = discover(roots)
+    if not repos:
+        die(f"no configured repos under {', '.join(roots)} "
+            f"(looking for {CONFIG})", 3)
+
+    report = [scan_repo(repo, label) for repo in repos]
+    total = sum(
+        len(scope["frontier"])
+        for repo_entry in report
+        for scope in repo_entry.get("scopes", [])
+    )
+    if as_json:
+        print(json.dumps({"roots": roots, "repos": report, "workable": total},
+                         indent=2))
+    else:
+        print_scan(report, total)
     return 0 if total else 3
 
 
 # --------------------------------------------------------------------------- #
+# One frontier computation
+# --------------------------------------------------------------------------- #
+
+# The five statuses `classify` can return, lowercased, in the order both entry
+# points display them. Every classified ticket lands in exactly one, so the
+# buckets account for the whole scope.
+BUCKETS = ("frontier", "landed", "claimed", "held", "blocked")
+
+
+class Scope:
+    """Which tickets one frontier computation is over.
+
+    Three shapes: one label's queue, one map's children, or every open ticket
+    (local mode, where the whole feature directory is the scope). The kind is
+    held once, here, so callers hand a scope around instead of a bare
+    `{"label": …}` / `{"map": …}` dict they each have to re-switch on; the
+    switch lives in `select` alone. `as_json` still renders that old dict,
+    because `--scan --json` emits it.
+    """
+
+    def __init__(self, kind: str, value: int | str | None = None) -> None:
+        self.kind = kind
+        self.value = value
+
+    @classmethod
+    def for_label(cls, label: str) -> Scope:
+        return cls("label", label)
+
+    @classmethod
+    def for_map(cls, map_id: int) -> Scope:
+        return cls("map", map_id)
+
+    @classmethod
+    def all_open(cls) -> Scope:
+        return cls("all-open")
+
+    def select(self, issues: dict[int, Ticket], open_ids: set[int]) -> set[int]:
+        """The open tickets this scope covers, before parents are removed."""
+        if self.kind == "map":
+            return map_children(self.value, issues) & open_ids
+        if self.kind == "label":
+            return {num for num in open_ids if self.value in issues[num]["labels"]}
+        return set(open_ids)
+
+    def as_json(self) -> dict:
+        return {self.kind: self.value}
+
+
+class Frontier:
+    """One scope's tickets, classified and split by status.
+
+    `buckets` is keyed by `BUCKETS`; `ordered` is every row in display order.
+    `excluded` is the candidates dropped for being parents — containers, not
+    work — and `ids` is what this scope actually took, which `scan` needs to
+    keep each ticket in one scope only.
+
+    Rows are ordered by status then by id: `BUCKETS` fixes the status half, and
+    each bucket is sorted by id here rather than inherited from `classify`, so
+    the whole `(status, id)` guarantee is local to this class.
+    """
+
+    def __init__(self, rows: list[dict], excluded: set[int], ids: set[int]) -> None:
+        self.buckets = {
+            bucket: sorted(
+                (row for row in rows if row["status"] == bucket.upper()),
+                key=lambda row: row["id"],
+            )
+            for bucket in BUCKETS
+        }
+        self.excluded = excluded
+        self.ids = ids
+
+    @property
+    def frontier(self) -> list[dict]:
+        return self.buckets["frontier"]
+
+    @property
+    def ordered(self) -> list[dict]:
+        """Every row, in `BUCKETS` status order and ascending by id within one."""
+        return [row for bucket in BUCKETS for row in self.buckets[bucket]]
+
+
+def frontier_of(
+    issues: dict[int, Ticket],
+    scope: Scope,
+    local: bool,
+    landed: set[int] | None = None,
+    deps: Deps | None = None,
+    taken: set[int] | None = None,
+) -> Frontier:
+    """The classified rows for one scope of one tracker.
+
+    The single place the frontier is computed: which tickets the scope covers,
+    which of them are containers rather than work, and how the rest classify.
+    `taken` is what an earlier scope in the same repo already claimed, so a
+    ticket belongs to exactly one scope.
+
+    The returned rows are ordered by status then by id — see `Frontier`.
+
+    `landed` and `deps` are passed in rather than derived here because they are
+    per-tracker, not per-scope: `deps` caches, and local mode has neither.
+    Callers must already be in the repo's working directory — `map_children`
+    and `deps` ask `gh`, which resolves `:owner/:repo` from the cwd.
+    """
+    open_ids = {num for num, ticket in issues.items() if ticket["state"] == "OPEN"}
+    # Parents are containers, not work: a spec or a map, never implemented itself.
+    parents: set[int] = {
+        num for num, ticket in issues.items() if MAP_LABEL in ticket["labels"]
+    }
+    for ticket in issues.values():
+        parents |= parents_in(ticket["body"])
+
+    candidates = scope.select(issues, open_ids)
+    excluded = candidates & parents
+    candidates = candidates - parents - (taken or set())
+    rows = classify(issues, candidates, local=local, landed=landed, deps=deps)
+    return Frontier(rows, excluded=excluded, ids=candidates)
 
 
 def classify(
@@ -553,6 +638,9 @@ def classify(
     Order matters: a ticket whose work already exists, that is parked for a
     human, or that someone else has taken, is not workable however clear its
     blocking edges are.
+
+    Rows come back ascending by id. `Frontier` re-sorts rather than trust that,
+    but callers reading these rows directly still get a stable order.
     """
     landed = landed or set()
     out: list[dict] = []
@@ -634,29 +722,13 @@ def run(args: argparse.Namespace) -> int:
     if not issues:
         die("tracker holds no issues", 3)
 
-    open_ids = {num for num, ticket in issues.items() if ticket["state"] == "OPEN"}
-
     # Presence, not truth: `--map 0` is a map that was asked for.
     if args.map is not None:
-        candidates = map_children(args.map, issues) & open_ids
-        scope = f"map #{args.map}"
+        scope, title = Scope.for_map(args.map), f"map #{args.map}"
     elif use_local:
-        candidates = open_ids
-        scope = f"local .scratch/{args.local}"
+        scope, title = Scope.all_open(), f"local .scratch/{args.local}"
     else:
-        candidates = {
-            num for num in open_ids if args.label in issues[num]["labels"]
-        }
-        scope = f"label {args.label}"
-
-    # Parents are containers, not work: a spec or a map, never implemented itself.
-    parents: set[int] = {
-        num for num, ticket in issues.items() if MAP_LABEL in ticket["labels"]
-    }
-    for ticket in issues.values():
-        parents |= parents_in(ticket["body"])
-    excluded = candidates & parents
-    candidates -= parents
+        scope, title = Scope.for_label(args.label), f"label {args.label}"
 
     # Commit-derived "landed" is GitHub-only. A local ticket is numbered by its
     # filename, in a sequence of its own that no commit message refers to: a
@@ -668,55 +740,51 @@ def run(args: argparse.Namespace) -> int:
     dirty = dirty_tree()
 
     deps = None if use_local else Deps()
-    rows = classify(issues, candidates, use_local, landed=landed, deps=deps)
-    frontier = [row for row in rows if row["status"] == "FRONTIER"]
-    order = {"FRONTIER": 0, "LANDED": 1, "CLAIMED": 2, "HELD": 3, "BLOCKED": 4}
+    found = frontier_of(issues, scope, local=use_local, landed=landed, deps=deps)
 
     if args.as_json:
         print(json.dumps(
             {
-                "scope": scope,
+                "scope": title,
                 "dirty_files": dirty,
-                "frontier": frontier,
-                "landed": [row for row in rows if row["status"] == "LANDED"],
-                "claimed": [row for row in rows if row["status"] == "CLAIMED"],
-                "held": [row for row in rows if row["status"] == "HELD"],
-                "blocked": [row for row in rows if row["status"] == "BLOCKED"],
-                "excluded_parents": sorted(excluded),
+                **found.buckets,
+                "excluded_parents": sorted(found.excluded),
             },
             indent=2,
         ))
     else:
-        print(f"# scope: {scope}")
-        for row in sorted(rows, key=lambda r: (order[r["status"]], r["id"])):
-            waiting = " ".join(row["waiting_on"])
-            tail = f"  waiting: {waiting}" if waiting else ""
-            if row["note"]:
-                tail += f"  ({row['note']})"
-            print(
-                f"{row['status']:<9} #{row['id']:<5} "
-                f"[{row['type']}] {row['title']}{tail}"
-            )
-        if excluded:
-            print(f"# parents excluded (containers, not work): "
-                  f"{' '.join('#' + str(i) for i in sorted(excluded))}")
-        counts = {
-            state: len([row for row in rows if row["status"] == state])
-            for state in order
-        }
-        print("# " + ", ".join(
-            f"{count} {state.lower()}"
-            for state, count in counts.items() if count
-        ))
-        if deps is not None and deps.available is False:
-            print("# WARNING: the issue-dependencies API is unavailable here, so "
-                  "only text `## Blocked by` edges were read — the graph may be "
-                  "incomplete")
-        if dirty:
-            print(f"# working tree has {dirty} uncommitted change(s) — "
-                  f"work looks in flight here")
+        print_frontier(title, found, deps, dirty)
 
-    return 0 if frontier else 3
+    return 0 if found.frontier else 3
+
+
+def print_frontier(
+    title: str, found: Frontier, deps: Deps | None, dirty: int
+) -> None:
+    print(f"# scope: {title}")
+    for row in found.ordered:
+        waiting = " ".join(row["waiting_on"])
+        tail = f"  waiting: {waiting}" if waiting else ""
+        if row["note"]:
+            tail += f"  ({row['note']})"
+        print(
+            f"{row['status']:<9} #{row['id']:<5} "
+            f"[{row['type']}] {row['title']}{tail}"
+        )
+    if found.excluded:
+        print(f"# parents excluded (containers, not work): "
+              f"{' '.join('#' + str(i) for i in sorted(found.excluded))}")
+    print("# " + ", ".join(
+        f"{len(found.buckets[bucket])} {bucket}"
+        for bucket in BUCKETS if found.buckets[bucket]
+    ))
+    if deps is not None and deps.available is False:
+        print("# WARNING: the issue-dependencies API is unavailable here, so "
+              "only text `## Blocked by` edges were read — the graph may be "
+              "incomplete")
+    if dirty:
+        print(f"# working tree has {dirty} uncommitted change(s) — "
+              f"work looks in flight here")
 
 
 def main() -> NoReturn:

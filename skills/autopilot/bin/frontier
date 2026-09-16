@@ -4,25 +4,20 @@
 The frontier is every open ticket whose blocking edges are all closed. Parents
 (specs and maps) are excluded: they are containers, not work.
 
-Usage:
-  frontier                      # queue mode: open `ready-for-agent` tickets
-  frontier --label LABEL        # queue mode with a different state label
-  frontier --map 79             # map mode: open children of wayfinder map #79
-  frontier --local FEATURE      # local-markdown tracker under .scratch/FEATURE
-  frontier --scan               # every configured repo under the scan roots
-  frontier --scan --roots A,B   # scan roots other than ~/Projects
-  frontier ... --json           # structured output
-  frontier ... --allow-dirty    # drive anyway when the tree is dirty
+Four scopes, exactly one per run: this repo's label queue, one wayfinder map,
+one local markdown tracker, or a scan of every configured repo. `--help` is
+the flag list — what each one takes and does — so this docstring holds only
+what a flag list cannot say.
 
-`--json` reports the working tree as two counts, matching the two lines the
-text report prints: `dirty_files` is uncommitted changes **in source** — the
-figure the dirty gate refuses on, so a non-zero one with exit 0 means
-`--allow-dirty` — and `dirty_tracker_files` is the one kind of dirt waved
-through: a delta in a committed file under `.scratch/` confined to the
-`Status:` line and content appended under a `## Comments` heading, which is
-all autopilot's own claim ever writes. Every other change under the tracker —
-a hand-edited ticket body, a fresh `/to-tickets` file — counts as blocking
-(see `is_bookkeeping`).
+`--json` renders any scope rather than being one. It reports the working tree
+as two counts, matching the two lines the text report prints: `dirty_files` is
+uncommitted changes **in source** — the figure the dirty gate refuses on, so a
+non-zero one with exit 0 means `--allow-dirty` — and `dirty_tracker_files` is
+the one kind of dirt waved through: a delta in a committed file under
+`.scratch/` confined to the `Status:` line and content appended under a
+`## Comments` heading, which is all autopilot's own claim ever writes. Every
+other change under the tracker — a hand-edited ticket body, a fresh
+`/to-tickets` file — counts as blocking (see `is_bookkeeping`).
 
 Exit codes: 0 frontier non-empty · 2 usage error · 3 nothing workable ·
 4 tracker unreadable · 5 working tree dirty. 3 is an answer rather than a
@@ -485,9 +480,9 @@ STATUS_LINE = re.compile(r"^ {0,3}(?:\*{1,2}|_{1,2})?Status:", re.IGNORECASE)
 # "Triage state is recorded as a `Status:` line near the top of each issue
 # file" and "Comments and conversation history append to the bottom of the
 # file under a `## Comments` heading". Everything else in the file is the
-# work. A claim writes both — the state line and, per `SKILL.md` Step 3, a
-# note carrying the mandated triage disclaimer — so exempting only the first
-# left autopilot's own claim blocking autopilot's next run.
+# work. A claim writes both — the state line and, per `SKILL.md`'s **Drive**
+# step, a note carrying the mandated triage disclaimer — so exempting only
+# the first left autopilot's own claim blocking autopilot's next run.
 COMMENTS_HEADING = re.compile(r"^ {0,3}#{2,}\s+Comments\s*$", re.IGNORECASE)
 
 # A fenced code block's delimiter, per CommonMark: three or more backticks or
@@ -1832,15 +1827,87 @@ def scan_roots(value: str) -> list[str]:
     return [os.path.expanduser(part) for part in entries]
 
 
+def exit_code_help(doc: str) -> str:
+    """The exit-code set for `--help`, read back out of the module docstring.
+
+    The docstring above is already the source of truth for the codes, and the
+    README quotes it; a third hand-written copy inside the parser would be one
+    more thing to forget. So the sentence that names the set is parsed back
+    out, split on the `·` it separates codes with, and re-laid out one per
+    line. A code added or renamed at the top of this file therefore reaches
+    `--help` with no second edit.
+
+    Returns `""` when the docstring is absent (`python -OO`) or does not name
+    the codes, so a missing epilog is a quieter help text rather than a crash
+    on `--help`.
+    """
+    _, _, tail = doc.partition("Exit codes:")
+    sentence, _, _ = tail.partition(".")
+    codes = " ".join(sentence.split()).split(" · ")
+    lines = []
+    for item in codes:
+        code, _, meaning = item.partition(" ")
+        if code.isdigit() and meaning:
+            lines.append(f"  {code}  {meaning}")
+    return "exit codes:\n" + "\n".join(lines) if lines else ""
+
+
+def build_parser() -> argparse.ArgumentParser:
+    """The CLI and its help text.
+
+    Split out of `main` so a test can ask the parser what it documents without
+    running the program. `RawDescriptionHelpFormatter` is what keeps
+    `exit_code_help`'s one-code-per-line epilog from being reflowed back into a
+    paragraph; it leaves the per-flag `help=` strings wrapped as usual.
+    """
+    doc = (__doc__ or "").strip()
+    parser = argparse.ArgumentParser(
+        add_help=True,
+        description=doc.splitlines()[0] if doc else None,
+        epilog=exit_code_help(doc),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    parser.add_argument(
+        "--label", default="ready-for-agent",
+        help="queue mode: the GitHub label marking a ticket ready "
+             "(default: %(default)s). Ignored by --local, whose scope is the "
+             "whole feature directory",
+    )
+    parser.add_argument(
+        "--map", type=int,
+        help="map mode: scope to the open children of wayfinder map issue MAP",
+    )
+    parser.add_argument(
+        "--local", type=feature_name, metavar="FEATURE",
+        help="local mode: read the markdown tracker in the feature directory "
+             ".scratch/FEATURE instead of GitHub",
+    )
+    parser.add_argument(
+        "--scan", action="store_true",
+        help="scan every configured repo under the scan roots instead of one "
+             "tracker; a dirty repo is reported and skipped rather than "
+             "refused",
+    )
+    parser.add_argument(
+        "--roots", type=scan_roots,
+        help="with --scan: comma-separated directories to scan instead of "
+             "~/Projects",
+    )
+    parser.add_argument(
+        "--json", action="store_true", dest="as_json",
+        help="print the report as JSON instead of text",
+    )
+    parser.add_argument(
+        "--allow-dirty", action="store_true",
+        help="drive even though the working tree is dirty, asserting the "
+             "uncommitted changes are your own and not a human session's; "
+             "without it the single-scope modes refuse with exit 5",
+    )
+    return parser
+
+
 def main() -> NoReturn:
-    parser = argparse.ArgumentParser(add_help=True)
-    parser.add_argument("--label", default="ready-for-agent")
-    parser.add_argument("--map", type=int)
-    parser.add_argument("--local", type=feature_name)
-    parser.add_argument("--scan", action="store_true")
-    parser.add_argument("--roots", type=scan_roots)
-    parser.add_argument("--json", action="store_true", dest="as_json")
-    parser.add_argument("--allow-dirty", action="store_true")
+    parser = build_parser()
     try:
         sys.exit(run(parser.parse_args()))
     except TrackerError as err:

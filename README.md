@@ -124,12 +124,9 @@ Every ticket lands in exactly one status, so none disappears without a reason:
 | `HELD` | `ready-for-human`, `needs-info`, `needs-triage` or `wontfix` — parked for a person |
 | `BLOCKED` | waiting on edges, which it names |
 
-Exit codes: `0` frontier non-empty · `2` usage error · `3` nothing workable ·
-`4` tracker unreadable · `5` working tree dirty.
-
-`frontier --help` lists the scope flags; `skills/autopilot/SKILL.md` shows what
-each one reads. Repos are discovered by the setup skill's own output,
-`docs/agents/issue-tracker.md`.
+`frontier --help` documents every flag and the exit codes it can return;
+`skills/autopilot/SKILL.md` shows how a run uses them. Repos are discovered by
+the setup skill's own output, `docs/agents/issue-tracker.md`.
 
 ## Install
 

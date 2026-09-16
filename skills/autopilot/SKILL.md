@@ -42,13 +42,15 @@ Ask it, per scope:
 
 ```bash
 F=~/.claude/skills/autopilot/bin/frontier
-"$F" --scan                 # every configured repo under ~/Projects
-"$F"                        # this repo's ready-for-agent queue
-"$F" --map 79               # one wayfinder map
-"$F" --local <feature>      # .scratch/<feature> markdown tracker
-"$F" --scan --json          # structured, for driving the loop
-"$F" --local x --allow-dirty  # drive anyway; the dirt is yours
+"$F" --scan                 # every repo
+"$F"                        # this repo's queue
+"$F" --map 79               # one map
+"$F" --local <feature>      # one feature
 ```
+
+Those are the four scopes, exactly one per run. `--json` renders any of them
+for the loop to read (`"$F" --scan --json`); it is a rendering, not a fifth
+scope. `"$F" --help` has what each flag takes, its default, and the exit codes.
 
 Run it from inside the repo it should read: `gh` resolves the repo from the
 working directory. `--scan` handles that itself.
@@ -108,7 +110,7 @@ Both modes land every ticket in one of three lanes:
 | Lane | Meaning | Who acts |
 |---|---|---|
 | **Drive** | AFK-able: reversible, verifiable, no judgement left open | autopilot, now |
-| **Decide** | the ticket exists to settle a question | the user, batched at Step 4 |
+| **Decide** | the ticket exists to settle a question | the user, batched in the final report |
 | **Go-ahead** | irreversible or spend-bearing | the user, explicitly, per ticket |
 
 State the lane assignment for the whole frontier, with a one-line reason each,
@@ -301,3 +303,5 @@ kind of claim you may take back, and even then not silently:
   you resumed an earlier claim and on what evidence.
 - **A claim without the marker is the user's.** Leave it, whatever the assignee
   says.
+- **Unsure whether it is idle? Report it instead.** A stale claim left alone
+  costs one line in the report; taking a live one costs a collision.

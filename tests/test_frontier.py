@@ -2469,3 +2469,97 @@ def test_the_tree_is_read_once_and_each_tracker_change_inspected_once(tmp_path):
     assert [c for c in calls if c.startswith("show ")] == [
         f"show HEAD:{ticket}"
     ], calls
+
+
+# --------------------------------------------------------------------------- #
+# `--help` is the lookup, so it has to answer
+# --------------------------------------------------------------------------- #
+#
+# The docs used to restate the flags because `--help` printed bare names, so
+# the one-command lookup `writing-for-agents` points at did not answer and the
+# prose had to. These pin that it answers: every flag documented, the exit-code
+# set present, and the two facts nobody can guess — that `--local` takes a
+# feature directory under `.scratch/`, and that `--allow-dirty` asserts the
+# dirt is the caller's own — said out loud.
+
+
+def test_no_flag_reaches_the_cli_without_a_help_string(f):
+    """A new flag cannot arrive bare.
+
+    Asked of the parser's own actions rather than of a list written here: a
+    list would have to be edited alongside the flag it is meant to police,
+    which is exactly the step that gets missed.
+    """
+    parser = f.build_parser()
+    bare = [a.option_strings for a in parser._actions if not a.help]
+    assert bare == [], bare
+
+
+def test_the_docstring_keeps_no_flag_list_of_its_own(f):
+    """`--help` is the only flag list, so nothing can drift out of step.
+
+    The module docstring used to open with a `Usage:` block naming every flag,
+    sitting a few hundred lines above the `help=` strings that say the same
+    thing — two copies in one file with nothing pinning them together. The
+    docstring is still the source of truth for the exit codes (`--help` parses
+    them back out of it), but the flags are the parser's alone. A returning
+    `Usage:` block is the cache coming back.
+    """
+    assert "Usage:" not in (f.__doc__ or "")
+
+
+def test_help_names_every_exit_code_the_docstring_documents(f):
+    """The epilog is the docstring's exit-code set, not a retyping of it."""
+    text = f.build_parser().format_help()
+    for code in (f.EXIT_OK, f.EXIT_USAGE, f.EXIT_EMPTY, f.EXIT_TRACKER,
+                 f.EXIT_DIRTY):
+        assert re.search(rf"^\s+{code}\s+\S", text, re.MULTILINE), text
+
+
+def test_help_states_what_local_takes_and_what_allow_dirty_asserts(f):
+    """The two non-obvious flags, the ones #09 found only the prose held."""
+    entries = help_entries(f.build_parser().format_help())
+    assert ".scratch/" in entries["--local"], entries["--local"]
+    assert "your" in entries["--allow-dirty"], entries["--allow-dirty"]
+
+
+def help_entries(text):
+    """Map each flag to the help text `--help` prints beside it.
+
+    Read from the rendered output, not the parser, because a help string that
+    argparse never shows the reader is not documentation. An entry starts at
+    column 2 with a dash; argparse wraps the rest at the help column, so any
+    more-indented line that follows belongs to the entry above it.
+    """
+    entries, current = {}, None
+    for line in text.splitlines():
+        if re.match(r"^ {2}-", line):
+            parts = re.split(r" {2,}", line[2:], maxsplit=1)
+            current = re.findall(r"--?[\w-]+", parts[0])
+            for flag in current:
+                entries[flag] = parts[1].strip() if len(parts) > 1 else ""
+        elif current and re.match(r"^ {3,}\S", line):
+            for flag in current:
+                entries[flag] = (entries[flag] + " " + line.strip()).strip()
+        elif not line.strip():
+            current = None
+    return entries
+
+
+def test_the_rendered_help_shows_a_description_for_every_flag(f):
+    """The same guarantee as the parser test, at the seam a reader uses."""
+    parser = f.build_parser()
+    entries = help_entries(parser.format_help())
+    flags = [a.option_strings[0] for a in parser._actions if a.option_strings]
+    assert [flag for flag in flags if not entries.get(flag)] == [], entries
+
+
+def test_a_docstringless_module_still_has_a_help_text(f):
+    """`python -OO` strips `__doc__`, and `--help` must not crash on it.
+
+    The epilog is derived from the docstring, so its absence has to be a
+    quieter help text rather than a traceback on the one command a caller
+    reaches for when nothing else is working.
+    """
+    assert f.exit_code_help("") == ""
+    assert f.exit_code_help("no codes named here.") == ""

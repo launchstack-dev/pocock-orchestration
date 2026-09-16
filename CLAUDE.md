@@ -18,6 +18,11 @@ are live immediately — there is no build or install step.
 - When changing the frontier's behaviour, add the test first. Every regression
   found so far has been a fail-open one, where a blocked or claimed ticket
   reported as workable.
+- **A surviving mutation can mean the code path is unobservable, not untested.**
+  Before writing a test to pin one, try to construct any input where the two
+  versions differ. If none exists the mutation is equivalent, and a test written
+  against it passes both ways — a test that cannot fail, which is worse than no
+  test because it reads as coverage.
 - **Confirm a mutation actually applied before trusting it.** A find/replace
   whose pattern does not match is a no-op, and the run then reports all tests
   passing — indistinguishable from a mutation the tests failed to catch, and

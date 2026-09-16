@@ -869,10 +869,11 @@ class Deps:
             #     rather than silent, and text `## Blocked by` edges still
             #     apply — they are unioned in `edges_of`, not replaced.
             #
-            # Known gap, deliberately left: `print_scan` never prints a
-            # tracker's `warning()`, so under `--scan` this announcement does
-            # not reach the user. Surfacing it there is a report-format change
-            # (text and `--json` both) and belongs in its own ticket.
+            # `--scan` announces it too, per repo: `scan_repo` carries the
+            # tracker's `warning()` on the repo's entry, which `scan_headline`
+            # prints and `--json` emits as that entry's `warning` key. So the
+            # legibility this option is chosen for holds in both entry points,
+            # including the unattended one autopilot's driver reads.
             if self.available is None:
                 self.available = False
             refs = []
@@ -1223,28 +1224,52 @@ def scan_repo(repo: str, label: str) -> dict:
             entry["scopes"].append(
                 {"scope": scope_title, "selector": scope.as_json(), **found.buckets}
             )
+        # After the scopes, not before: the `Deps` latch is set by the edge
+        # lookups `frontier_of` makes, so asking any earlier reads a tracker
+        # that has not yet had the chance to degrade. Carried per repo, beside
+        # this entry's dirty counts, because one repo's dependencies API can be
+        # gone while the rest of the scan read every edge — a run-level banner
+        # could not say which. Absent rather than `None` when there is nothing
+        # to say, like `note`.
+        warning = tracker.warning()
+        if warning:
+            entry["warning"] = warning
     finally:
         os.chdir(cwd)
     return entry
 
 
+def scan_headline(repo_entry: dict) -> str:
+    """One repo's heading: what tracker it has, and what is off about it.
+
+    Everything the repo reports about *itself* rather than about a ticket hangs
+    here — the two dirt readings, and a tracker that had to degrade. The
+    warning reuses `print_frontier`'s word so the two reports say the same
+    thing in the same way; a scan is the mode where it matters most, being
+    unattended and read by autopilot's driver.
+
+    Only the branch that has scopes needs it: a repo with none made no edge
+    lookups, so there is nothing a tracker could have degraded on.
+    """
+    parts = [f"## {os.path.basename(repo_entry['repo'])}  "
+             f"[{repo_entry['tracker']}]"]
+    if repo_entry.get("dirty"):
+        parts.append(f"  — {dirt_label(repo_entry['dirty'], tracker=False)}, "
+                     f"work in flight")
+    if repo_entry.get("dirty_tracker"):
+        parts.append(f"  — {dirt_label(repo_entry['dirty_tracker'], tracker=True)}")
+    if repo_entry.get("warning"):
+        parts.append(f"  — WARNING: {repo_entry['warning']}")
+    return "".join(parts)
+
+
 def print_scan(report: list[dict], total: int) -> None:
     for repo_entry in report:
-        repo_name = os.path.basename(repo_entry["repo"])
         if not repo_entry.get("scopes"):
+            repo_name = os.path.basename(repo_entry["repo"])
             print(f"\n## {repo_name}  ({repo_entry.get('note', 'nothing open')})")
             continue
-        in_flight = (
-            f"  — {dirt_label(repo_entry['dirty'], tracker=False)}, "
-            f"work in flight"
-            if repo_entry.get("dirty") else ""
-        )
-        bookkeeping = (
-            f"  — {dirt_label(repo_entry['dirty_tracker'], tracker=True)}"
-            if repo_entry.get("dirty_tracker") else ""
-        )
-        print(f"\n## {repo_name}  [{repo_entry['tracker']}]"
-              f"{in_flight}{bookkeeping}")
+        print("\n" + scan_headline(repo_entry))
         for scope in repo_entry["scopes"]:
             # Account for every ticket, so none disappears without a reason.
             tally = ", ".join(

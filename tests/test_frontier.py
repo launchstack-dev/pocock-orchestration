@@ -949,6 +949,120 @@ def test_scan_notes_a_wrong_shaped_payload_and_still_reads_the_other_repo(
     assert "a good ticket" in captured.out, captured.out
     assert captured.err == ""
 
+# --------------------------------------------------------------------------- #
+# A scan whose dependency graph degraded says so
+# --------------------------------------------------------------------------- #
+#
+# `Deps` fails open on purpose: an unavailable dependencies API latches
+# `available = False` for the whole repo and every ticket falls back to text
+# `## Blocked by` edges. What makes that acceptable is that it is legible, and
+# `--scan` is the mode where it matters most — unattended, many repos, read by
+# autopilot's driver. So the warning is carried per repo, beside the repo's own
+# dirty-tree note, rather than as a run-level banner: one repo can degrade
+# while the others are fine, and a banner would not say which.
+
+
+def stub_scan_with_degraded_deps(f, monkeypatch, degraded):
+    """`gh` answers normally, except in `degraded` repos, which have no deps API.
+
+    The endpoint 404s there, which is what `Deps` latches `available = False`
+    on. Keyed by repo directory name because the latch is per repo, and telling
+    the degraded one from the healthy one is the whole point.
+    """
+    rows = [issue_row(number=7, title="a workable ticket",
+                      labels=[{"name": "ready-for-agent"}])]
+
+    def fake_run(cmd, *args, **kwargs):
+        if cmd[0] != "gh":
+            return SimpleNamespace(stdout="", stderr="", returncode=0)
+        joined = " ".join(cmd)
+        if "blocked_by" in joined:
+            if os.path.basename(f.os.getcwd()) in degraded:
+                raise f.subprocess.CalledProcessError(
+                    1, cmd, output="", stderr="HTTP 404: Not Found")
+            return SimpleNamespace(stdout="[]", stderr="", returncode=0)
+        if "sub_issues" in joined:
+            return SimpleNamespace(stdout="[]", stderr="", returncode=0)
+        return SimpleNamespace(stdout=json.dumps(rows), stderr="", returncode=0)
+
+    monkeypatch.setattr(f.subprocess, "run", fake_run)
+
+
+def repo_sections(out):
+    """A scan's text output split into one chunk per repo heading."""
+    return {chunk.split()[0]: chunk for chunk in out.split("\n## ")[1:]}
+
+
+def mixed_scan_roots(tmp_path, f, monkeypatch):
+    """One repo whose dependencies API is gone, one whose is fine."""
+    github_repo(tmp_path, "repo-degraded")
+    github_repo(tmp_path, "repo-healthy")
+    stub_scan_with_degraded_deps(f, monkeypatch, {"repo-degraded"})
+
+
+def test_scan_prints_the_warning_under_the_repo_whose_graph_degraded(
+    f, tmp_path, monkeypatch, capsys
+):
+    """Word for word the line `print_frontier` prints, on the right repo only.
+
+    A scan that reported a weaker graph in the same words as a complete one
+    would tell the driver nothing; a scan that warned about every repo would
+    be just as useless, because the healthy repos' edges really were read.
+    """
+    mixed_scan_roots(tmp_path, f, monkeypatch)
+    code = f.scan([str(tmp_path)], "ready-for-agent", False)
+    out = capsys.readouterr().out
+    assert code == f.EXIT_OK, out
+
+    sections = repo_sections(out)
+    assert set(sections) == {"repo-degraded", "repo-healthy"}, out
+    assert (
+        "WARNING: the issue-dependencies API is unavailable here, so only "
+        "text `## Blocked by` edges were read — the graph may be incomplete"
+    ) in sections["repo-degraded"], out
+    assert "WARNING" not in sections["repo-healthy"], out
+    # The repo is still reported as usual; the warning is added, not swapped in.
+    assert "a workable ticket" in sections["repo-degraded"], out
+
+
+def test_scan_json_carries_the_warning_on_the_repo_it_belongs_to(
+    f, tmp_path, monkeypatch, capsys
+):
+    """A driver reads `--scan --json`, so the degradation has to reach it.
+
+    Absent rather than null on a repo that read everything, like `note`: a key
+    that is always present with a falsy value invites a consumer to test the
+    key instead of the value.
+    """
+    mixed_scan_roots(tmp_path, f, monkeypatch)
+    code = f.scan([str(tmp_path)], "ready-for-agent", True)
+    out = capsys.readouterr().out
+    assert code == f.EXIT_OK, out
+
+    entries = {os.path.basename(e["repo"]): e for e in json.loads(out)["repos"]}
+    assert set(entries) == {"repo-degraded", "repo-healthy"}, out
+    assert (
+        "the issue-dependencies API is unavailable here"
+        in entries["repo-degraded"]["warning"]
+    ), out
+    assert "warning" not in entries["repo-healthy"], entries["repo-healthy"]
+
+
+def test_a_scan_that_read_every_edge_adds_nothing_to_either_report(
+    f, tmp_path, monkeypatch, capsys
+):
+    """Nothing degraded, nothing said — in the text report and the JSON both."""
+    github_repo(tmp_path, "repo-healthy")
+    stub_scan_with_degraded_deps(f, monkeypatch, set())
+
+    assert f.scan([str(tmp_path)], "ready-for-agent", False) == f.EXIT_OK
+    assert "WARNING" not in capsys.readouterr().out
+
+    assert f.scan([str(tmp_path)], "ready-for-agent", True) == f.EXIT_OK
+    payload = json.loads(capsys.readouterr().out)
+    assert [e for e in payload["repos"] if "warning" in e] == [], payload
+
+
 
 # --------------------------------------------------------------------------- #
 # A local ticket file that cannot be read as text

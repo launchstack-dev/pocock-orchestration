@@ -730,6 +730,310 @@ def test_map_children_falls_back_when_the_api_answer_is_unreadable(f, monkeypatc
     assert f.map_children(79, issues) == {5}
 
 
+def test_gh_json_raises_tracker_error_when_the_output_is_not_json(f, monkeypatch):
+    """The parse is part of reading the tracker, so its failure is a read failure.
+
+    `gh` exiting 0 with something that is not JSON is the shape that used to
+    escape: the parse sat outside the `try`, so a `--scan` across several repos
+    died on a `JSONDecodeError` traceback instead of noting the one bad repo.
+    """
+    def fake_run(cmd, *args, **kwargs):
+        return SimpleNamespace(stdout="not json at all\n", stderr="", returncode=0)
+
+    monkeypatch.setattr(f.subprocess, "run", fake_run)
+    with pytest.raises(f.TrackerError):
+        f.gh_json(["issue", "list"])
+
+
+def test_gh_json_keeps_the_cause_it_wrapped(f, monkeypatch):
+    """`raise ... from err`, so the original failure is still in the traceback."""
+    stub_gh_failure(monkeypatch, f)
+    with pytest.raises(f.TrackerError) as caught:
+        f.gh_json(["issue", "list"])
+    assert isinstance(caught.value.__cause__, f.subprocess.CalledProcessError)
+
+
+def test_gh_json_keeps_the_parse_failure_it_wrapped(f, monkeypatch):
+    def fake_run(cmd, *args, **kwargs):
+        return SimpleNamespace(stdout="{oops", stderr="", returncode=0)
+
+    monkeypatch.setattr(f.subprocess, "run", fake_run)
+    with pytest.raises(f.TrackerError) as caught:
+        f.gh_json(["issue", "list"])
+    assert isinstance(caught.value.__cause__, ValueError)
+
+
+def test_gh_json_keeps_the_missing_gh_it_wrapped(f, monkeypatch):
+    def fake_run(cmd, *args, **kwargs):
+        raise FileNotFoundError(cmd)
+
+    monkeypatch.setattr(f.subprocess, "run", fake_run)
+    with pytest.raises(f.TrackerError) as caught:
+        f.gh_json(["issue", "list"])
+    assert isinstance(caught.value.__cause__, FileNotFoundError)
+
+
+def test_map_children_falls_back_when_the_answer_is_not_numbers(f, monkeypatch):
+    """A list of non-numbers is unreadable too, not a list of children.
+
+    Same recovery as the not-a-list payload: the API could not be *read*, so
+    the bodies answer instead. Before, `{int(n) for n in rows}` raised a bare
+    `ValueError` out of the middle of a map-mode run.
+    """
+    stub_gh_output(monkeypatch, f, ["a", "b"])
+    issues = {5: gh(5, body="Part of #79\n"), 6: gh(6, body="Part of #80\n")}
+    assert f.map_children(79, issues) == {5}
+
+
+def test_native_dependencies_survive_an_answer_that_is_not_a_list(f, monkeypatch):
+    """The third place the same shape occurs, handled the way the other two are.
+
+    `[int(n) for n in json.loads(out or "[]")]` raised a bare `TypeError` on a
+    payload that is not iterable, right next to an `except` already treating
+    the `ValueError` as "the graph is only partly known". A crash here ends a
+    whole `--scan` just as surely as one in `gh_json`.
+    """
+    def fake_run(cmd, *args, **kwargs):
+        return SimpleNamespace(stdout="5", stderr="", returncode=0)
+
+    monkeypatch.setattr(f.subprocess, "run", fake_run)
+    deps = f.Deps()
+    assert deps.blockers_of(3) == []
+    assert deps.available is False
+
+
+# --------------------------------------------------------------------------- #
+# Valid JSON of the wrong shape is a tracker that could not be read
+# --------------------------------------------------------------------------- #
+#
+# Moving the parse inside `gh_json`'s guard fixed unparseable output. A payload
+# that parses and is then the wrong shape escaped the same way — as a bare
+# `TypeError` / `KeyError` / `AttributeError` out of `load_github` — and ended a
+# whole `--scan` just as surely.
+
+
+def issue_row(**over):
+    """A row in the shape `gh issue list --json ...` really emits."""
+    row = {"number": 1, "state": "open", "title": "t", "body": "",
+           "labels": [], "assignees": []}
+    row.update(over)
+    return row
+
+
+def without(key, **over):
+    row = issue_row(**over)
+    del row[key]
+    return row
+
+
+WRONG_SHAPES = {
+    "top-level object": {"message": "Not Found"},
+    "row is an int": [1, 2],
+    "row is a list": [["number", 1]],
+    "row is null": [None],
+    "row is an empty object": [{}],
+    "number is a string": [issue_row(number="7")],
+    "number is null": [issue_row(number=None)],
+    "number is a bool": [issue_row(number=True)],
+    "state missing": [without("state")],
+    "state is null": [issue_row(state=None)],
+    "title missing": [without("title")],
+    "title is a number": [issue_row(title=5)],
+    "body is a number": [issue_row(body=5)],
+    "labels is a list of strings": [issue_row(labels=["x"])],
+    "labels is a dict": [issue_row(labels={"name": "x"})],
+    # A scalar, not a dict: the dict and the bare string are both iterable, so
+    # each still lands on the per-entry check even with the is-it-a-list guard
+    # gone. An int is the shape where the guard is the only thing standing
+    # between the payload and a bare `TypeError`.
+    "labels is a number": [issue_row(labels=5)],
+    "assignees is a number": [issue_row(assignees=5)],
+    "label entry has no name": [issue_row(labels=[{}])],
+    "label name is a number": [issue_row(labels=[{"name": 5}])],
+    "assignees is a list of strings": [issue_row(assignees=["x"])],
+    "assignee entry has no login": [issue_row(assignees=[{}])],
+}
+
+
+@pytest.mark.parametrize("payload", list(WRONG_SHAPES.values()),
+                         ids=list(WRONG_SHAPES))
+def test_load_github_reports_a_wrong_shaped_payload_as_a_tracker_error(
+    f, monkeypatch, payload
+):
+    stub_gh_output(monkeypatch, f, payload)
+    with pytest.raises(f.TrackerError):
+        f.load_github()
+
+
+def test_a_wrong_shape_message_names_the_field_that_was_wrong(f, monkeypatch):
+    """"unexpected gh output" alone leaves the user nothing to act on.
+
+    `--scan` puts this message in the per-repo note, so it is the only thing a
+    scan over a dozen repos says about the one it could not read.
+    """
+    stub_gh_output(monkeypatch, f, [issue_row(number=42, labels=["x"])])
+    with pytest.raises(f.TrackerError) as caught:
+        f.load_github()
+    assert "#42" in str(caught.value)
+    assert "labels" in str(caught.value)
+
+
+def test_load_github_refuses_a_string_issue_number_rather_than_coercing(
+    f, monkeypatch
+):
+    """The deliberate tightening: `"7"` is not read as issue 7.
+
+    `int("7")` would "work", and that is the tolerance worth refusing. Every id
+    downstream is an `int` — edges parse to ints, `landed` returns ints, `scan`
+    keys its claimed set by them — so a string id keys the issue dict by `"7"`
+    and edge `7` finds no blocker. That is the fail-open direction, which is
+    the one this repo keeps having to repair.
+    """
+    stub_gh_output(monkeypatch, f, [issue_row(number="7")])
+    with pytest.raises(f.TrackerError) as caught:
+        f.load_github()
+    assert "number" in str(caught.value)
+
+
+def test_load_github_still_reads_the_shapes_gh_really_emits(f, monkeypatch):
+    """The other half of the check: it must not have tightened too far.
+
+    `gh` prints `null` for an issue with no body and for empty label/assignee
+    lists, so all three stay tolerated. Without this the shape check could pass
+    every test above by refusing everything.
+    """
+    stub_gh_output(monkeypatch, f, [
+        issue_row(number=7, body=None, labels=None, assignees=None),
+        issue_row(number=8, state="CLOSED", body="hi",
+                  labels=[{"name": "ready-for-human"}],
+                  assignees=[{"login": "someone"}]),
+    ])
+    issues = f.load_github()
+    assert issues[7] == {"id": 7, "title": "t", "state": "OPEN", "body": "",
+                         "labels": [], "assignees": [], "held": False}
+    assert issues[8]["labels"] == ["ready-for-human"]
+    assert issues[8]["assignees"] == ["someone"]
+    assert issues[8]["held"] is True
+
+
+def test_scan_notes_a_wrong_shaped_payload_and_still_reads_the_other_repo(
+    f, tmp_path, monkeypatch, capsys
+):
+    """The whole point of raising `TrackerError` rather than `TypeError`.
+
+    Same recovery the unparseable-output case gets: note the one repo, report
+    the rest. Before, `row.get("labels")` holding `["x"]` raised out of
+    `scan_repo` and `repo-good` was never read.
+    """
+    github_repo(tmp_path, "repo-bad")
+    github_repo(tmp_path, "repo-good")
+    good = [issue_row(number=7, title="a good ticket",
+                      labels=[{"name": "ready-for-agent"}])]
+    bad = [issue_row(number=7, labels=["ready-for-agent"])]
+
+    def fake_run(cmd, *args, **kwargs):
+        if cmd[0] != "gh":
+            return SimpleNamespace(stdout="", stderr="", returncode=0)
+        if "sub_issues" in " ".join(cmd) or "blocked_by" in " ".join(cmd):
+            return SimpleNamespace(stdout="[]", stderr="", returncode=0)
+        payload = bad if os.path.basename(f.os.getcwd()) == "repo-bad" else good
+        return SimpleNamespace(stdout=json.dumps(payload), stderr="",
+                               returncode=0)
+
+    monkeypatch.setattr(f.subprocess, "run", fake_run)
+    code = f.scan([str(tmp_path)], "ready-for-agent", False)
+    captured = capsys.readouterr()
+    assert code == 0, captured.out
+    assert "tracker unreadable" in captured.out, captured.out
+    assert "labels" in captured.out, captured.out
+    assert "a good ticket" in captured.out, captured.out
+    assert captured.err == ""
+
+
+# --------------------------------------------------------------------------- #
+# A local ticket file that cannot be read as text
+# --------------------------------------------------------------------------- #
+
+
+def test_load_local_fails_the_tracker_on_an_undecodable_file(
+    f, tmp_path, monkeypatch
+):
+    """Same class as the wrong-shaped payload, on the other tracker.
+
+    It fails the whole tracker rather than skipping the file, and the skip is
+    the fail-open move: the ticket vanishes as a *blocker* too, so everything
+    it was blocking finds no such id and reports FRONTIER.
+    """
+    issues = tmp_path / ".scratch" / "feat" / "issues"
+    issues.mkdir(parents=True)
+    (issues / "01-a.md").write_text("# 01 — A\n\n**Status:** ready-for-agent\n")
+    (issues / "02-b.md").write_bytes(b"# 02 \xff\xfe\n\n**Status:** resolved\n")
+    monkeypatch.chdir(tmp_path)
+    with pytest.raises(f.TrackerError) as caught:
+        f.load_local("feat")
+    assert "02-b.md" in str(caught.value)
+
+
+def test_an_undecodable_ticket_file_keeps_the_unreadable_cause(
+    f, tmp_path, monkeypatch
+):
+    issues = tmp_path / ".scratch" / "feat" / "issues"
+    issues.mkdir(parents=True)
+    (issues / "01-a.md").write_bytes(b"\xff\xfe")
+    monkeypatch.chdir(tmp_path)
+    with pytest.raises(f.TrackerError) as caught:
+        f.load_local("feat")
+    assert isinstance(caught.value.__cause__, UnicodeDecodeError)
+
+
+def test_an_undecodable_ticket_file_exits_4_without_a_traceback(tmp_path):
+    """The exit-code contract: unreadable tracker is 4, not an uncaught 1.
+
+    Before, `UnicodeDecodeError` came straight out of `load_local` and the
+    process exited 1 with a traceback on stderr.
+    """
+    local_tracker(tmp_path, "feat",
+                  {"01-a.md": "# 01 — A\n\n**Status:** ready-for-agent\n"})
+    (tmp_path / ".scratch" / "feat" / "issues" / "02-b.md").write_bytes(
+        b"# 02 \xff\xfe\n"
+    )
+    done = run_frontier(tmp_path, "--local", "feat", "--allow-dirty")
+    assert done.returncode == 4, (done.stdout, done.stderr)
+    assert "Traceback" not in done.stderr, done.stderr
+    assert done.stderr.startswith("frontier: "), done.stderr
+    assert "02-b.md" in done.stderr, done.stderr
+
+
+def test_scan_notes_a_repo_whose_output_is_malformed_and_reads_the_rest(
+    f, tmp_path, monkeypatch, capsys
+):
+    """One repo answering with garbage must not end the scan.
+
+    The reproduction the ticket names: `gh` exits 0 with non-JSON in one repo.
+    Before the parse moved inside the guard this raised out of `scan_repo`, so
+    the repos after it were never read at all.
+    """
+    github_repo(tmp_path, "repo-bad")
+    github_repo(tmp_path, "repo-good")
+
+    def fake_run(cmd, *args, **kwargs):
+        if cmd[0] != "gh":
+            return SimpleNamespace(stdout="", stderr="", returncode=0)
+        bad = os.path.basename(f.os.getcwd()) == "repo-bad"
+        return SimpleNamespace(
+            stdout="not json at all\n" if bad else "[]",
+            stderr="", returncode=0,
+        )
+
+    monkeypatch.setattr(f.subprocess, "run", fake_run)
+    code = f.scan([str(tmp_path)], "ready-for-agent", False)
+    captured = capsys.readouterr()
+    assert code == 3, captured.out
+    assert "tracker unreadable" in captured.out, captured.out
+    assert "repo-good" in captured.out, captured.out
+    assert captured.err == ""
+
+
 def test_scan_notes_an_unreadable_repo_with_no_stray_error_line(
     f, tmp_path, monkeypatch, capsys
 ):
@@ -775,6 +1079,75 @@ def test_exit_3_when_nothing_is_workable(tmp_path):
     local_tracker(tmp_path, "feat", {"01-a.md": "# 01 — A\n\n**Status:** resolved\n"})
     done = run_frontier(tmp_path, "--local", "feat")
     assert done.returncode == 3, done.stderr
+
+
+def test_an_empty_tracker_is_a_notice_on_stdout_not_an_error(tmp_path):
+    """Exit 3 is a normal answer, so it does not speak in `die()`'s voice.
+
+    This path used to go through `die()`: `frontier: tracker holds no issues`
+    on stderr with the error prefix, while the nothing-workable path a few
+    lines later said the same thing on stdout with no prefix at all.
+    """
+    local_tracker(tmp_path, "feat", {})
+    done = run_frontier(tmp_path, "--local", "feat")
+    assert done.returncode == 3, (done.stdout, done.stderr)
+    assert done.stderr == "", done.stderr
+    assert "tracker holds no issues" in done.stdout, done.stdout
+    assert "frontier:" not in done.stdout, done.stdout
+
+
+def test_both_ways_of_having_nothing_workable_speak_alike(tmp_path):
+    """The two exit-3 paths agree: same code, same stream, no error prefix."""
+    empty = tmp_path / "empty"
+    local_tracker(empty, "feat", {})
+    nothing = tmp_path / "nothing"
+    local_tracker(nothing, "feat", {"01-a.md": "# 01 — A\n\n**Status:** resolved\n"})
+
+    runs = [run_frontier(empty, "--local", "feat"),
+            run_frontier(nothing, "--local", "feat")]
+    for done in runs:
+        assert done.returncode == 3, (done.stdout, done.stderr)
+        assert done.stderr == "", done.stderr
+        assert done.stdout.strip(), "exit 3 must still say something on stdout"
+
+
+def test_a_tracker_with_nothing_workable_says_so_rather_than_trailing_off(tmp_path):
+    """The tally line said a bare `# ` when every bucket was empty.
+
+    `print_scan` already had the words for this case, so the two reports now
+    use the same ones.
+    """
+    local_tracker(tmp_path, "feat", {"01-a.md": "# 01 — A\n\n**Status:** resolved\n"})
+    done = run_frontier(tmp_path, "--local", "feat")
+    assert done.returncode == 3, (done.stdout, done.stderr)
+    assert "nothing open" in done.stdout, done.stdout
+
+
+def test_an_empty_tracker_still_answers_in_json_when_json_was_asked_for(tmp_path):
+    """A notice on stdout must not be the one thing `--json` cannot parse."""
+    local_tracker(tmp_path, "feat", {})
+    done = run_frontier(tmp_path, "--local", "feat", "--json")
+    assert done.returncode == 3, (done.stdout, done.stderr)
+    assert done.stderr == "", done.stderr
+    assert json.loads(done.stdout)["workable"] == 0, done.stdout
+
+
+def test_a_scan_with_no_configured_repos_is_a_notice_too(f, tmp_path, capsys):
+    """`scan`'s empty case took `die()` as well; it is the same outcome."""
+    (tmp_path / "empty-root").mkdir()
+    code = f.scan([str(tmp_path / "empty-root")], "ready-for-agent", False)
+    captured = capsys.readouterr()
+    assert code == f.EXIT_EMPTY
+    assert captured.err == ""
+    assert "no configured repos" in captured.out, captured.out
+
+
+def test_a_scan_with_no_configured_repos_answers_in_json_too(f, tmp_path, capsys):
+    (tmp_path / "empty-root").mkdir()
+    code = f.scan([str(tmp_path / "empty-root")], "ready-for-agent", True)
+    captured = capsys.readouterr()
+    assert code == f.EXIT_EMPTY
+    assert json.loads(captured.out)["workable"] == 0, captured.out
 
 
 def test_exit_4_and_one_error_line_when_the_tracker_is_unreadable(tmp_path):

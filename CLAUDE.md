@@ -18,6 +18,12 @@ are live immediately — there is no build or install step.
 - When changing the frontier's behaviour, add the test first. Every regression
   found so far has been a fail-open one, where a blocked or claimed ticket
   reported as workable.
+- **Confirm a mutation actually applied before trusting it.** A find/replace
+  whose pattern does not match is a no-op, and the run then reports all tests
+  passing — indistinguishable from a mutation the tests failed to catch, and
+  wrong in the reassuring direction. This has happened twice here, both times
+  from a regex expecting a trailing comma the source did not have. Assert the
+  pattern was found, and `cmp` against a backup, before reading the result.
 - **Do not build an ordering test on small sequential ints.** `hash(int) == int`
   in CPython, so `set(range(1, 12))` iterates ascending and a test using those
   ids passes even when the code under test has stopped sorting. Ids in the 20s

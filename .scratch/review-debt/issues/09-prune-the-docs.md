@@ -56,12 +56,19 @@ Claimed by autopilot at `1df81f9` on branch `autopilot/review-debt`.
 
 Resolved. 184 tests still pass; no behaviour or contract changed.
 
-Two of this ticket's own premises were wrong, which is the expected case here.
-It said `--help` was cached in "four places" — it is two docs plus two code
-copies. And it called the lane table duplication across README and SKILL.md;
-the two already differ in the column that matters and a README pitching three
-lanes without saying what they mean is useless, so that one is a legitimate
-re-pitch and stays.
+One of this ticket's own premises was wrong, which is the expected case here.
+It called the lane table duplication across README and SKILL.md; the two
+already differ in the column that matters and a README pitching three lanes
+without saying what they mean is useless, so that one is a legitimate re-pitch
+and stays.
+
+The "cached in four places" count was **right**, and an earlier version of this
+close-out wrongly recorded it as a false premise. The four are two docs plus
+two code copies — `bin/frontier`'s module `Usage:` block and the parser's own
+flag list — which is four. The pass located them correctly; it only relabelled
+the count, and then filed the relabelling as a refutation. The docs' two copies
+were ended here, the parser's was given `help=` strings by #16, and the
+docstring's block was cut last, leaving `--help` as the single source.
 
 The pass also found a duplication the ticket missed: `QUEUE-MODE.md` was
 restating Step 3's four-step commit-and-review sequence nearly verbatim.

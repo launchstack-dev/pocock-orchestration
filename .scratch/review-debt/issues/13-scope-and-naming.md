@@ -28,6 +28,14 @@ three are the seam not yet settling.
    `codebase-design` counts performance as interface, so it is worth a decision
    rather than a drift.
 
+4. **Two tracker-kind branches the #05 seam did not absorb.** `run()` picks
+   `Scope.all_open()` in an `elif use_local:` — choosing a scope *because* the
+   tracker is local is exactly the switch the seam retired elsewhere, and a
+   `tracker.default_scope()` would take it. `scan_repo`'s
+   `if kind != "GitHub": return` hard-codes GitHub ahead of any adapter, so a
+   second non-GitHub tracker cannot be scanned however well it implements the
+   interface.
+
 **Blocked by:** None — can start immediately.
 
 **Status:** ready-for-agent
@@ -36,3 +44,4 @@ three are the seam not yet settling.
 - [ ] A scope that cannot be a map cannot reach `map_children`
 - [ ] One meaning per name; the accumulator does not reuse a status name
 - [ ] `open_ids` and `parents` are derived once per repo, or the per-scope cost is a stated choice
+- [ ] Choosing a scope and choosing whether a repo is scannable go through the tracker, not a kind check

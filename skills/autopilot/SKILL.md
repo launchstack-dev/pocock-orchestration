@@ -51,6 +51,7 @@ F=~/.claude/skills/autopilot/bin/frontier
 "$F" --map 79               # one wayfinder map
 "$F" --local <feature>      # .scratch/<feature> markdown tracker
 "$F" --scan --json          # structured, for driving the loop
+"$F" --local x --allow-dirty  # drive anyway; the dirt is yours
 ```
 
 Run it from inside the repo it should read: `gh` resolves the repo from the
@@ -88,8 +89,13 @@ missing is worse than no frontier.
 
 **Skip a repo whose tree is dirty.** `bin/frontier` reports the uncommitted
 count, and uncommitted work means a session is mid-ticket there. Driving into it
-races a human. Say which repo you skipped and why, and carry on with the rest —
-one busy repo does not stop the run.
+races a human. `--scan` reports such a repo and carries on, so say which one you
+skipped and why — one busy repo does not stop the run. A run scoped to a single
+repo refuses instead, with exit `5`; `--allow-dirty` drives it anyway, for the
+caller who knows the dirt is its own. Your claim — a `Status:` line and a note
+appended under `## Comments`, both in a tracked `.scratch/` file — is exempt
+already; a hand-edited ticket body or a fresh `/to-tickets` batch is a human's
+work in flight and blocks.
 
 ## Step 2 — Route the frontier
 

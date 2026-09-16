@@ -49,7 +49,12 @@ implementation", so parking a ticket there needs no new concepts.
   `Status: claimed` line locally — the same signals `wayfinder` uses — and a
   claimed ticket is left alone. The ticket is re-read immediately before
   dispatch in case it was taken since, and a repo with a **dirty tree** has a
-  session mid-ticket, so it is skipped with the reason reported.
+  session mid-ticket. `--scan` skips such a repo with the reason reported; a run
+  scoped to one repo refuses outright with exit `5`, which `--allow-dirty`
+  downgrades to the same warning. Autopilot's own claim — a `Status:` line and a
+  note appended under `## Comments`, both in a tracked `.scratch/` file — is the
+  only dirt exempt from that gate, so a hand-edited ticket body blocks like any
+  other work in flight.
 - **Its own claims carry its name.** Autopilot assigns the same account you do,
   so an assignee alone cannot say who holds a ticket. Claims also get an
   `autopilot` label (`Status: claimed (autopilot)` locally), which is the only
@@ -85,8 +90,7 @@ implementation", so parking a ticket there needs no new concepts.
   new information is not a new attempt.
 - Three consecutive parks halts the run: something upstream is wrong and more
   agents will not find it.
-- A repo whose tree is dirty is skipped with the reason reported, and a red
-  baseline suite stops the run.
+- A red baseline suite stops the run.
 - Schema, auth, payments, public API, deploys, releases and spend always
   escalate. A map's `## Notes` can add a go-ahead requirement but never remove
   one — the Notes are agent-written, so they are not a licence to act.
@@ -120,7 +124,8 @@ Every ticket lands in exactly one status, so none disappears without a reason:
 | `HELD` | `ready-for-human`, `needs-info`, `needs-triage` or `wontfix` — parked for a person |
 | `BLOCKED` | waiting on edges, which it names |
 
-Exit codes: `0` frontier non-empty · `3` nothing workable · `4` tracker unreadable.
+Exit codes: `0` frontier non-empty · `2` usage error · `3` nothing workable ·
+`4` tracker unreadable · `5` working tree dirty.
 
 ```bash
 frontier --scan              # every configured repo under ~/Projects
@@ -128,6 +133,7 @@ frontier                     # this repo's ready-for-agent queue
 frontier --map 79            # one wayfinder map
 frontier --local <feature>   # .scratch/<feature> markdown tracker
 frontier --scan --json       # structured
+frontier --local x --allow-dirty   # drive anyway; the dirt is yours
 ```
 
 Repos are discovered by the setup skill's own output, `docs/agents/issue-tracker.md`.

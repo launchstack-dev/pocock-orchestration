@@ -222,6 +222,11 @@ class Tracker:
     behind this interface, so nothing downstream asks which tracker it is on.
     Choosing the adapter is the one switch that remains, in `run`.
 
+    `default_scope` is the fourth: `run` used to pick `AllOpenScope()` in an
+    `elif use_local:`, which is choosing a scope *because* the tracker is
+    local — the same switch, re-asked after the adapter had already been
+    chosen.
+
     The two edge grammars stay apart, and that is load-bearing rather than
     tidiness. `REF` requires a `#` because a bare number in a GitHub body is
     prose — "80% of requests" must not become an edge on #80. `LOCAL_REF`
@@ -257,6 +262,20 @@ class Tracker:
         """
         raise NotImplementedError
 
+    def default_scope(self, label: str) -> tuple[str, Scope]:
+        """This tracker's scope when the caller named no map, and its title.
+
+        Both, together, because they are one decision: a scope and the words
+        the report calls it by cannot be chosen in two places without being
+        able to disagree. Returning only the scope would have left `run`
+        switching on the tracker for the title, which is the switch this
+        exists to retire.
+
+        `label` is the queue label the run asked for. An implementation with
+        no label queue is free to ignore it — see `LocalTracker`.
+        """
+        raise NotImplementedError
+
     def warning(self) -> str | None:
         """What this run should tell the user about an incomplete read."""
         return None
@@ -282,7 +301,7 @@ def issue_number(row: dict) -> int:
     `int("7")` would "work", and that tolerance is the wrong one. Every id
     downstream is an `int`: `blockers_of` parses edges to ints, `landed_refs`
     returns ints, `Scope.select` intersects int sets, and `scan` keys its
-    claimed set by them. A string id would key the issue dict by `"7"`, so
+    `taken` set by them. A string id would key the issue dict by `"7"`, so
     edge `7` would find no blocker, report `#7(UNKNOWN)` — or, for a ticket
     nothing points at, sail through as FRONTIER. That is the fail-open
     direction, reached silently. `gh issue list --json number` emits a JSON
@@ -869,11 +888,15 @@ class Deps:
             #     rather than silent, and text `## Blocked by` edges still
             #     apply — they are unioned in `edges_of`, not replaced.
             #
-            # `--scan` announces it too, per repo: `scan_repo` carries the
-            # tracker's `warning()` on the repo's entry, which `scan_headline`
-            # prints and `--json` emits as that entry's `warning` key. So the
-            # legibility this option is chosen for holds in both entry points,
-            # including the unattended one autopilot's driver reads.
+            # Every report says it, on both entry points and in both
+            # renderings — which is what the legibility this option is chosen
+            # for actually requires, the unattended machine path included.
+            # A single-scope run prints it from `print_frontier` and emits it
+            # as `run`'s `warning` key; `--scan` carries the tracker's
+            # `warning()` on each repo's entry, which `scan_headline` prints
+            # and `--json` emits as that entry's `warning` key. The two JSON
+            # documents use one convention: the key is present only when
+            # there is a warning.
             if self.available is None:
                 self.available = False
             refs = []
@@ -976,6 +999,9 @@ class GitHubTracker(Tracker):
         if key not in self._landed:
             self._landed[key] = landed_refs(known_issues=set(key))
         return self._landed[key]
+
+    def default_scope(self, label: str) -> tuple[str, Scope]:
+        return f"label {label}", LabelScope(label)
 
     def warning(self) -> str | None:
         if self.deps is not None and self.deps.available is False:
@@ -1127,6 +1153,14 @@ class LocalTracker(Tracker):
         # about, none of it landed by that evidence.
         return set()
 
+    def default_scope(self, label: str) -> tuple[str, Scope]:
+        # `label` has nothing to select on here. A local ticket's only label
+        # is its own `Status:` state (see `load_local`), so a label queue
+        # would be a status filter wearing a queue's name — and local mode's
+        # scope is the whole feature directory by design, claimed tickets
+        # included, which is what makes a claim resumable.
+        return f"local .scratch/{self.feature}", AllOpenScope()
+
 
 # --------------------------------------------------------------------------- #
 # Cross-repo scan
@@ -1165,31 +1199,83 @@ def discover(roots: list[str]) -> list[str]:
     return found
 
 
-def scopes_in(issues: dict[int, Ticket], label: str) -> list[tuple[str, Scope]]:
+class ScanScope(NamedTuple):
+    """One scope of a scanned repo, with the two renderings its entry needs.
+
+    `title` is the human heading `print_scan` writes; `selector` is the
+    machine-readable `{"label": …}` / `{"map": …}` dict `--scan --json`
+    publishes under that entry's `selector` key. Both are output formats and
+    both are decided here, where the scope is built and the value behind them
+    is in hand — not by `Scope`, which is a domain object and now says only
+    which tickets it covers.
+    """
+
+    title: str
+    selector: dict
+    scope: Scope
+
+
+def scopes_in(issues: dict[int, Ticket], label: str) -> list[ScanScope]:
     """Every workable scope in one repo.
 
     The label queue comes first so it claims the build work: a `ready-for-agent`
     ticket is implementable whichever map spawned it. Maps then own what is
     left, which is the decision work.
     """
-    scopes: list[tuple[str, Scope]] = []
+    scopes: list[ScanScope] = []
     if any(
         label in ticket["labels"] and ticket["state"] == "OPEN"
         for ticket in issues.values()
     ):
-        scopes.append((f"queue [{label}]", Scope.for_label(label)))
+        scopes.append(
+            ScanScope(f"queue [{label}]", {"label": label}, LabelScope(label))
+        )
     for num, ticket in sorted(issues.items()):
         if MAP_LABEL in ticket["labels"] and ticket["state"] == "OPEN":
-            scopes.append((f"map #{num} — {ticket['title']}", Scope.for_map(num)))
+            scopes.append(
+                ScanScope(
+                    f"map #{num} — {ticket['title']}", {"map": num}, MapScope(num)
+                )
+            )
     return scopes
+
+
+def repo_tracker(kind: str) -> Tracker | None:
+    """The tracker a scan can read a whole repo with, or `None` if there is none.
+
+    The one place a declared tracker kind becomes an adapter, so a second
+    scannable tracker is a line here rather than an edit to `scan_repo`'s
+    control flow — which used to ask `kind != "GitHub"` directly and so
+    hard-coded one adapter's name ahead of the seam that was meant to hide it.
+
+    Scannability is a property of the *configuration*, not of the adapter, and
+    that is why this is a function of `kind` and not a `Tracker` method: `kind`
+    comes from `tracker_kind`, which reads `docs/agents/issue-tracker.md`
+    before any tracker exists, and asking an adapter would mean building one
+    first. For most kinds there is nothing to build — `GitLab`, `other` and
+    `unknown` have no adapter at all, and `LocalTracker` needs a feature name
+    that a repo-wide scan does not have, since `.scratch/` may hold many
+    features or none. `None` is "declared something this scan cannot open",
+    which is the honest answer and the one the entry's note reports.
+
+    Building the adapter needs no working directory — `GitHubTracker` and
+    `Deps` only assign — so the caller may do this before its `chdir`. Every
+    call the tracker later makes happens inside it.
+    """
+    if kind == "GitHub":
+        # One tracker for the whole repo, so its `Deps` and commit-log
+        # readings are shared by every scope.
+        return GitHubTracker(Deps())
+    return None
 
 
 def scan_repo(repo: str, label: str) -> dict:
     """One repo's report entry: its tracker, and a frontier per scope."""
     kind = tracker_kind(repo)
     entry: dict = {"repo": repo, "tracker": kind, "scopes": []}
-    if kind != "GitHub":
-        # Only the GitHub path is wired here; others are reported, not read.
+    tracker = repo_tracker(kind)
+    if tracker is None:
+        # No adapter for what this repo declared; it is reported, not read.
         entry["note"] = f"{kind} tracker — inspect in-repo"
         return entry
     # Stay in the repo for the whole computation: `gh` resolves
@@ -1197,9 +1283,6 @@ def scan_repo(repo: str, label: str) -> dict:
     cwd = os.getcwd()
     try:
         os.chdir(repo)
-        # One tracker for the whole repo, so its `Deps` and commit-log
-        # readings are shared by every scope below.
-        tracker = GitHubTracker(Deps())
         try:
             issues = tracker.load()
         except TrackerError as err:
@@ -1213,16 +1296,25 @@ def scan_repo(repo: str, label: str) -> dict:
         entry["dirty"] = len(repo_dirt.blocking)
         entry["dirty_tracker"] = len(repo_dirt.tracker)
 
-        claimed: set[int] = set()
-        for scope_title, scope in scopes_in(issues, label):
-            found = frontier_of(issues, tracker, scope, taken=claimed)
+        # `taken`, not `claimed`: CLAIMED is one of the five statuses a ticket
+        # can have, and these are ids an earlier scope in this repo covered —
+        # whatever they classified as. Reusing the status name here is exactly
+        # the collision `frontier_of`'s `taken` parameter was introduced to
+        # avoid, and it then read `taken=claimed`.
+        taken: set[int] = set()
+        for scan_scope in scopes_in(issues, label):
+            found = frontier_of(issues, tracker, scan_scope.scope, taken=taken)
             # Each ticket belongs to exactly one scope, so the totals are
             # a count of work and not of memberships.
-            claimed |= found.ids
+            taken |= found.ids
             if not found.ids:
                 continue
             entry["scopes"].append(
-                {"scope": scope_title, "selector": scope.as_json(), **found.buckets}
+                {
+                    "scope": scan_scope.title,
+                    "selector": scan_scope.selector,
+                    **found.buckets,
+                }
             )
         # After the scopes, not before: the `Deps` latch is set by the edge
         # lookups `frontier_of` makes, so asking any earlier reads a tracker
@@ -1248,11 +1340,19 @@ def scan_headline(repo_entry: dict) -> str:
     thing in the same way; a scan is the mode where it matters most, being
     unattended and read by autopilot's driver.
 
-    Only the branch that has scopes needs it: a repo with none made no edge
-    lookups, so there is nothing a tracker could have degraded on.
+    Both branches are here, including the repo with no scopes, which says its
+    `note` instead of its tracker and nothing else. That one used to be
+    written inline by `print_scan`, which made this function the owner of only
+    half the headings — so the next field to hang off a repo had to be added
+    in two places, or deliberately not, with nothing saying which. It carries
+    no warning because a repo with no scopes made no edge lookups, so there is
+    nothing a tracker could have degraded on; that is now a fact stated in one
+    place rather than an absence in another function.
     """
-    parts = [f"## {os.path.basename(repo_entry['repo'])}  "
-             f"[{repo_entry['tracker']}]"]
+    name = os.path.basename(repo_entry["repo"])
+    if not repo_entry.get("scopes"):
+        return f"## {name}  ({repo_entry.get('note', 'nothing open')})"
+    parts = [f"## {name}  [{repo_entry['tracker']}]"]
     if repo_entry.get("dirty"):
         parts.append(f"  — {dirt_label(repo_entry['dirty'], tracker=False)}, "
                      f"work in flight")
@@ -1265,10 +1365,9 @@ def scan_headline(repo_entry: dict) -> str:
 
 def print_scan(report: list[dict], total: int) -> None:
     for repo_entry in report:
-        if not repo_entry.get("scopes"):
-            repo_name = os.path.basename(repo_entry["repo"])
-            print(f"\n## {repo_name}  ({repo_entry.get('note', 'nothing open')})")
-            continue
+        # Every repo's heading through the one builder, including the repo
+        # with nothing open: a repo with no scopes then simply has no scope
+        # lines under it.
         print("\n" + scan_headline(repo_entry))
         for scope in repo_entry["scopes"]:
             # Account for every ticket, so none disappears without a reason.
@@ -1323,43 +1422,61 @@ BUCKETS = ("frontier", "landed", "claimed", "held", "blocked")
 class Scope:
     """Which tickets one frontier computation is over.
 
-    Three shapes: one label's queue, one map's children, or every open ticket
-    (local mode, where the whole feature directory is the scope). The kind is
-    held once, here, so callers hand a scope around instead of a bare
-    `{"label": …}` / `{"map": …}` dict they each have to re-switch on; the
-    switch lives in `select` alone. `as_json` still renders that old dict,
-    because `--scan --json` emits it.
+    Three shapes, one subclass each: one label's queue, one map's children, or
+    every open ticket (local mode, where the whole feature directory is the
+    scope). Callers hand a scope around instead of a bare `{"label": …}` /
+    `{"map": …}` dict they each have to re-switch on.
+
+    Subclasses rather than one class carrying a `kind` string and switching on
+    it, for the same reason `Tracker` has adapters: the string existed only to
+    be switched on, and it forced the selector's *value* to be typed
+    `int | str | None` — a union that reached `map_children(map_id: int)`
+    unnarrowed, with nothing to check it (ruff's `ANN` rules are not selected
+    and mypy is not installed here). A `MapScope` holds an `int` because that
+    is the only thing it can hold, and an `AllOpenScope` has no id to pass, so
+    a scope that cannot be a map cannot reach `map_children` at all.
+
+    No `as_json` here. The selector dict `--scan --json` publishes is an
+    output format, and it is now built where the rest of that report is built
+    (see `scopes_in`), so this stays a domain object. The old method rendered
+    `{"all-open": None}` for a local scope — a shape nothing emits and nothing
+    can consume, which would have become a latent wrong answer the day local
+    mode was wired into `--scan --json`.
     """
-
-    def __init__(self, kind: str, value: int | str | None = None) -> None:
-        self.kind = kind
-        self.value = value
-
-    @classmethod
-    def for_label(cls, label: str) -> Scope:
-        return cls("label", label)
-
-    @classmethod
-    def for_map(cls, map_id: int) -> Scope:
-        return cls("map", map_id)
-
-    @classmethod
-    def all_open(cls) -> Scope:
-        return cls("all-open")
 
     def select(self, issues: dict[int, Ticket], open_ids: set[int]) -> set[int]:
         """The open tickets this scope covers, before parents are removed."""
-        if self.kind == "map":
-            return map_children(self.value, issues) & open_ids
-        if self.kind == "label":
-            return {num for num in open_ids if self.value in issues[num]["labels"]}
+        raise NotImplementedError
+
+
+class LabelScope(Scope):
+    """One label's queue: the open tickets carrying it."""
+
+    def __init__(self, label: str) -> None:
+        self.label = label
+
+    def select(self, issues: dict[int, Ticket], open_ids: set[int]) -> set[int]:
+        return {num for num in open_ids if self.label in issues[num]["labels"]}
+
+
+class MapScope(Scope):
+    """One wayfinder map's open children."""
+
+    def __init__(self, map_id: int) -> None:
+        self.map_id = map_id
+
+    def select(self, issues: dict[int, Ticket], open_ids: set[int]) -> set[int]:
+        return map_children(self.map_id, issues) & open_ids
+
+
+class AllOpenScope(Scope):
+    """Every open ticket the tracker holds — local mode's whole feature dir."""
+
+    def select(self, issues: dict[int, Ticket], open_ids: set[int]) -> set[int]:
         return set(open_ids)
 
-    def as_json(self) -> dict:
-        return {self.kind: self.value}
 
-
-class Frontier:
+class Classified:
     """One scope's tickets, classified and split by status.
 
     `buckets` is keyed by `BUCKETS`; `ordered` is every row in display order.
@@ -1370,6 +1487,14 @@ class Frontier:
     Rows are ordered by status then by id: `BUCKETS` fixes the status half, and
     each bucket is sorted by id here rather than inherited from `classify`, so
     the whole `(status, id)` guarantee is local to this class.
+
+    Named for what it holds — every ticket in the scope, classified — and not
+    `Frontier`, which it used to be. FRONTIER is one of the five buckets in
+    here, so that name said the part while meaning the whole, and it collided
+    with the three other `frontier`s in this file (the bucket, the status, and
+    `frontier_of`). It also grew a `.frontier` property that read as "the
+    frontier of the frontier" and was a Middle Man for `buckets["frontier"]`
+    used at exactly one call site, which now says that directly.
     """
 
     def __init__(self, rows: list[dict], excluded: set[int], ids: set[int]) -> None:
@@ -1384,10 +1509,6 @@ class Frontier:
         self.ids = ids
 
     @property
-    def frontier(self) -> list[dict]:
-        return self.buckets["frontier"]
-
-    @property
     def ordered(self) -> list[dict]:
         """Every row, in `BUCKETS` status order and ascending by id within one."""
         return [row for bucket in BUCKETS for row in self.buckets[bucket]]
@@ -1398,7 +1519,7 @@ def frontier_of(
     tracker: Tracker,
     scope: Scope,
     taken: set[int] | None = None,
-) -> Frontier:
+) -> Classified:
     """The classified rows for one scope of one tracker.
 
     The single place the frontier is computed: which tickets the scope covers,
@@ -1406,7 +1527,7 @@ def frontier_of(
     `taken` is what an earlier scope in the same repo already claimed, so a
     ticket belongs to exactly one scope.
 
-    The returned rows are ordered by status then by id — see `Frontier`.
+    The returned rows are ordered by status then by id — see `Classified`.
 
     Everything per-tracker — the edge grammar, the native dependency graph,
     whether commits can mark a ticket landed — is the `tracker`'s; only
@@ -1414,6 +1535,19 @@ def frontier_of(
     working directory: `map_children` and the GitHub tracker ask `gh`, which
     resolves `:owner/:repo` from the cwd.
     """
+    # Both derivations below are per-scope, and a `--scan` repo with several
+    # scopes therefore redoes them per scope rather than once per repo:
+    # O(scopes x issues) where it could be O(issues), the `parents` half of it
+    # a regex pass over every issue body. That is a stated choice, not a drift.
+    # Hoisting them would mean handing `frontier_of` two more parameters that
+    # are *derivable from `issues`* — so a caller could pass a pair that does
+    # not match the issues it passed, and the interface would grow two facts a
+    # reader has to get right in exchange for a saving nothing here can
+    # measure: `gh issue list --limit 800` caps a repo at 800 issues, and the
+    # scopes per repo are one label queue plus its open maps. Deriving them
+    # here instead keeps them unable to disagree with `issues`, which is the
+    # same reason `classify` asks the tracker for LANDED rather than taking it
+    # as an argument.
     open_ids = {num for num, ticket in issues.items() if ticket["state"] == "OPEN"}
     # Parents are containers, not work: a spec or a map, never implemented itself.
     parents: set[int] = {
@@ -1426,7 +1560,7 @@ def frontier_of(
     excluded = candidates & parents
     candidates = candidates - parents - (taken or set())
     rows = classify(issues, candidates, tracker)
-    return Frontier(rows, excluded=excluded, ids=candidates)
+    return Classified(rows, excluded=excluded, ids=candidates)
 
 
 def classify(
@@ -1440,7 +1574,7 @@ def classify(
     human, or that someone else has taken, is not workable however clear its
     blocking edges are.
 
-    Rows come back ascending by id. `Frontier` re-sorts rather than trust that,
+    Rows come back ascending by id. `Classified` re-sorts rather than trust that,
     but callers reading these rows directly still get a stable order.
 
     How a ticket's edges read, and whether commits can mark one landed, are the
@@ -1528,7 +1662,8 @@ def run(args: argparse.Namespace) -> int:
     use_local = args.local is not None
     # The one switch on tracker kind left in the program: which adapter to
     # build. Everything that used to re-ask — the loader, the edge grammar,
-    # whether commits can mark a ticket landed — is behind it now (`Tracker`).
+    # whether commits can mark a ticket landed, and now which scope to default
+    # to — is behind it (`Tracker`).
     tracker: Tracker = (
         LocalTracker(args.local) if use_local else GitHubTracker(Deps())
     )
@@ -1536,41 +1671,54 @@ def run(args: argparse.Namespace) -> int:
     if not issues:
         return nothing_to_do("tracker holds no issues", as_json=args.as_json)
 
-    # Presence, not truth: `--map 0` is a map that was asked for.
+    # Presence, not truth: `--map 0` is a map that was asked for. A map is the
+    # one scope the caller names outright; anything else is the tracker's own
+    # default, asked of the adapter rather than re-derived from which one it is.
     if args.map is not None:
-        scope, title = Scope.for_map(args.map), f"map #{args.map}"
-    elif use_local:
-        scope, title = Scope.all_open(), f"local .scratch/{args.local}"
+        title, scope = f"map #{args.map}", MapScope(args.map)
     else:
-        scope, title = Scope.for_label(args.label), f"label {args.label}"
+        title, scope = tracker.default_scope(args.label)
 
     found = frontier_of(issues, tracker, scope)
 
     if args.as_json:
-        print(json.dumps(
-            {
-                "scope": title,
-                # `dirty_files` is the blocking count — uncommitted
-                # changes in source, the same figure the gate refuses
-                # on and the text reports as work in flight. Dirt
-                # confined to the tracker is counted separately in
-                # `dirty_tracker_files`: it is autopilot's own
-                # bookkeeping and never blocks a run.
-                "dirty_files": len(dirt.blocking),
-                "dirty_tracker_files": len(dirt.tracker),
-                **found.buckets,
-                "excluded_parents": sorted(found.excluded),
-            },
-            indent=2,
-        ))
+        payload = {
+            "scope": title,
+            # `dirty_files` is the blocking count — uncommitted
+            # changes in source, the same figure the gate refuses
+            # on and the text reports as work in flight. Dirt
+            # confined to the tracker is counted separately in
+            # `dirty_tracker_files`: it is autopilot's own
+            # bookkeeping and never blocks a run.
+            "dirty_files": len(dirt.blocking),
+            "dirty_tracker_files": len(dirt.tracker),
+            **found.buckets,
+            "excluded_parents": sorted(found.excluded),
+        }
+        # After `frontier_of`, for the reason `scan_repo` asks after its
+        # scopes: the `Deps` latch is set by the edge lookups the
+        # classification makes, so asking earlier reads a tracker that has
+        # not yet had the chance to degrade.
+        #
+        # Present only when there is something to say, which is the
+        # convention `--scan --json` already uses for the same warning on a
+        # repo entry — one rule for a driver that reads both documents.
+        # Without this the machine path of the single-scope mode was the one
+        # report that said nothing: `print_frontier` prints the same warning
+        # as `# WARNING: …`, so a consumer of `--json` saw a frontier that
+        # looked complete when the native edges were never read.
+        warning = tracker.warning()
+        if warning:
+            payload["warning"] = warning
+        print(json.dumps(payload, indent=2))
     else:
         print_frontier(title, found, tracker, dirt)
 
-    return EXIT_OK if found.frontier else EXIT_EMPTY
+    return EXIT_OK if found.buckets["frontier"] else EXIT_EMPTY
 
 
 def print_frontier(
-    title: str, found: Frontier, tracker: Tracker, dirt: Dirt
+    title: str, found: Classified, tracker: Tracker, dirt: Dirt
 ) -> None:
     print(f"# scope: {title}")
     for row in found.ordered:

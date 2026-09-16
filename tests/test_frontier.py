@@ -55,6 +55,27 @@ class StubDeps:
         return self.edges.get(num, [])
 
 
+def degraded_deps():
+    """A `Deps` whose endpoint was unavailable, so the graph is partial."""
+    deps = StubDeps()
+    deps.available = False
+    return deps
+
+
+def degraded_warning(f):
+    """The degradation line, from the one place that composes it.
+
+    Every report quotes `GitHubTracker.warning()` — `print_frontier` as
+    `# WARNING: …`, `scan_headline` as `— WARNING: …`, and both JSON documents
+    under a `warning` key. A test that re-typed the sentence pinned its own
+    copy instead, so the wording could drift in the source while the assertion
+    kept passing against the string it brought with it. What the sentence
+    *says* is pinned once, by
+    `test_github_tracker_warns_when_the_dependency_api_is_unavailable`.
+    """
+    return f.GitHubTracker(degraded_deps()).warning()
+
+
 def github(f, deps, *, landed=()):
     """A `GitHubTracker` over `deps`, with its commit-log reading pinned.
 
@@ -569,16 +590,15 @@ def test_frontier_of_takes_landed_from_the_tracker(f, monkeypatch):
     """The third switch: whether commit-derived LANDED applies at all."""
     stub_git_log(monkeypatch, f, "fix: thing, closes #3\n")
     issues = {3: local(3)}
-    local_found = f.frontier_of(issues, f.LocalTracker("feat"), f.Scope.all_open())
-    github_found = f.frontier_of(issues, f.GitHubTracker(None), f.Scope.all_open())
+    local_found = f.frontier_of(issues, f.LocalTracker("feat"), f.AllOpenScope())
+    github_found = f.frontier_of(issues, f.GitHubTracker(None), f.AllOpenScope())
     assert statuses(local_found.ordered) == {3: "FRONTIER"}
     assert statuses(github_found.ordered) == {3: "LANDED"}
 
 
 def test_github_tracker_warns_when_the_dependency_api_is_unavailable(f):
-    deps = StubDeps()
-    deps.available = False
-    assert "issue-dependencies API" in f.GitHubTracker(deps).warning()
+    """The one place the sentence itself is pinned; every report quotes it."""
+    assert "issue-dependencies API" in f.GitHubTracker(degraded_deps()).warning()
     assert f.GitHubTracker(StubDeps()).warning() is None
     assert f.GitHubTracker(None).warning() is None
 
@@ -608,18 +628,14 @@ def test_print_frontier_warns_when_the_dependency_graph_is_partial(f, capsys):
     A partial graph reads edges as absent, which fails open — so the line has
     to say so rather than the report looking like a complete one.
     """
-    deps = StubDeps()
-    deps.available = False
-    empty = f.Frontier([], excluded=set(), ids=set())
-    f.print_frontier("scope", empty, f.GitHubTracker(deps), f.Dirt([], []))
-    assert (
-        "# WARNING: the issue-dependencies API is unavailable here, so only "
-        "text `## Blocked by` edges were read — the graph may be incomplete"
-    ) in capsys.readouterr().out
+    empty = f.Classified([], excluded=set(), ids=set())
+    f.print_frontier("scope", empty, f.GitHubTracker(degraded_deps()),
+                     f.Dirt([], []))
+    assert f"# WARNING: {degraded_warning(f)}" in capsys.readouterr().out
 
 
 def test_print_frontier_is_silent_when_a_tracker_read_everything(f, capsys):
-    empty = f.Frontier([], excluded=set(), ids=set())
+    empty = f.Classified([], excluded=set(), ids=set())
     f.print_frontier("scope", empty, f.LocalTracker("feat"), f.Dirt([], []))
     assert "WARNING" not in capsys.readouterr().out
 
@@ -962,12 +978,19 @@ def test_scan_notes_a_wrong_shaped_payload_and_still_reads_the_other_repo(
 # while the others are fine, and a banner would not say which.
 
 
-def stub_scan_with_degraded_deps(f, monkeypatch, degraded):
-    """`gh` answers normally, except in `degraded` repos, which have no deps API.
+def stub_gh_deps(f, monkeypatch, degraded):
+    """`gh` answers normally, except in the repos named in `degraded`.
 
-    The endpoint 404s there, which is what `Deps` latches `available = False`
-    on. Keyed by repo directory name because the latch is per repo, and telling
-    the degraded one from the healthy one is the whole point.
+    The dependencies endpoint 404s there, which is what `Deps` latches
+    `available = False` on. Keyed by repo directory name because the latch is
+    per repo, and telling a degraded repo from a healthy one is the whole
+    point — for `--scan`, which visits several, and for a single-scope run,
+    which is already inside the one it reads.
+
+    Named for what the argument selects rather than for a state, because
+    `degraded=set()` is a case the suite has to cover: a run where nothing
+    degraded must say nothing. The old name asserted degradation and so lied
+    at exactly that call site.
     """
     rows = [issue_row(number=7, title="a workable ticket",
                       labels=[{"name": "ready-for-agent"}])]
@@ -997,13 +1020,17 @@ def mixed_scan_roots(tmp_path, f, monkeypatch):
     """One repo whose dependencies API is gone, one whose is fine."""
     github_repo(tmp_path, "repo-degraded")
     github_repo(tmp_path, "repo-healthy")
-    stub_scan_with_degraded_deps(f, monkeypatch, {"repo-degraded"})
+    stub_gh_deps(f, monkeypatch, {"repo-degraded"})
 
 
 def test_scan_prints_the_warning_under_the_repo_whose_graph_degraded(
     f, tmp_path, monkeypatch, capsys
 ):
-    """Word for word the line `print_frontier` prints, on the right repo only.
+    """The tracker's own line, quoted here, on the right repo only.
+
+    Asserted against `GitHubTracker.warning()` rather than a copy of the
+    sentence, so this and `print_frontier` cannot drift into reporting a
+    weaker graph in different words — see `degraded_warning`.
 
     A scan that reported a weaker graph in the same words as a complete one
     would tell the driver nothing; a scan that warned about every repo would
@@ -1016,10 +1043,7 @@ def test_scan_prints_the_warning_under_the_repo_whose_graph_degraded(
 
     sections = repo_sections(out)
     assert set(sections) == {"repo-degraded", "repo-healthy"}, out
-    assert (
-        "WARNING: the issue-dependencies API is unavailable here, so only "
-        "text `## Blocked by` edges were read — the graph may be incomplete"
-    ) in sections["repo-degraded"], out
+    assert f"WARNING: {degraded_warning(f)}" in sections["repo-degraded"], out
     assert "WARNING" not in sections["repo-healthy"], out
     # The repo is still reported as usual; the warning is added, not swapped in.
     assert "a workable ticket" in sections["repo-degraded"], out
@@ -1041,10 +1065,7 @@ def test_scan_json_carries_the_warning_on_the_repo_it_belongs_to(
 
     entries = {os.path.basename(e["repo"]): e for e in json.loads(out)["repos"]}
     assert set(entries) == {"repo-degraded", "repo-healthy"}, out
-    assert (
-        "the issue-dependencies API is unavailable here"
-        in entries["repo-degraded"]["warning"]
-    ), out
+    assert entries["repo-degraded"]["warning"] == degraded_warning(f), out
     assert "warning" not in entries["repo-healthy"], entries["repo-healthy"]
 
 
@@ -1053,7 +1074,7 @@ def test_a_scan_that_read_every_edge_adds_nothing_to_either_report(
 ):
     """Nothing degraded, nothing said — in the text report and the JSON both."""
     github_repo(tmp_path, "repo-healthy")
-    stub_scan_with_degraded_deps(f, monkeypatch, set())
+    stub_gh_deps(f, monkeypatch, set())
 
     assert f.scan([str(tmp_path)], "ready-for-agent", False) == f.EXIT_OK
     assert "WARNING" not in capsys.readouterr().out
@@ -1062,6 +1083,100 @@ def test_a_scan_that_read_every_edge_adds_nothing_to_either_report(
     payload = json.loads(capsys.readouterr().out)
     assert [e for e in payload["repos"] if "warning" in e] == [], payload
 
+
+
+# --------------------------------------------------------------------------- #
+# The single-scope `--json` document says it too
+# --------------------------------------------------------------------------- #
+#
+# `--json` exists for a machine reader, and autopilot's own driver is one. A
+# degraded graph reads blocking edges as absent, which fails open — so the
+# document that a driver acts on is the last place the degradation may be
+# missing. It is carried under the same `warning` key, present only when there
+# is one, that `--scan --json` puts on a repo entry: two documents, one rule.
+
+
+def single_scope_args(**over):
+    """The parsed arguments of one single-scope GitHub run.
+
+    `allow_dirty` because the tree is whatever the stub says it is, and the
+    dirty gate is not what these tests are about.
+    """
+    parsed = dict(scan=False, roots=None, label="ready-for-agent", map=None,
+                  local=None, as_json=True, allow_dirty=True)
+    parsed.update(over)
+    return SimpleNamespace(**parsed)
+
+
+def run_in(f, monkeypatch, tmp_path, name, degraded, **over):
+    """One single-scope run inside a repo directory `gh` is stubbed for."""
+    repo = github_repo(tmp_path, name)
+    stub_gh_deps(f, monkeypatch, degraded)
+    monkeypatch.chdir(repo)
+    return f.run(single_scope_args(**over))
+
+
+def test_single_scope_json_carries_the_degradation_warning(
+    f, tmp_path, monkeypatch, capsys
+):
+    """The gap #15 left: the text path warned and the machine path did not."""
+    code = run_in(f, monkeypatch, tmp_path, "repo-degraded", {"repo-degraded"})
+    out = capsys.readouterr().out
+    assert code == f.EXIT_OK, out
+
+    payload = json.loads(out)
+    assert payload["warning"] == degraded_warning(f), payload
+    # Added, not swapped in: the frontier is still reported as usual.
+    assert [row["id"] for row in payload["frontier"]] == [7], payload
+
+
+def test_single_scope_json_says_nothing_when_every_edge_was_read(
+    f, tmp_path, monkeypatch, capsys
+):
+    """Absent rather than null, so a consumer tests the key and is right."""
+    code = run_in(f, monkeypatch, tmp_path, "repo-healthy", set())
+    out = capsys.readouterr().out
+    assert code == f.EXIT_OK, out
+    assert "warning" not in json.loads(out), out
+
+
+def test_single_scope_json_warns_in_the_words_the_text_report_uses(
+    f, tmp_path, monkeypatch, capsys
+):
+    """One warning, two renderings — neither may say a weaker thing."""
+    run_in(f, monkeypatch, tmp_path, "repo-degraded", {"repo-degraded"})
+    payload = json.loads(capsys.readouterr().out)
+
+    run_in(f, monkeypatch, tmp_path, "repo-degraded-text", {"repo-degraded-text"},
+           as_json=False)
+    assert f"# WARNING: {payload['warning']}" in capsys.readouterr().out
+
+
+def test_both_json_documents_carry_the_warning_the_same_way(
+    f, tmp_path, monkeypatch, capsys
+):
+    """A driver reads both; one rule has to serve both.
+
+    The key is spelled the same, holds the same sentence, and is present only
+    when there is something to say — so a consumer needs `"warning" in doc`
+    and nothing else, whichever document it was handed.
+    """
+    scan_root = tmp_path / "scan"
+    github_repo(scan_root, "repo-degraded")
+    github_repo(scan_root, "repo-healthy")
+    stub_gh_deps(f, monkeypatch, {"repo-degraded"})
+    assert f.scan([str(scan_root)], "ready-for-agent", True) == f.EXIT_OK
+    entries = {os.path.basename(e["repo"]): e
+               for e in json.loads(capsys.readouterr().out)["repos"]}
+
+    single = tmp_path / "single"
+    run_in(f, monkeypatch, single, "repo-degraded", {"repo-degraded"})
+    degraded = json.loads(capsys.readouterr().out)
+    run_in(f, monkeypatch, single, "repo-healthy", set())
+    healthy = json.loads(capsys.readouterr().out)
+
+    assert degraded["warning"] == entries["repo-degraded"]["warning"]
+    assert "warning" not in healthy and "warning" not in entries["repo-healthy"]
 
 
 # --------------------------------------------------------------------------- #
@@ -1456,7 +1571,7 @@ def ordering_issues():
 
 def ordering_frontier(f):
     return f.frontier_of(
-        ordering_issues(), OrderingTracker(ORDERING_LANDED), f.Scope.all_open()
+        ordering_issues(), OrderingTracker(ORDERING_LANDED), f.AllOpenScope()
     )
 
 
@@ -1487,7 +1602,7 @@ def test_ordered_is_ascending_by_id_within_a_bucket(f):
 
 
 def test_classify_returns_rows_ascending_by_id(f):
-    """`Frontier` re-sorts, but this is `classify`'s own half of the contract."""
+    """`Classified` re-sorts, but this is `classify`'s own half of the contract."""
     issues = ordering_issues()
     rows = f.classify(issues, set(issues), OrderingTracker(ORDERING_LANDED))
     ids = [row["id"] for row in rows]

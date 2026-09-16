@@ -10,9 +10,8 @@ them carry `disable-model-invocation: true`, so `to-spec`, `to-tickets`,
 `implement`, `triage` and `wayfinder` run only when a human types them. The
 split is clean and worth preserving:
 
-- **Primitives** are model-invokable — `grilling`, `tdd`, `code-review`,
-  `domain-modeling`, `codebase-design`, `research`, `prototype`,
-  `diagnosing-bugs`. Agents run these.
+- **Primitives** like `tdd`, `code-review` and `research` are model-invokable.
+  Agents run these; `skills/autopilot/SKILL.md` names the set it leans on.
 - **Workflow wrappers** are gated. Humans steer these.
 
 Gating the wrappers is right for the **decisions** and pure overhead for the
@@ -34,14 +33,16 @@ Every workable ticket lands in exactly one lane:
 | **Decide** | the ticket exists to settle a question | you, batched into one sitting |
 | **Go-ahead** | irreversible or spend-bearing | you, explicitly, per ticket |
 
-Routing comes from vocabulary the tracker already has. `wayfinder:research`
-drives in parallel (wayfinder itself exempts research from one-per-session);
-`wayfinder:prototype` drives on its own throwaway branch; `wayfinder:task`
-drives when reversible and escalates when not; `wayfinder:grilling` always goes
-to you, because a decision ticket auto-answered writes a confident wrong line
-into `## Decisions so far` that everything downstream then trusts.
-`ready-for-human` is the escalation sink — it already means "requires human
-implementation", so parking a ticket there needs no new concepts.
+Routing comes from vocabulary the tracker already has. `wayfinder:research` is
+the one type that may resolve more than once in a run (wayfinder itself exempts
+research from one-per-session), and it still drives serially, one agent at a
+time; `wayfinder:prototype` drives on its own throwaway branch;
+`wayfinder:task` drives when reversible and escalates when not;
+`wayfinder:grilling` always goes to you, because a decision ticket
+auto-answered is the failure mode that makes the whole thing worse than doing
+it by hand. `ready-for-human` is the escalation sink — it already means
+"requires human implementation", so parking a ticket there needs no new
+concepts.
 
 ## Guardrails
 
@@ -108,11 +109,10 @@ tests/              pytest over the status precedence and edge parsing
 
 Run the tests with `python3 -m pytest -q` from the repo root.
 
-`bin/frontier` is the single source of truth for what is workable — the frontier
-is computed, never inferred by reading issues and reasoning about order. It
-handles GitHub and local-markdown trackers, excludes parents (a spec or map has
-children and is never itself implemented), and assigns each ticket to exactly
-one scope so counts are work and not memberships.
+`bin/frontier` computes the frontier, and is the single source of truth for what
+is workable. It handles GitHub and local-markdown trackers, excludes parents (a
+spec or map has children and is never itself implemented), and assigns each
+ticket to exactly one scope so counts are work and not memberships.
 
 Every ticket lands in exactly one status, so none disappears without a reason:
 
@@ -127,16 +127,9 @@ Every ticket lands in exactly one status, so none disappears without a reason:
 Exit codes: `0` frontier non-empty · `2` usage error · `3` nothing workable ·
 `4` tracker unreadable · `5` working tree dirty.
 
-```bash
-frontier --scan              # every configured repo under ~/Projects
-frontier                     # this repo's ready-for-agent queue
-frontier --map 79            # one wayfinder map
-frontier --local <feature>   # .scratch/<feature> markdown tracker
-frontier --scan --json       # structured
-frontier --local x --allow-dirty   # drive anyway; the dirt is yours
-```
-
-Repos are discovered by the setup skill's own output, `docs/agents/issue-tracker.md`.
+`frontier --help` lists the scope flags; `skills/autopilot/SKILL.md` shows what
+each one reads. Repos are discovered by the setup skill's own output,
+`docs/agents/issue-tracker.md`.
 
 ## Install
 

@@ -52,18 +52,11 @@ current branch" — in that order. Run as written, the review diffs
 the review reads an **empty diff** and passes vacuously. Upstream documents this
 as unfixed.
 
-So the driver takes both steps off the subagent:
-
-1. The subagent builds and stops, leaving the work **uncommitted**, and reports
-   its evidence.
-2. The driver verifies the evidence by re-running typecheck and the suite.
-3. The driver **commits** — one commit, named for the ticket, so `landed`
-   detection can see it later.
-4. The driver dispatches the reviewer against the **pre-ticket commit** as the
-   fixed point, which now resolves to a real diff.
-
-That ordering is why the brief tells the subagent to skip `implement`'s last two
-steps. Leaving them in produces a vacuous review, then a second commit of
+So the driver takes both steps off the subagent: the subagent builds and stops,
+leaving the work **uncommitted**, and the driver verifies, commits, then
+dispatches the reviewer — the ordering in [SKILL.md](SKILL.md)'s **Drive**
+step. That is why the brief tells the subagent to skip `implement`'s last two
+steps: leaving them in produces a vacuous review, then a second commit of
 already-committed work.
 
 ## Completion criterion

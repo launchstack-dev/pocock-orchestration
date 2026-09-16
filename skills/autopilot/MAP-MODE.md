@@ -16,8 +16,8 @@ then trusts it.
 Load the map body before routing anything: `## Destination` bounds what is in
 scope, `## Notes` carries the standing facts and any policy about what comes to
 the user, and `## Decisions so far` says what is already settled. A map's Notes
-override this file — when it says a class of action needs go-ahead each time,
-that is binding.
+can add a go-ahead requirement to this file, never remove one — when it says a
+class of action needs go-ahead each time, that is binding.
 
 Read the map at low resolution. Fetch a child ticket's full body only when you
 route or drive it.
@@ -97,7 +97,8 @@ research ticket, `prototype/<name>` for a prototype.
 Follow the map's own protocol, in this order:
 
 1. Post the answer as a resolution comment on the ticket, opening with the
-   disclaimer from [SKILL.md](SKILL.md) Step 3
+   `triage` disclaimer (`$SKILLS/triage/SKILL.md`), which every tracker
+   comment carries
 2. Close the ticket
 3. Append a **context pointer** — a one-line gist plus the link — to the map's
    `## Decisions so far`
@@ -107,13 +108,15 @@ Follow the map's own protocol, in this order:
 5. Rule out of scope anything the answer put beyond the Destination, rather than
    resolving it on the route
 
-Step 3 edits one shared file, so **serialize map edits**: write the map once per
-resolution rather than batching several. Other sessions may be editing the
-tracker concurrently, so re-read the map body immediately before appending.
+Appending to `## Decisions so far` edits one shared file, so **serialize map
+edits**: write the map once per resolution rather than batching several. Other
+sessions may be editing the tracker concurrently, so re-read the map body
+immediately before appending.
 
-A **prototype** ticket stops before step 1: the artifact and its branch are the
-deliverable, and the answer is the user's to give. Report the branch and what to
-look at, and leave the ticket open in the **Decide** batch.
+A **prototype** ticket posts no resolution comment and records nothing: the
+artifact and its branch are the deliverable, and the answer is the user's to
+give. Report the branch and what to look at, and leave the ticket open in the
+**Decide** batch.
 
 ## Creating tickets is not deciding
 

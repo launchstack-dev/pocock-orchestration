@@ -1,6 +1,6 @@
 ---
 name: autopilot
-description: Drive the engineering pipeline unattended across every repo — survey each tracker's frontier, run the AFK-able tickets to green in fresh subagents, batch the decisions that need you into one sitting, and queue the irreversible ones for go-ahead. Use for "autopilot", "drive the queue", "work the map", "what's workable", or to clear a ready-for-agent backlog.
+description: Drives the engineering pipeline unattended across every repo — runs the AFK-able tickets to green, batches the decisions, queues the irreversible ones.
 argument-hint: "repo or map to drive, or nothing to survey everything"
 disable-model-invocation: true
 allowed-tools: [Bash, Read, Write, Edit, Glob, Grep, Agent, AskUserQuestion, Skill]
@@ -8,14 +8,10 @@ allowed-tools: [Bash, Read, Write, Edit, Glob, Grep, Agent, AskUserQuestion, Ski
 
 # Autopilot
 
-The engineering skills are deliberately human-driven: `to-spec`, `to-tickets`,
-`implement`, `triage` and `wayfinder` all carry `disable-model-invocation`, so
-they run only when a human types them. That is right for the **decisions** and
-pure overhead for the **dispatch** — claiming the next unblocked ticket, giving
-it a fresh window, running the tests, closing it, and doing it again.
-
-Autopilot takes the dispatch and leaves the decisions. It **never** invents an
-answer a ticket exists to ask.
+Autopilot takes the **dispatch** — claiming the next unblocked ticket, giving
+it a fresh window, running the tests, closing it, and doing it again — and
+leaves the **decisions**: every question a ticket exists to ask goes to the
+user.
 
 ## The substrate
 
@@ -23,12 +19,12 @@ The tracker is already a state machine, so autopilot adds no vocabulary:
 
 - **Frontier** — every open ticket whose blocking edges are all closed, that
   nobody has claimed, and whose work has not already landed. Computed by
-  `bin/frontier`, never by reading issues and reasoning about order.
+  `bin/frontier`, the single source of truth for what is workable.
 - **Claimed** — the ticket has an **assignee**, or locally a
   `Status: claimed` line. That is the tracker's native claim, and `wayfinder`
   uses it ("assign it to yourself before any work"), so a claimed ticket belongs
-  to whoever took it. Autopilot leaves it alone unless the claim is marked as
-  its own (see Step 3).
+  to whoever took it. Autopilot leaves it alone unless the claim carries its own
+  `autopilot` marker (see **Drive**, and **Resuming**).
 - **Held** — the ticket carries `ready-for-human`, `needs-info`,
   `needs-triage` or `wontfix`. Autopilot writes `ready-for-human` itself when it
   parks, so treating held as workable would loop it onto work it already handed
@@ -42,7 +38,7 @@ The tracker is already a state machine, so autopilot adds no vocabulary:
   implementation". Parking a ticket here is how autopilot hands work back.
 - **Closed** — done.
 
-`bin/frontier` is the single source of truth for what is workable:
+Ask it, per scope:
 
 ```bash
 F=~/.claude/skills/autopilot/bin/frontier
@@ -68,11 +64,13 @@ for d in ~/.claude/skills ~/.agents/skills; do [ -d "$d/tdd" ] && SKILLS="$d" &&
 echo "SKILLS=$SKILLS"; "$FRONTIER" --help >/dev/null && echo "frontier ok"
 ```
 
-The gated skills cannot be invoked, so a subagent **reads** the one it needs
-from `$SKILLS/<name>/SKILL.md` and follows it. The primitives — `tdd`,
-`code-review`, `grilling`, `domain-modeling`, `codebase-design`, `research`,
-`prototype`, `diagnosing-bugs` — are model-invokable, so a subagent calls those
-through the Skill tool at full fidelity.
+The workflow skills — `to-spec`, `to-tickets`, `implement`, `triage`,
+`wayfinder` — carry `disable-model-invocation` and so cannot be invoked: a
+subagent **reads** the one it needs from `$SKILLS/<name>/SKILL.md` and follows
+it. The primitives — `tdd`, `code-review`, `grilling`, `domain-modeling`,
+`codebase-design`, `research`, `prototype`, `diagnosing-bugs` — are
+model-invokable, so a subagent calls those through the Skill tool at full
+fidelity.
 
 ## Step 1 — Survey
 
@@ -143,8 +141,7 @@ passes the rubric before it is sent.
 enough that an agent must expect it. Of the tickets closed in this repo so far,
 roughly half stated something false: a coercion that did not exist, a claim
 procedure that contradicted another ticket, a motive overstated, a bug that
-turned out unreachable. Agents caught most of them by disposition. This makes it
-an instruction:
+turned out unreachable. So it goes in the brief as an instruction, not a hope:
 
 > This brief and the ticket are a strong starting hypothesis, not an infallible
 > description. The repo, its tests, the tool output and the primary sources
@@ -182,9 +179,8 @@ delegation (one report reached fifty-plus agents). Upstream's own guidance is
 
 Then hold the budget:
 
-- **One agent in flight per ticket.** The implementer, then the reviewer — never
-  both at once, never a fan of tickets at once. Serial dispatch is what makes
-  the count knowable.
+- **One agent in flight per ticket.** The implementer, then the reviewer, one
+  ticket at a time. Serial dispatch is what makes the count knowable.
 - **A run's ceiling is 2 agents per ticket** (implement, review) plus at most
   one repair agent. A ticket that wants more has found something the driver
   should report, not route around.
@@ -194,7 +190,7 @@ Then hold the budget:
 
 Research tickets are the one type `wayfinder` lets run outside one-per-session,
 and they are also the type that re-fires — so drive them **serially**, one
-agent at a time, never as a parallel fan.
+agent at a time.
 
 ## Step 3 — Drive
 
@@ -218,14 +214,6 @@ unblocked tickets appear. Per ticket:
    user is holding.
 
    Remove it when you let go: on close, on park, and before reporting.
-
-   Every comment autopilot posts to a tracker opens with the `triage`
-   disclaimer, verbatim — a park applies a triage state role, so autopilot's
-   tracker writes are triage writes:
-
-   ```
-   > *This was generated by AI during triage.*
-   ```
 2. **Dispatch a fresh subagent.** The fresh window *is* the `/clear` between
    tickets that the pipeline expects, and each ticket is sized to fit one. The
    brief carries: the ticket body, `$SKILLS`, the skills to read, the repo's
@@ -245,12 +233,21 @@ unblocked tickets appear. Per ticket:
 5. **Close or park.** Review-clean: close the ticket and note it. Otherwise one
    repair attempt by a fresh agent, amending the commit; still not green,
    **park** as `ready-for-human` and stop working that ticket. The park comment
-   is an agent brief (`$SKILLS/triage/AGENT-BRIEF.md`) carrying the evidence,
-   and it notes why this one can't be delegated — judgment calls, external
-   access, design decisions, manual testing.
+   uses the **same structure as** an agent brief
+   (`$SKILLS/triage/AGENT-BRIEF.md`), carries the evidence, and notes why this
+   one can't be delegated — judgment calls, external access, design decisions,
+   manual testing.
 
-**Never** let one ticket's context leak into the next. Each dispatch starts
-clean, working from the ticket.
+Each dispatch starts clean, working from the ticket alone.
+
+**The triage disclaimer opens every comment autopilot posts to a tracker**, on
+a claim, a close and a park alike — a park applies a triage state role, so
+autopilot's tracker writes are triage writes. Verbatim, per
+`$SKILLS/triage/SKILL.md`:
+
+```
+> *This was generated by AI during triage.*
+```
 
 ## Circuit breakers
 
@@ -287,8 +284,7 @@ One report, at the end:
   waiting for nobody — it is recorded, not assigned.
 
 A run is complete when every workable ticket sits in exactly one of the five
-ticket buckets; findings are not tickets and sit outside that count. Nothing is
-silently skipped.
+ticket buckets; findings are not tickets and sit outside that count.
 
 ## Resuming
 
@@ -305,5 +301,3 @@ kind of claim you may take back, and even then not silently:
   you resumed an earlier claim and on what evidence.
 - **A claim without the marker is the user's.** Leave it, whatever the assignee
   says.
-- **When unsure, report rather than reclaim.** A stale claim costs one line in
-  the report; stealing a live one costs a collision.

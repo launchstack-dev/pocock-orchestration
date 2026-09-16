@@ -55,6 +55,27 @@ class StubDeps:
         return self.edges.get(num, [])
 
 
+def github(f, deps, *, landed=()):
+    """A `GitHubTracker` over `deps`, with its commit-log reading pinned.
+
+    `deps` is positional and never defaulted, here as in the adapter itself:
+    `None` means text `## Blocked by` edges only, which is a weaker graph, and
+    a test that reads one should say so.
+
+    `classify` asks the tracker for its LANDED set rather than taking one as a
+    parameter, so a classification test that left the tracker to read the real
+    commit log would be reading *this* repo's history — a subject here saying
+    "closes #13" would quietly turn a FRONTIER case LANDED, and the suite would
+    depend on what has been committed lately. The tests below are about edges
+    and precedence, so the log is answered from `landed`; the tests that are
+    about the log itself stub `git log` and use the adapter unpinned.
+    """
+    tracker = f.GitHubTracker(deps)
+    pinned = set(landed)
+    tracker.landed = lambda issues: pinned
+    return tracker
+
+
 def statuses(rows):
     return {r["id"]: r["status"] for r in rows}
 
@@ -182,10 +203,8 @@ def test_squash_merge_pr_number_does_not_mark_a_ticket_landed(f, monkeypatch):
     """
     stub_git_log(monkeypatch, f, "feat: executive resume positioning (#2)\n")
     issues = {13: gh(13, body="## Blocked by\nNone.\n")}
-    landed = f.landed_refs(known_issues=set(issues))
-    assert landed == set()
-    rows = f.classify(issues, {13}, local=False, landed=landed,
-                      deps=StubDeps())
+    assert f.landed_refs(known_issues=set(issues)) == set()
+    rows = f.classify(issues, {13}, f.GitHubTracker(StubDeps()))
     assert statuses(rows) == {13: "FRONTIER"}
 
 
@@ -193,9 +212,7 @@ def test_bare_reference_to_a_known_issue_marks_it_landed(f, monkeypatch):
     """End to end the other way: the #13 case reports LANDED, not FRONTIER."""
     stub_git_log(monkeypatch, f, "research: verify four adoptions (#13)\n")
     issues = {13: gh(13, body="## Blocked by\nNone.\n")}
-    landed = f.landed_refs(known_issues=set(issues))
-    rows = f.classify(issues, {13}, local=False, landed=landed,
-                      deps=StubDeps())
+    rows = f.classify(issues, {13}, f.GitHubTracker(StubDeps()))
     assert statuses(rows) == {13: "LANDED"}
 
 
@@ -206,32 +223,32 @@ def test_bare_reference_to_a_known_issue_marks_it_landed(f, monkeypatch):
 
 def test_unblocked_ticket_is_frontier(f):
     issues = {1: gh(1, body="## Blocked by\nNone.\n")}
-    assert statuses(f.classify(issues, {1}, local=False)) == {1: "FRONTIER"}
+    assert statuses(f.classify(issues, {1}, github(f, None))) == {1: "FRONTIER"}
 
 
 def test_open_blocker_blocks(f):
     issues = {1: gh(1), 2: gh(2, body="## Blocked by\n- #1\n")}
-    rows = f.classify(issues, {2}, local=False)
+    rows = f.classify(issues, {2}, github(f, None))
     assert statuses(rows) == {2: "BLOCKED"}
     assert rows[0]["waiting_on"] == ["#1"]
 
 
 def test_closed_blocker_does_not_block(f):
     issues = {1: gh(1, state="CLOSED"), 2: gh(2, body="## Blocked by\n- #1\n")}
-    assert statuses(f.classify(issues, {2}, local=False)) == {2: "FRONTIER"}
+    assert statuses(f.classify(issues, {2}, github(f, None))) == {2: "FRONTIER"}
 
 
 def test_unknown_blocker_fails_closed(f):
     """An edge naming an issue we cannot see must not read as satisfied."""
     issues = {2: gh(2, body="## Blocked by\n- #999\n")}
-    rows = f.classify(issues, {2}, local=False)
+    rows = f.classify(issues, {2}, github(f, None))
     assert rows[0]["status"] == "BLOCKED"
     assert rows[0]["waiting_on"] == ["#999(UNKNOWN)"]
 
 
 def test_assignee_means_claimed(f):
     issues = {1: gh(1, assignees=("someone",))}
-    rows = f.classify(issues, {1}, local=False)
+    rows = f.classify(issues, {1}, github(f, None))
     assert rows[0]["status"] == "CLAIMED"
     assert "someone" in rows[0]["note"]
 
@@ -242,13 +259,13 @@ def test_landed_outranks_claimed_and_blocked(f):
         1: gh(1),
         2: gh(2, body="## Blocked by\n- #1\n", assignees=("someone",)),
     }
-    rows = f.classify(issues, {2}, local=False, landed={2})
+    rows = f.classify(issues, {2}, github(f, None, landed={2}))
     assert rows[0]["status"] == "LANDED"
 
 
 def test_claimed_outranks_blocked(f):
     issues = {1: gh(1), 2: gh(2, body="## Blocked by\n- #1\n", assignees=("x",))}
-    assert statuses(f.classify(issues, {2}, local=False)) == {2: "CLAIMED"}
+    assert statuses(f.classify(issues, {2}, github(f, None))) == {2: "CLAIMED"}
 
 
 @pytest.mark.parametrize(
@@ -262,7 +279,7 @@ def test_claimed_outranks_blocked(f):
 )
 def test_full_precedence_ladder(f, landed, assignees, body, expected):
     issues = {1: gh(1), 2: gh(2, body=body, assignees=assignees)}
-    rows = f.classify(issues, {2}, local=False, landed=landed)
+    rows = f.classify(issues, {2}, github(f, None, landed=landed))
     assert rows[0]["status"] == expected
 
 
@@ -278,14 +295,14 @@ def test_native_dependency_blocks_without_a_text_section(f):
     """
     issues = {90: gh(90, body="## Question\nDeploy.\n"),
               91: gh(91, body="## Question\nBuild.\n")}
-    rows = f.classify(issues, {91}, local=False, deps=StubDeps({91: [90]}))
+    rows = f.classify(issues, {91}, github(f, StubDeps({91: [90]})))
     assert rows[0]["status"] == "BLOCKED"
     assert rows[0]["waiting_on"] == ["#90"]
 
 
 def test_native_dependency_clears_when_blocker_closes(f):
     issues = {90: gh(90, state="CLOSED"), 91: gh(91)}
-    rows = f.classify(issues, {91}, local=False, deps=StubDeps({91: [90]}))
+    rows = f.classify(issues, {91}, github(f, StubDeps({91: [90]})))
     assert rows[0]["status"] == "FRONTIER"
 
 
@@ -293,14 +310,14 @@ def test_text_and_native_edges_are_unioned(f):
     """Either source alone fails open, so both are read."""
     issues = {1: gh(1), 2: gh(2, state="CLOSED"),
               3: gh(3, body="## Blocked by\n- #2\n")}
-    rows = f.classify(issues, {3}, local=False, deps=StubDeps({3: [1]}))
+    rows = f.classify(issues, {3}, github(f, StubDeps({3: [1]})))
     assert rows[0]["status"] == "BLOCKED"
     assert rows[0]["waiting_on"] == ["#1"]
 
 
 def test_no_deps_object_still_reads_text_edges(f):
     issues = {1: gh(1), 2: gh(2, body="## Blocked by\n- #1\n")}
-    assert statuses(f.classify(issues, {2}, local=False)) == {2: "BLOCKED"}
+    assert statuses(f.classify(issues, {2}, github(f, None))) == {2: "BLOCKED"}
 
 
 # --------------------------------------------------------------------------- #
@@ -333,12 +350,12 @@ def local(num, *, status="ready-for-agent", edges=(), assignees=None, held=None)
 
 def test_local_edges_come_from_the_parsed_list(f):
     issues = {2: local(2), 3: local(3, edges=[2])}
-    assert statuses(f.classify(issues, {3}, local=True)) == {3: "BLOCKED"}
+    assert statuses(f.classify(issues, {3}, f.LocalTracker("feat"))) == {3: "BLOCKED"}
 
 
 def test_local_resolved_blocker_unblocks(f):
     issues = {2: local(2, status="resolved"), 3: local(3, edges=[2])}
-    assert statuses(f.classify(issues, {3}, local=True)) == {3: "FRONTIER"}
+    assert statuses(f.classify(issues, {3}, f.LocalTracker("feat"))) == {3: "FRONTIER"}
 
 
 # --- Spec 5: local `Status: claimed` was ignored -------------------------- #
@@ -351,13 +368,13 @@ def test_local_status_claimed_is_a_claim(f):
     work." A claimed local ticket reported FRONTIER and would be driven.
     """
     issues = {1: local(1, status="claimed")}
-    assert statuses(f.classify(issues, {1}, local=True)) == {1: "CLAIMED"}
+    assert statuses(f.classify(issues, {1}, f.LocalTracker("feat"))) == {1: "CLAIMED"}
 
 
 def test_local_ready_for_human_is_held(f):
     """Autopilot writes this itself when parking; picking it up would loop."""
     issues = {1: local(1, status="ready-for-human")}
-    rows = f.classify(issues, {1}, local=True)
+    rows = f.classify(issues, {1}, f.LocalTracker("feat"))
     assert rows[0]["status"] == "HELD"
 
 
@@ -375,7 +392,7 @@ def test_local_loader_reads_claim_and_hold(f, tmp_path, monkeypatch):
     (d / "03-c.md").write_text("# 03 — C\n\n**Status:** ready-for-agent\n")
     monkeypatch.chdir(tmp_path)
     issues = f.load_local("feat")
-    rows = f.classify(issues, {1, 2, 3}, local=True)
+    rows = f.classify(issues, {1, 2, 3}, f.LocalTracker("feat"))
     assert statuses(rows) == {1: "CLAIMED", 2: "HELD", 3: "FRONTIER"}
     assert rows[0]["mine"] is True
 
@@ -385,14 +402,14 @@ def test_local_loader_reads_claim_and_hold(f, tmp_path, monkeypatch):
 
 def test_held_label_outranks_a_clear_frontier(f):
     issues = {1: gh(1, labels=("ready-for-human",), held=True)}
-    assert statuses(f.classify(issues, {1}, local=False)) == {1: "HELD"}
+    assert statuses(f.classify(issues, {1}, github(f, None))) == {1: "HELD"}
 
 
 def test_own_claim_is_marked_resumable(f):
     """Same assignee as the user, so the label is what distinguishes it."""
     issues = {1: gh(1, labels=("ready-for-agent", "autopilot"),
                     assignees=("launchstack-dev",))}
-    rows = f.classify(issues, {1}, local=False)
+    rows = f.classify(issues, {1}, github(f, None))
     assert rows[0]["status"] == "CLAIMED"
     assert rows[0]["mine"] is True
     assert "resumable" in rows[0]["note"]
@@ -401,7 +418,7 @@ def test_own_claim_is_marked_resumable(f):
 def test_unmarked_claim_is_not_mine(f):
     """A human's claim uses the very same account — it must not look resumable."""
     issues = {1: gh(1, assignees=("launchstack-dev",))}
-    rows = f.classify(issues, {1}, local=False)
+    rows = f.classify(issues, {1}, github(f, None))
     assert rows[0]["status"] == "CLAIMED"
     assert rows[0]["mine"] is False
     assert "resumable" not in rows[0]["note"]
@@ -410,12 +427,201 @@ def test_unmarked_claim_is_not_mine(f):
 def test_held_outranks_claimed(f):
     issues = {1: gh(1, labels=("ready-for-human", "autopilot"),
                     assignees=("x",), held=True)}
-    assert f.classify(issues, {1}, local=False)[0]["status"] == "HELD"
+    assert f.classify(issues, {1}, github(f, None))[0]["status"] == "HELD"
 
 
 def test_landed_outranks_held(f):
     issues = {1: gh(1, labels=("ready-for-human",), held=True)}
-    assert f.classify(issues, {1}, local=False, landed={1})[0]["status"] == "LANDED"
+    rows = f.classify(issues, {1}, github(f, None, landed={1}))
+    assert rows[0]["status"] == "LANDED"
+
+
+# --------------------------------------------------------------------------- #
+# The tracker seam
+# --------------------------------------------------------------------------- #
+#
+# GitHub and local markdown are two adapters at one seam, so `classify` no
+# longer asks which tracker it is on. These pin what each adapter answers, and
+# above all that the two edge grammars stay apart: a bare number is an edge
+# locally and prose on GitHub.
+
+
+def test_github_tracker_unions_text_and_native_edges(f):
+    """Either source alone fails open, so the adapter reads both."""
+    tracker = f.GitHubTracker(StubDeps({3: [1]}))
+    assert tracker.edges_of(gh(3, body="## Blocked by\n- #2\n")) == [1, 2]
+
+
+def test_github_tracker_without_a_deps_object_reads_text_edges_only(f):
+    assert f.GitHubTracker(None).edges_of(gh(3, body="## Blocked by\n- #2\n")) == [2]
+
+
+def test_github_tracker_does_not_read_bare_numbers_as_edges(f):
+    """The local grammar over a GitHub body makes "80%" an edge on #80."""
+    ticket = gh(3, body="## Blocked by\n80% of requests\n")
+    assert f.GitHubTracker(StubDeps()).edges_of(ticket) == []
+
+
+def test_local_tracker_reads_the_bare_numbered_edges(f):
+    assert f.LocalTracker("feat").edges_of(local(3, edges=[2, 4])) == [2, 4]
+
+
+def test_local_tracker_reads_bare_edges_through_its_own_loader(f, tmp_path,
+                                                               monkeypatch):
+    """End to end through the file format: "**Blocked by:** 02" is an edge."""
+    d = tmp_path / ".scratch" / "feat" / "issues"
+    d.mkdir(parents=True)
+    (d / "02-a.md").write_text("# 02 — A\n\n**Status:** ready-for-agent\n")
+    (d / "03-b.md").write_text("# 03 — B\n\n**Blocked by:** 02\n")
+    monkeypatch.chdir(tmp_path)
+    tracker = f.LocalTracker("feat")
+    issues = tracker.load()
+    assert tracker.edges_of(issues[3]) == [2]
+    assert statuses(f.classify(issues, {3}, tracker)) == {3: "BLOCKED"}
+
+
+def test_each_tracker_reads_one_ticket_its_own_way(f):
+    """One ticket carrying both declarations; the seam decides which is read.
+
+    A GitHub ticket declares edges in its body, a local one in `edges`. Hand
+    the same dict to both adapters and they disagree — which is the whole
+    reason the two grammars are not unified.
+    """
+    both = dict(local(3, edges=[1]), body="## Blocked by\n- #2\n")
+    issues = {1: gh(1), 2: gh(2), 3: both}
+    assert f.LocalTracker("feat").edges_of(both) == [1]
+    assert f.GitHubTracker(None).edges_of(both) == [2]
+    assert f.classify(issues, {3}, f.LocalTracker("feat"))[0]["waiting_on"] == [
+        "#1"
+    ]
+    assert f.classify(issues, {3}, github(f, None))[0]["waiting_on"] == ["#2"]
+
+
+def test_github_tracker_landed_reads_the_commit_log(f, monkeypatch):
+    stub_git_log(monkeypatch, f, "fix: thing, closes #17\n")
+    assert f.GitHubTracker(None).landed({17: gh(17)}) == {17}
+
+
+def test_github_tracker_will_not_be_built_without_saying_which_graph(f):
+    """The unsafe construction must not be the short one.
+
+    `GitHubTracker()` read text edges only — the fail-open shape that reported
+    a natively-blocked ticket FRONTIER — and it was fewer characters than the
+    safe form. Opting out of the native graph is now written at the call site.
+    """
+    with pytest.raises(TypeError):
+        f.GitHubTracker()
+
+
+def test_github_tracker_reads_the_commit_log_once(f, monkeypatch):
+    """`scan` computes a frontier per scope in one repo; the log does not move."""
+    reads = []
+
+    def counting_run(argv, **kwargs):
+        reads.append(argv)
+        return SimpleNamespace(stdout="fix: thing, closes #17\n", returncode=0)
+
+    monkeypatch.setattr(f.subprocess, "run", counting_run)
+    tracker = f.GitHubTracker(None)
+    issues = {17: gh(17)}
+    assert tracker.landed(issues) == tracker.landed(issues) == {17}
+    assert len(reads) == 1, reads
+
+
+def test_github_tracker_answers_each_issue_set_for_itself(f, monkeypatch):
+    """The cache is keyed on the argument, so it cannot outlive its question.
+
+    `issues` is what corroborates a bare "(#N)" candidate, so two issue sets
+    are two questions. A cache that only asked "have I answered once" gave the
+    second caller the first caller's set — safe at today's two call sites and
+    a trap at the third.
+    """
+    stub_git_log(monkeypatch, f, "feat: a thing (#17)\nfix: another (#18)\n")
+    tracker = f.GitHubTracker(None)
+    assert tracker.landed({17: gh(17)}) == {17}
+    assert tracker.landed({18: gh(18)}) == {18}
+    assert tracker.landed({17: gh(17), 18: gh(18)}) == {17, 18}
+
+
+def test_local_tracker_ignores_commits_naming_its_numbers(f, monkeypatch):
+    """Local ids are their own sequence: "#3" in a subject is a GitHub number."""
+    stub_git_log(monkeypatch, f, "fix: thing, closes #3\n")
+    assert f.LocalTracker("feat").landed({3: local(3)}) == set()
+
+
+def test_classify_cannot_be_told_a_landed_its_tracker_denies(f, monkeypatch):
+    """`classify` asks the tracker; it no longer takes a contradicting set.
+
+    A `landed` parameter alongside a `tracker` let a caller assert something
+    the tracker would never answer — a LANDED id under `LocalTracker`, which
+    reports none by design — and nothing could say which of the two was meant.
+    """
+    stub_git_log(monkeypatch, f, "fix: thing, closes #3\n")
+    issues = {3: local(3)}
+    assert statuses(f.classify(issues, {3}, f.LocalTracker("feat"))) == {
+        3: "FRONTIER"
+    }
+    with pytest.raises(TypeError):
+        f.classify(issues, {3}, f.LocalTracker("feat"), landed={3})
+
+
+def test_frontier_of_takes_landed_from_the_tracker(f, monkeypatch):
+    """The third switch: whether commit-derived LANDED applies at all."""
+    stub_git_log(monkeypatch, f, "fix: thing, closes #3\n")
+    issues = {3: local(3)}
+    local_found = f.frontier_of(issues, f.LocalTracker("feat"), f.Scope.all_open())
+    github_found = f.frontier_of(issues, f.GitHubTracker(None), f.Scope.all_open())
+    assert statuses(local_found.ordered) == {3: "FRONTIER"}
+    assert statuses(github_found.ordered) == {3: "LANDED"}
+
+
+def test_github_tracker_warns_when_the_dependency_api_is_unavailable(f):
+    deps = StubDeps()
+    deps.available = False
+    assert "issue-dependencies API" in f.GitHubTracker(deps).warning()
+    assert f.GitHubTracker(StubDeps()).warning() is None
+    assert f.GitHubTracker(None).warning() is None
+
+
+def test_local_tracker_has_nothing_to_warn_about(f):
+    assert f.LocalTracker("feat").warning() is None
+
+
+def test_github_tracker_loads_through_gh(f, monkeypatch):
+    monkeypatch.setattr(f, "gh_json", lambda args: [
+        {"number": 7, "state": "open", "title": "t", "body": "",
+         "labels": [], "assignees": []},
+    ])
+    assert f.GitHubTracker(None).load()[7]["state"] == "OPEN"
+
+
+def test_local_tracker_load_reports_a_missing_feature_directory(f, tmp_path,
+                                                                monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    with pytest.raises(f.TrackerError):
+        f.LocalTracker("no-such-feature").load()
+
+
+def test_print_frontier_warns_when_the_dependency_graph_is_partial(f, capsys):
+    """The one place a tracker's warning reaches the user, word for word.
+
+    A partial graph reads edges as absent, which fails open — so the line has
+    to say so rather than the report looking like a complete one.
+    """
+    deps = StubDeps()
+    deps.available = False
+    empty = f.Frontier([], excluded=set(), ids=set())
+    f.print_frontier("scope", empty, f.GitHubTracker(deps), f.Dirt([], []))
+    assert (
+        "# WARNING: the issue-dependencies API is unavailable here, so only "
+        "text `## Blocked by` edges were read — the graph may be incomplete"
+    ) in capsys.readouterr().out
+
+
+def test_print_frontier_is_silent_when_a_tracker_read_everything(f, capsys):
+    empty = f.Frontier([], excluded=set(), ids=set())
+    f.print_frontier("scope", empty, f.LocalTracker("feat"), f.Dirt([], []))
+    assert "WARNING" not in capsys.readouterr().out
 
 
 # --------------------------------------------------------------------------- #
@@ -425,7 +631,8 @@ def test_landed_outranks_held(f):
 
 def test_wayfinder_type_is_surfaced(f):
     issues = {1: gh(1, labels=("wayfinder:prototype", "bug"))}
-    assert f.classify(issues, {1}, local=False)[0]["type"] == "wayfinder:prototype"
+    rows = f.classify(issues, {1}, github(f, None))
+    assert rows[0]["type"] == "wayfinder:prototype"
 
 
 # --------------------------------------------------------------------------- #
@@ -709,6 +916,35 @@ def test_scan_roots_expands_a_leading_tilde(f, tmp_path, monkeypatch):
 ORDERING_LANDED = {23, 29}
 
 
+class OrderingTracker:
+    """A third adapter at the tracker seam, so ordering varies only the ids.
+
+    Neither real tracker can fill all five buckets on its own — the local one
+    never reports LANDED — and an ordering test that also shelled out to `git
+    log` would be pinning two things at once. This one answers from its
+    arguments: edges as the local files declare them, LANDED as given.
+
+    It is what `classify` is handed, rather than a `landed=` argument beside a
+    tracker that denies it: the fixture states the whole situation in one
+    object, and there is no second place for it to disagree with itself.
+    """
+
+    def __init__(self, landed):
+        self._landed = set(landed)
+
+    def load(self):
+        raise AssertionError("the ordering tests hand their issues in directly")
+
+    def edges_of(self, ticket):
+        return ticket["edges"]
+
+    def landed(self, issues):
+        return self._landed
+
+    def warning(self):
+        return None
+
+
 def ordering_issues():
     """Two tickets per bucket, inserted in a scrambled id order.
 
@@ -733,7 +969,7 @@ def ordering_issues():
 
 def ordering_frontier(f):
     return f.frontier_of(
-        ordering_issues(), f.Scope.all_open(), local=True, landed=ORDERING_LANDED
+        ordering_issues(), OrderingTracker(ORDERING_LANDED), f.Scope.all_open()
     )
 
 
@@ -766,7 +1002,7 @@ def test_ordered_is_ascending_by_id_within_a_bucket(f):
 def test_classify_returns_rows_ascending_by_id(f):
     """`Frontier` re-sorts, but this is `classify`'s own half of the contract."""
     issues = ordering_issues()
-    rows = f.classify(issues, set(issues), local=True, landed=ORDERING_LANDED)
+    rows = f.classify(issues, set(issues), OrderingTracker(ORDERING_LANDED))
     ids = [row["id"] for row in rows]
     assert ids == sorted(ids), ids
 

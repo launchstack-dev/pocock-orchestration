@@ -60,7 +60,7 @@ class _TicketBase(TypedDict):
 
 
 class Ticket(_TicketBase, total=False):
-    """One ticket, in the shape both loaders hand to `classify`.
+    """One ticket, in the shape both trackers hand to `classify`.
 
     `_TicketBase` holds the required keys — the ones every tracker can answer.
     The three optional keys below are things only the local markdown tracker
@@ -134,6 +134,62 @@ def parents_in(body: str) -> set[int]:
     refs = {int(n) for n in REF.findall(section(body, "Parent"))}
     refs |= {int(n) for n in PART_OF.findall(body or "")}
     return refs
+
+
+# --------------------------------------------------------------------------- #
+# The tracker seam
+# --------------------------------------------------------------------------- #
+
+
+class Tracker:
+    """Where one frontier run's tickets come from, and how their edges read.
+
+    Two trackers exist — GitHub issues and local markdown under `.scratch/` —
+    and they differ in exactly three ways, which used to be three separate
+    switches on a `local` boolean scattered across `run`, `scan_repo` and
+    `classify`: which loader runs, how a ticket's blocking edges are read, and
+    whether commit-derived LANDED means anything here. All three now live
+    behind this interface, so nothing downstream asks which tracker it is on.
+    Choosing the adapter is the one switch that remains, in `run`.
+
+    The two edge grammars stay apart, and that is load-bearing rather than
+    tidiness. `REF` requires a `#` because a bare number in a GitHub body is
+    prose — "80% of requests" must not become an edge on #80. `LOCAL_REF`
+    makes the `#` optional because local files number their edges bare
+    ("**Blocked by:** 02, 04"). Each adapter owns one grammar; neither sees
+    the other's.
+    """
+
+    def load(self) -> dict[int, Ticket]:
+        """Every ticket this tracker holds, keyed by id.
+
+        Raises `TrackerError` when the tracker cannot be read.
+        """
+        raise NotImplementedError
+
+    def edges_of(self, ticket: Ticket) -> list[int]:
+        """The ids blocking `ticket`, ascending."""
+        raise NotImplementedError
+
+    def landed(self, issues: dict[int, Ticket]) -> set[int]:
+        """Ids *among `issues`* whose work recent commits show already landed.
+
+        The answer is a function of `issues`: what a commit reference can be
+        corroborated against is the issue set handed in, so two different sets
+        are two different questions. An implementation that shells out caches —
+        `scan` computes a frontier per scope in one repo and the commit log
+        does not move between them — but caches per issue set, never across
+        them, so no caller is answered with another caller's set.
+
+        An implementation for which nothing is commit-derived answers the empty
+        set for every `issues`. That is a constant function of the argument,
+        which is a different thing from ignoring it.
+        """
+        raise NotImplementedError
+
+    def warning(self) -> str | None:
+        """What this run should tell the user about an incomplete read."""
+        return None
 
 
 # --------------------------------------------------------------------------- #
@@ -380,6 +436,61 @@ def map_children(map_id: int, issues: dict[int, Ticket]) -> set[int]:
     return {int(n) for n in rows}
 
 
+class GitHubTracker(Tracker):
+    """Issues read through `gh`: text edges, native dependencies, commits.
+
+    `deps` is the native blocking-edge reader, injected rather than built here
+    so a test can pin the native graph. It is required, with no default, so
+    that every call site states which graph it reads:
+
+    * `GitHubTracker(Deps())` reads both declarations — the text `## Blocked
+      by` section and the native dependency edges. Every caller that drives
+      real work passes this.
+    * `GitHubTracker(None)` reads **text edges only**, which is a weaker graph:
+      on a natively-wired repo there is no text section, so every ticket looks
+      unblocked and a blocked one reports FRONTIER. That fails open, which is
+      why opting into it has to be written down rather than reached by leaving
+      an argument off.
+
+    A default of `Deps()` would be no better: it would make every unit test
+    shell out to `gh`. So there is no default at all.
+
+    One `Deps` and one commit-log reading serve the whole tracker, which is why
+    the instance is per-repo: `scan` makes one before its scopes, and both
+    caches then span them.
+    """
+
+    def __init__(self, deps: Deps | None) -> None:
+        self.deps = deps
+        self._landed: dict[frozenset[int], set[int]] = {}
+
+    def load(self) -> dict[int, Ticket]:
+        return load_github()
+
+    def edges_of(self, ticket: Ticket) -> list[int]:
+        # Union both declarations; either alone fails open.
+        native = self.deps.blockers_of(ticket["id"]) if self.deps else []
+        return sorted(set(blockers_of(ticket["body"])) | set(native))
+
+    def landed(self, issues: dict[int, Ticket]) -> set[int]:
+        # Keyed by the issue set rather than by "have I answered once": the
+        # answer depends on `issues`, which is what corroborates a bare "(#N)"
+        # candidate, so a cache that ignored the argument would hand the second
+        # caller the first caller's answer. Within one run every caller passes
+        # the same set, so the log is still read once.
+        key = frozenset(issues)
+        if key not in self._landed:
+            self._landed[key] = landed_refs(known_issues=set(key))
+        return self._landed[key]
+
+    def warning(self) -> str | None:
+        if self.deps is not None and self.deps.available is False:
+            return ("the issue-dependencies API is unavailable here, so "
+                    "only text `## Blocked by` edges were read — the graph "
+                    "may be incomplete")
+        return None
+
+
 # --------------------------------------------------------------------------- #
 # Local-markdown tracker
 # --------------------------------------------------------------------------- #
@@ -470,6 +581,37 @@ def load_local(feature: str) -> dict[int, Ticket]:
     return issues
 
 
+class LocalTracker(Tracker):
+    """Tickets read from the markdown files under `.scratch/<feature>/issues`.
+
+    Edges are parsed once, by the loader, into `ticket["edges"]`: the bare
+    numbering local files use lives in `LOCAL_REF` and never touches a GitHub
+    body. Claims live in the `Status:` line rather than in an assignee, which
+    the loader reads too — so this adapter has nothing left to ask `gh` or
+    `git` for.
+
+    Nothing commit-derived applies. A local ticket is numbered by its filename,
+    in a sequence of its own that no commit message refers to: a "#7" in a
+    subject is a GitHub number, and reading it as local ticket 07 would be a
+    coincidence, not a reference.
+    """
+
+    def __init__(self, feature: str) -> None:
+        self.feature = feature
+
+    def load(self) -> dict[int, Ticket]:
+        return load_local(self.feature)
+
+    def edges_of(self, ticket: Ticket) -> list[int]:
+        return ticket["edges"]
+
+    def landed(self, issues: dict[int, Ticket]) -> set[int]:
+        # Constant over `issues`, not indifferent to it: no local id is ever
+        # commit-derived (see the class docstring), so whatever set is asked
+        # about, none of it landed by that evidence.
+        return set()
+
+
 # --------------------------------------------------------------------------- #
 # Cross-repo scan
 # --------------------------------------------------------------------------- #
@@ -539,22 +681,22 @@ def scan_repo(repo: str, label: str) -> dict:
     cwd = os.getcwd()
     try:
         os.chdir(repo)
+        # One tracker for the whole repo, so its `Deps` and commit-log
+        # readings are shared by every scope below.
+        tracker = GitHubTracker(Deps())
         try:
-            issues = load_github()
+            issues = tracker.load()
         except TrackerError:
             entry["note"] = "tracker unreadable"
             return entry
 
-        landed = landed_refs(known_issues=set(issues))
-        deps = Deps()
         repo_dirt = Dirt.read()
         entry["dirty"] = len(repo_dirt.blocking)
         entry["dirty_tracker"] = len(repo_dirt.tracker)
 
         claimed: set[int] = set()
         for scope_title, scope in scopes_in(issues, label):
-            found = frontier_of(issues, scope, local=False, landed=landed,
-                                deps=deps, taken=claimed)
+            found = frontier_of(issues, tracker, scope, taken=claimed)
             # Each ticket belongs to exactly one scope, so the totals are
             # a count of work and not of memberships.
             claimed |= found.ids
@@ -707,10 +849,8 @@ class Frontier:
 
 def frontier_of(
     issues: dict[int, Ticket],
+    tracker: Tracker,
     scope: Scope,
-    local: bool,
-    landed: set[int] | None = None,
-    deps: Deps | None = None,
     taken: set[int] | None = None,
 ) -> Frontier:
     """The classified rows for one scope of one tracker.
@@ -722,10 +862,11 @@ def frontier_of(
 
     The returned rows are ordered by status then by id — see `Frontier`.
 
-    `landed` and `deps` are passed in rather than derived here because they are
-    per-tracker, not per-scope: `deps` caches, and local mode has neither.
-    Callers must already be in the repo's working directory — `map_children`
-    and `deps` ask `gh`, which resolves `:owner/:repo` from the cwd.
+    Everything per-tracker — the edge grammar, the native dependency graph,
+    whether commits can mark a ticket landed — is the `tracker`'s; only
+    `scope` and `taken` are per-call. Callers must already be in the repo's
+    working directory: `map_children` and the GitHub tracker ask `gh`, which
+    resolves `:owner/:repo` from the cwd.
     """
     open_ids = {num for num, ticket in issues.items() if ticket["state"] == "OPEN"}
     # Parents are containers, not work: a spec or a map, never implemented itself.
@@ -738,16 +879,14 @@ def frontier_of(
     candidates = scope.select(issues, open_ids)
     excluded = candidates & parents
     candidates = candidates - parents - (taken or set())
-    rows = classify(issues, candidates, local=local, landed=landed, deps=deps)
+    rows = classify(issues, candidates, tracker)
     return Frontier(rows, excluded=excluded, ids=candidates)
 
 
 def classify(
     issues: dict[int, Ticket],
     candidates: set[int],
-    local: bool,
-    landed: set[int] | None = None,
-    deps: Deps | None = None,
+    tracker: Tracker,
 ) -> list[dict]:
     """Sort candidates into LANDED, HELD, CLAIMED, BLOCKED and FRONTIER.
 
@@ -757,17 +896,20 @@ def classify(
 
     Rows come back ascending by id. `Frontier` re-sorts rather than trust that,
     but callers reading these rows directly still get a stable order.
+
+    How a ticket's edges read, and whether commits can mark one landed, are the
+    `tracker`'s alone — see `Tracker`. The LANDED set is asked of the tracker
+    here rather than accepted as a parameter: a parameter let a caller hand
+    `classify` a set the tracker itself would never produce — a LANDED id from
+    `LocalTracker`, which by design reports none — and the two arguments then
+    contradicted each other with no way to tell which was meant. Asking costs
+    nothing, because the tracker caches one reading per run.
     """
-    landed = set() if landed is None else landed
+    landed = tracker.landed(issues)
     out: list[dict] = []
     for num in sorted(candidates):
         ticket = issues[num]
-        if local:
-            edges = ticket["edges"]
-        else:
-            # Union both declarations; either alone fails open.
-            native = deps.blockers_of(num) if deps else []
-            edges = sorted(set(blockers_of(ticket["body"])) | set(native))
+        edges = tracker.edges_of(ticket)
         unmet: list[str] = []
         for edge in edges:
             blocker = issues.get(edge)
@@ -838,7 +980,13 @@ def run(args: argparse.Namespace) -> int:
     # Presence, not truth, in both directions: `--local ""` never reaches
     # here (`feature_name` refuses it), and any name that does is local mode.
     use_local = args.local is not None
-    issues = load_local(args.local) if use_local else load_github()
+    # The one switch on tracker kind left in the program: which adapter to
+    # build. Everything that used to re-ask — the loader, the edge grammar,
+    # whether commits can mark a ticket landed — is behind it now (`Tracker`).
+    tracker: Tracker = (
+        LocalTracker(args.local) if use_local else GitHubTracker(Deps())
+    )
+    issues = tracker.load()
     if not issues:
         die("tracker holds no issues", 3)
 
@@ -850,16 +998,7 @@ def run(args: argparse.Namespace) -> int:
     else:
         scope, title = Scope.for_label(args.label), f"label {args.label}"
 
-    # Commit-derived "landed" is GitHub-only. A local ticket is numbered by its
-    # filename, in a sequence of its own that no commit message refers to: a
-    # "#7" in a subject is a GitHub number, and reading it as local ticket 07
-    # would be a coincidence, not a reference. So local mode reads no commits at
-    # all — which is also why `landed_refs` is never called here without a
-    # `known_issues` set to corroborate bare candidates against.
-    landed = set() if use_local else landed_refs(known_issues=set(issues))
-
-    deps = None if use_local else Deps()
-    found = frontier_of(issues, scope, local=use_local, landed=landed, deps=deps)
+    found = frontier_of(issues, tracker, scope)
 
     if args.as_json:
         print(json.dumps(
@@ -879,13 +1018,13 @@ def run(args: argparse.Namespace) -> int:
             indent=2,
         ))
     else:
-        print_frontier(title, found, deps, dirt)
+        print_frontier(title, found, tracker, dirt)
 
     return 0 if found.frontier else 3
 
 
 def print_frontier(
-    title: str, found: Frontier, deps: Deps | None, dirt: Dirt
+    title: str, found: Frontier, tracker: Tracker, dirt: Dirt
 ) -> None:
     print(f"# scope: {title}")
     for row in found.ordered:
@@ -904,10 +1043,9 @@ def print_frontier(
         f"{len(found.buckets[bucket])} {bucket}"
         for bucket in BUCKETS if found.buckets[bucket]
     ))
-    if deps is not None and deps.available is False:
-        print("# WARNING: the issue-dependencies API is unavailable here, so "
-              "only text `## Blocked by` edges were read — the graph may be "
-              "incomplete")
+    warning = tracker.warning()
+    if warning:
+        print(f"# WARNING: {warning}")
     print_dirt(dirt)
 
 

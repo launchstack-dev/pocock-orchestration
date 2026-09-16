@@ -134,6 +134,37 @@ ticket body and the diff it would touch:
 When in doubt, escalate. The cost of a needless question is one line in a batch;
 the cost of a wrong autonomous action is a production incident.
 
+## Writing a dispatch brief
+
+Every brief — implement, review, repair — carries the two blocks below and
+passes the rubric before it is sent.
+
+**Evidence supremacy.** The ticket is a hypothesis, and a wrong one often
+enough that an agent must expect it. Of the tickets closed in this repo so far,
+roughly half stated something false: a coercion that did not exist, a claim
+procedure that contradicted another ticket, a motive overstated, a bug that
+turned out unreachable. Agents caught most of them by disposition. This makes it
+an instruction:
+
+> This brief and the ticket are a strong starting hypothesis, not an infallible
+> description. The repo, its tests, the tool output and the primary sources
+> outrank anything asserted here about current state. Where they conflict,
+> report the conflict as a finding — prominently — rather than working around
+> it quietly. The constraints and safety rules stay binding regardless.
+
+**The rubric.** Before sending, read the brief back and check it:
+
+- **One end state**, stated as a condition someone else could check.
+- **Evidence named** — which command, which output, proves it.
+- **No contradiction** between what the ticket asks and what the brief forbids;
+  if there is one, that is the finding, and it goes to the user before any
+  agent is dispatched.
+- **No over-prescription.** Constraints and outcomes are yours to set; *how* to
+  reach them is the agent's. A brief that dictates the implementation has
+  spent the fresh window on nothing.
+- **Traps named.** `CLAUDE.md` records what has already fooled someone here.
+  A brief that omits the relevant ones re-buys a lesson already paid for.
+
 ## The delegation budget
 
 Two of the primitives autopilot leans on re-fire: the `research` skill dispatches

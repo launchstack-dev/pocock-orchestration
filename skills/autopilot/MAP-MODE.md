@@ -79,8 +79,8 @@ run recomputes the frontier against the updated map.
 ## Driving a gather ticket
 
 Dispatch a fresh subagent per ticket, briefed with the map's Destination and
-Notes, the ticket body, `$SKILLS`, and the **delegation budget** from the main
-skill — every brief carries it. It invokes the primitive its type names — the
+Notes, the ticket body, `$SKILLS`, and the evidence-supremacy and delegation-budget blocks from the
+main skill's brief section — every brief carries both. It invokes the primitive its type names — the
 `research` skill, the `prototype` skill, or for a verification the repo's own
 test tooling — and returns the answer plus the evidence behind it.
 

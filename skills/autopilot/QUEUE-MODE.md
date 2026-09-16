@@ -35,7 +35,8 @@ The implementing subagent gets exactly this, and no more of your context:
   follow it **except its closing two steps** — the driver owns the review and
   the commit (see below) — and to **invoke** the `tdd` skill for the red-green
   loop
-- The **delegation budget** line from the main skill, verbatim
+- The two blocks from [SKILL.md](SKILL.md)'s brief section — evidence
+  supremacy and the delegation budget — verbatim
 - The repo's `CONTEXT.md` and the ADRs touching this area, so test names and
   interfaces use the project's own vocabulary
 - The seams the spec pre-agreed. `tdd` writes no test at an unconfirmed seam, so

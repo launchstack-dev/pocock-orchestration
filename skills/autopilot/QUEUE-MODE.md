@@ -84,9 +84,10 @@ in the same files — a merge conflict costs more than the wall-clock saved.
 Run tickets in parallel only when the user asks for it, and only for tickets
 whose blast radius provably does not overlap.
 
-## Prefactor tickets first
-
 `to-tickets` puts prefactoring first — "make the change easy, then make the easy
-change" — so a prefactor ticket is almost always the frontier root. Drive it
-before the slices that depend on it even when the edges do not say so, and say
-you did.
+change" — but a blocking edge means "cannot start until", and prefactoring makes
+a change *easy*, not possible. A prefactor ticket sharing the frontier with the
+slices it eases is therefore legitimate, not a missing edge. Drive the frontier
+as given. When an implementer reports back that a slice cannot be built until
+unlanded prefactoring lands, that is a missing edge on real evidence: report it
+under [SKILL.md](SKILL.md)'s **Findings**.

@@ -280,9 +280,15 @@ One report, at the end:
 - **Go-ahead** — the irreversible queue, each with what it would do and the
   exact command, awaiting an explicit yes per item
 - **Frontier now** — what the next run would pick up
+- **Findings** — what the run learned about its own inputs: a conflict an agent
+  reported under evidence supremacy, a ticket that stated something false, a
+  missing edge an implementer hit, a judgement-call smell `code-review` raised.
+  A parked ticket is work waiting for a human; a finding is an observation
+  waiting for nobody — it is recorded, not assigned.
 
-A run is complete when every workable ticket sits in exactly one of those five
-buckets. Nothing is silently skipped.
+A run is complete when every workable ticket sits in exactly one of the five
+ticket buckets; findings are not tickets and sit outside that count. Nothing is
+silently skipped.
 
 ## Resuming
 

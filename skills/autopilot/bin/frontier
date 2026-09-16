@@ -1200,19 +1200,48 @@ def discover(roots: list[str]) -> list[str]:
 
 
 class ScanScope(NamedTuple):
-    """One scope of a scanned repo, with the two renderings its entry needs.
+    """One scope of a scanned repo: the scope itself, and its human heading.
 
-    `title` is the human heading `print_scan` writes; `selector` is the
-    machine-readable `{"label": …}` / `{"map": …}` dict `--scan --json`
-    publishes under that entry's `selector` key. Both are output formats and
-    both are decided here, where the scope is built and the value behind them
-    is in hand — not by `Scope`, which is a domain object and now says only
-    which tickets it covers.
+    `title` is the heading `print_scan` writes — an output format, decided
+    here rather than by `Scope`, which is a domain object and says only which
+    tickets it covers.
+
+    The machine-readable selector `--scan --json` publishes is *not* a field.
+    It used to be, written as a literal beside the scope it described, so a
+    selector that disagreed with its scope was constructible; it is now read
+    back off the scope by `published_selector`.
     """
 
     title: str
-    selector: dict
     scope: Scope
+
+
+def published_selector(scope: Scope) -> dict:
+    """The selector `--scan --json` publishes for one scope.
+
+    Derived from the scope rather than written beside it. `scopes_in` used to
+    pass the dict in as a literal next to the scope it described — `label`
+    appeared three times in one constructor call — and nothing held the two in
+    agreement, so a drift would have told a machine reader the wrong thing
+    about which tickets a scope covered. Reading the value back off the scope
+    makes that unconstructible: there is no second copy to disagree with.
+
+    Here and not on `Scope`, which is the point ticket #13 made: a domain
+    object should not know an output format. This is the rendering layer, one
+    function above the `entry["scopes"]` dict `scan_repo` publishes.
+
+    `AllOpenScope` raises rather than answering. It is unreachable from
+    `scopes_in` — only `LocalTracker.default_scope` builds one, and `--local`
+    publishes no selector key — and `{"all-open": None}` was deleted for being
+    a shape nothing emits and nothing can consume. Raising keeps that
+    unreachability stated, so wiring local mode into `--scan --json` fails
+    loudly at the one place that would have to decide the shape.
+    """
+    if isinstance(scope, LabelScope):
+        return {"label": scope.label}
+    if isinstance(scope, MapScope):
+        return {"map": scope.map_id}
+    raise TypeError(f"no published selector for {type(scope).__name__}")
 
 
 def scopes_in(issues: dict[int, Ticket], label: str) -> list[ScanScope]:
@@ -1227,15 +1256,11 @@ def scopes_in(issues: dict[int, Ticket], label: str) -> list[ScanScope]:
         label in ticket["labels"] and ticket["state"] == "OPEN"
         for ticket in issues.values()
     ):
-        scopes.append(
-            ScanScope(f"queue [{label}]", {"label": label}, LabelScope(label))
-        )
+        scopes.append(ScanScope(f"queue [{label}]", LabelScope(label)))
     for num, ticket in sorted(issues.items()):
         if MAP_LABEL in ticket["labels"] and ticket["state"] == "OPEN":
             scopes.append(
-                ScanScope(
-                    f"map #{num} — {ticket['title']}", {"map": num}, MapScope(num)
-                )
+                ScanScope(f"map #{num} — {ticket['title']}", MapScope(num))
             )
     return scopes
 
@@ -1312,7 +1337,7 @@ def scan_repo(repo: str, label: str) -> dict:
             entry["scopes"].append(
                 {
                     "scope": scan_scope.title,
-                    "selector": scan_scope.selector,
+                    "selector": published_selector(scan_scope.scope),
                     **found.buckets,
                 }
             )
@@ -1437,11 +1462,11 @@ class Scope:
     a scope that cannot be a map cannot reach `map_children` at all.
 
     No `as_json` here. The selector dict `--scan --json` publishes is an
-    output format, and it is now built where the rest of that report is built
-    (see `scopes_in`), so this stays a domain object. The old method rendered
-    `{"all-open": None}` for a local scope — a shape nothing emits and nothing
-    can consume, which would have become a latent wrong answer the day local
-    mode was wired into `--scan --json`.
+    output format, and it is now derived in the rendering layer from the scope
+    it describes (see `published_selector`), so this stays a domain object.
+    The old method rendered `{"all-open": None}` for a local scope — a shape
+    nothing emits and nothing can consume, which would have become a latent
+    wrong answer the day local mode was wired into `--scan --json`.
     """
 
     def select(self, issues: dict[int, Ticket], open_ids: set[int]) -> set[int]:

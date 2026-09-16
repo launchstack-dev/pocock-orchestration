@@ -1084,6 +1084,167 @@ def test_a_scan_that_read_every_edge_adds_nothing_to_either_report(
     assert [e for e in payload["repos"] if "warning" in e] == [], payload
 
 
+# --------------------------------------------------------------------------- #
+# A published selector agrees with the scope it describes
+# --------------------------------------------------------------------------- #
+#
+# `--scan --json` publishes a `selector` per scope, and a driver acts on it to
+# re-run that scope on its own. It was written as a literal beside the scope it
+# described, so the two were kept in agreement by hand and a drift would have
+# named the wrong tickets. `published_selector` reads it back off the scope
+# instead; these pin that the derivation is the scope's own value, and that the
+# published shapes are still the two a consumer already parses.
+
+
+def scope_from_selector(f, selector):
+    """Rebuild a scope from a published selector, as a machine reader would."""
+    if set(selector) == {"label"}:
+        return f.LabelScope(selector["label"])
+    if set(selector) == {"map"}:
+        return f.MapScope(selector["map"])
+    raise AssertionError(f"no scope for published selector {selector!r}")
+
+
+def selector_issues(f, monkeypatch):
+    """Three scopes covering three different tickets, and the map graph for them.
+
+    The sets have to differ for a round trip to have teeth: if every scope
+    covered the same tickets, any selector would round-trip and the test could
+    not fail. Ids in the 20s and up so nothing here leans on `hash(int) == int`.
+    """
+    children = {22: [41], 31: [42]}
+
+    def fake_gh_json(argv):
+        map_id = int(argv[1].split("/issues/")[1].split("/")[0])
+        return children[map_id]
+
+    monkeypatch.setattr(f, "gh_json", fake_gh_json)
+    return {
+        22: gh(22, labels=[f.MAP_LABEL]),
+        31: gh(31, labels=[f.MAP_LABEL]),
+        40: gh(40, labels=["ready-for-agent"]),
+        41: gh(41, labels=["other"]),
+        42: gh(42, labels=["other"]),
+    }
+
+
+def test_a_scan_scope_publishes_the_selector_its_own_scope_describes(
+    f, monkeypatch
+):
+    """The invariant: selector and scope cover the same tickets, or this fails.
+
+    Round-tripped rather than compared to a literal, so the test pins the
+    agreement itself and not a second copy of the answer: each scope's
+    published selector is turned back into a scope the way a driver would, and
+    has to select exactly what the scope it came from selects.
+    """
+    issues = selector_issues(f, monkeypatch)
+    open_ids = set(issues)
+    scan_scopes = f.scopes_in(issues, "ready-for-agent")
+
+    covered = [s.scope.select(issues, open_ids) for s in scan_scopes]
+    assert covered == [{40}, {41}, {42}], covered
+
+    for scan_scope, ids in zip(scan_scopes, covered):
+        rebuilt = scope_from_selector(f, f.published_selector(scan_scope.scope))
+        assert rebuilt.select(issues, open_ids) == ids, scan_scope.title
+
+
+def test_a_published_selector_carries_the_scope_s_own_value(f):
+    """Two of each shape, so a hard-coded value cannot pass.
+
+    `{"label": "ready-for-agent"}` returned for every label scope would
+    satisfy a single-case assertion, and `ready-for-agent` is the default
+    `--label` — exactly the value a frozen literal would be frozen at.
+    """
+    assert f.published_selector(f.LabelScope("ready-for-agent")) == {
+        "label": "ready-for-agent"
+    }
+    assert f.published_selector(f.LabelScope("needs-decision")) == {
+        "label": "needs-decision"
+    }
+    assert f.published_selector(f.MapScope(22)) == {"map": 22}
+    assert f.published_selector(f.MapScope(31)) == {"map": 31}
+
+
+def test_a_scan_scope_cannot_be_handed_a_selector_at_all(f):
+    """The literal is gone, not merely checked: there is no field to pass it in.
+
+    A `ScanScope` carrying its own selector dict could be built disagreeing
+    with the scope beside it, and nothing at that call site would notice.
+    """
+    with pytest.raises(TypeError):
+        f.ScanScope("queue [a]", {"label": "b"}, f.LabelScope("a"))
+    assert f.ScanScope("queue [a]", f.LabelScope("a"))._fields == (
+        "title", "scope"
+    )
+
+
+def test_an_all_open_scope_has_no_published_selector(f):
+    """Local mode's scope is unreachable from `scopes_in`, and stays unshaped.
+
+    `{"all-open": None}` was deleted for being a shape nothing emits and
+    nothing can consume. Raising says so, so wiring local mode into
+    `--scan --json` has to decide the shape here rather than inherit a wrong
+    one silently.
+    """
+    with pytest.raises(TypeError):
+        f.published_selector(f.AllOpenScope())
+    assert all(
+        not isinstance(s.scope, f.AllOpenScope)
+        for s in f.scopes_in({40: gh(40)}, "ready-for-agent")
+    )
+
+
+def scan_repo_with_both_scopes(f, monkeypatch, root):
+    """A scanned repo whose report carries one scope of each selector shape."""
+    github_repo(root, "repo-both")
+    rows = [
+        issue_row(number=22, title="a map", labels=[{"name": f.MAP_LABEL}]),
+        issue_row(number=40, title="a queue ticket",
+                  labels=[{"name": "ready-for-agent"}]),
+        issue_row(number=41, title="a child of the map", labels=[]),
+    ]
+
+    def fake_run(cmd, *args, **kwargs):
+        if cmd[0] != "gh":
+            return SimpleNamespace(stdout="", stderr="", returncode=0)
+        joined = " ".join(cmd)
+        if "blocked_by" in joined:
+            return SimpleNamespace(stdout="[]", stderr="", returncode=0)
+        if "sub_issues" in joined:
+            kids = "[41]" if "/issues/22/sub_issues" in joined else "[]"
+            return SimpleNamespace(stdout=kids, stderr="", returncode=0)
+        return SimpleNamespace(stdout=json.dumps(rows), stderr="", returncode=0)
+
+    monkeypatch.setattr(f.subprocess, "run", fake_run)
+
+
+def test_scan_json_publishes_both_selector_shapes_under_the_selector_key(
+    f, tmp_path, monkeypatch, capsys
+):
+    """The machine contract, end to end: the key, and the two shapes in it.
+
+    There is no version marker on this document, so a driver parsing
+    `{"label": …}` / `{"map": …}` has no way to notice a change. Asserted
+    through `scan` rather than against `published_selector` so a report that
+    dropped or renamed the key fails here too.
+    """
+    scan_repo_with_both_scopes(f, monkeypatch, tmp_path)
+    assert f.scan([str(tmp_path)], "ready-for-agent", True) == f.EXIT_OK
+    out = capsys.readouterr().out
+
+    scopes = json.loads(out)["repos"][0]["scopes"]
+    assert [s["selector"] for s in scopes] == [
+        {"label": "ready-for-agent"},
+        {"map": 22},
+    ], out
+    # And each one alongside the heading of the scope it belongs to.
+    assert [s["scope"] for s in scopes] == [
+        "queue [ready-for-agent]",
+        "map #22 — a map",
+    ], out
+
 
 # --------------------------------------------------------------------------- #
 # The single-scope `--json` document says it too

@@ -38,7 +38,12 @@ import subprocess
 import sys
 from typing import Callable, NamedTuple, NoReturn, TypedDict
 
-# A blocking edge: "#12", tolerating the "- #12 (why)" list form to-tickets emits.
+# A "#12" reference, tolerating the "- #12 (why)" list form to-tickets emits.
+#
+# Module level rather than inside `GitHubTracker`, unlike the commit grammars,
+# because `parents_in` reads a `## Parent` section with it and *both* adapters
+# ask that. As a blocking-edge grammar it is the GitHub adapter's and
+# `LOCAL_REF` is the local one's; as a parent grammar it is shared.
 REF = re.compile(r"#(\d+)")
 # Parent declarations, both shapes seen in the wild: a "## Parent" section
 # (to-tickets) and a bare "Part of #79" line (wayfinder).
@@ -98,10 +103,10 @@ class ProcessError(Exception):
 
     It does not say what the failure *means*. That is the caller's, and the
     two callers disagree on purpose: `git_output` answers `None` and `gh_json`
-    raises `TrackerError`. `Deps` is a third reading rather than a third
-    caller — it catches `gh_json`'s `TrackerError`, never this — and latches,
-    falling back to text edges. One interface to the world, three readings of
-    its failure.
+    raises `TrackerError`. `GitHubTracker`'s native-edge read is a third
+    reading rather than a third caller — it catches `gh_json`'s `TrackerError`,
+    never this — and latches, falling back to text edges. One interface to the
+    world, three readings of its failure.
 
     `missing` separates "no such executable" from "ran and failed", because
     `gh_json` says different things about them. `cause` is the original OS-level
@@ -247,14 +252,6 @@ def section(body: str, heading: str) -> str:
     return "\n".join(out)
 
 
-def blockers_of(body: str) -> list[int]:
-    """Blocking edges declared under `## Blocked by`.
-
-    "None — can start immediately" yields no refs, so the ticket is frontier.
-    """
-    return sorted({int(n) for n in REF.findall(section(body, "Blocked by"))})
-
-
 def parents_in(body: str) -> set[int]:
     refs = {int(n) for n in REF.findall(section(body, "Parent"))}
     refs |= {int(n) for n in PART_OF.findall(body or "")}
@@ -373,7 +370,7 @@ class Tracker:
 # framework: the fields they require are exactly the ones `issue_row` reads, and
 # nothing else about the payload is inspected. They exist because valid JSON of
 # the wrong shape is a tracker that could not be read, which is what
-# `TrackerError` means — and reading it in `load_github` by indexing raised
+# `TrackerError` means — and reading it in `GitHubTracker.load` by indexing raised
 # `TypeError`/`KeyError`/`AttributeError` out of the middle of a run, ending a
 # whole `--scan` on one garbled repo exactly as an unparseable payload used to.
 
@@ -382,7 +379,7 @@ def issue_number(row: dict) -> int:
     """A row's `number`, which must be a JSON integer — never coerced.
 
     `int("7")` would "work", and that tolerance is the wrong one. Every id
-    downstream is an `int`: `blockers_of` parses edges to ints, `landed_refs`
+    downstream is an `int`: `edges_of` parses edges to ints, `landed`
     returns ints, `Scope.select` intersects int sets, and `scan` keys its
     `taken` set by them. A string id would key the issue dict by `"7"`, so
     edge `7` would find no blocker, report `#7(UNKNOWN)` — or, for a ticket
@@ -480,71 +477,6 @@ def issue_row(row: object) -> Ticket:
     }
 
 
-def load_github(run: Runner = run_process) -> dict[int, Ticket]:
-    rows = gh_json(
-        [
-            "issue", "list", "--state", "all", "--limit", "800",
-            "--json", "number,state,title,body,labels,assignees",
-        ],
-        run,
-    )
-    if not isinstance(rows, list):
-        raise TrackerError(
-            f"unexpected gh output: the issue list is {type(rows).__name__}, "
-            f"want a list"
-        )
-    tickets = [issue_row(row) for row in rows]
-    return {ticket["id"]: ticket for ticket in tickets}
-
-
-# A commit that names its ticket — "(ticket #16)", "closes #16" — means the work
-# already landed, so an open ticket referencing one is done-but-not-closed.
-#
-# Two shapes, each its own single-group pattern because they carry different
-# weight. A keyword is a deliberate reference and counts on its own. A bare
-# "(#412)" is what GitHub's squash merge appends, and that is a *pull request*
-# number — but plenty of hand-written subjects end the same way meaning their
-# issue, so it is a candidate, not a reference.
-#
-# Both mistakes cost. A false LANDED tells a human to close untouched work; a
-# false FRONTIER hands autopilot a ticket whose work already landed and it
-# drives it a second time, unattended. The subject cannot tell the two apart,
-# but the tracker can: issues and pull requests draw from one number sequence,
-# so a number is one or the other and never both, and `gh issue list` returns
-# issues only. A candidate absent from the loaded issue set was a PR.
-COMMIT_KEYWORD_REF = re.compile(
-    r"(?:ticket|issue|closes|close|closed|fixes|fix|fixed|resolves|resolve)\s*#(\d+)",
-    re.IGNORECASE,
-)
-COMMIT_BARE_REF = re.compile(r"\(#(\d+)\)")
-
-
-def landed_refs(
-    limit: int = 300,
-    known_issues: set[int] | None = None,
-    run: Runner = run_process,
-) -> set[int]:
-    """Ticket numbers named by recent commit subjects.
-
-    `known_issues` is what corroborates a bare "(#N)" candidate: it counts only
-    if the tracker holds an issue with that number. Pass `None` when there is no
-    issue set to check against — the local-markdown tracker — and bare
-    candidates are ignored entirely, since local numbers are small, ambiguous
-    (`01`, `02`) and drawn from a different sequence than any `#N` in a commit.
-    """
-    # Through `git_output`, not around it: `None` is exactly the "git could not
-    # answer" this used to catch for itself, and its three causes are the same
-    # three.
-    out = git_output(["log", f"-{limit}", "--pretty=%s"], run)
-    if out is None:
-        return set()
-    refs = {int(ref) for ref in COMMIT_KEYWORD_REF.findall(out)}
-    if known_issues is not None:
-        candidates = {int(ref) for ref in COMMIT_BARE_REF.findall(out)}
-        refs |= candidates & known_issues
-    return refs
-
-
 def git_output(args: list[str], run: Runner = run_process) -> str | None:
     """Run a read-only git command, or `None` when git could not answer.
 
@@ -598,78 +530,6 @@ def dirty_changes() -> list[str]:
     return changes
 
 
-class Deps:
-    """Native GitHub blocking edges, fetched per ticket and cached.
-
-    A ticket's edges can be declared two ways: as a `## Blocked by` section in
-    the body, or as native dependencies. Reading only the text fails **open** —
-    a natively-wired repo has no section, so every ticket looks unblocked and
-    the dependency graph silently evaporates. Both sources are unioned.
-    """
-
-    def __init__(self, run: Runner = run_process) -> None:
-        self._cache: dict[int, list[int]] = {}
-        self.available: bool | None = None
-        self.run = run
-
-    def blockers_of(self, num: int) -> list[int]:
-        if num in self._cache:
-            return self._cache[num]
-        if self.available is False:
-            return []
-        try:
-            path = f"repos/:owner/:repo/issues/{num}/dependencies/blocked_by"
-            # Through `gh_json`, not around it. It parses inside its own guard,
-            # so the unreadable-output case that used to arrive here as a bare
-            # `ValueError` arrives as `TrackerError` instead — caught below with
-            # the rest, because this reads every one of them the same way.
-            rows = gh_json(
-                ["api", path, "--jq", "[.[].number]"], self.run
-            )
-            refs = [int(n) for n in rows]
-            self.available = True
-        except (TrackerError, TypeError, ValueError):
-            # The endpoint is absent on older GitHub Enterprise. Record that the
-            # graph is only partly known rather than reading silence as "no edges".
-            #
-            # This catch fails open on purpose, and the choice is worth writing
-            # down because it is the direction this repo keeps having to fix.
-            # A malformed payload for *one* issue sets `available = False`, so
-            # every later ticket in the repo gets `[]` without a call — its
-            # native edges are gone and it can report FRONTIER while genuinely
-            # blocked. Three options were on the table:
-            #
-            #   * Narrow to per-issue: return `[]` for this issue only, leaving
-            #     `available` alone. Rejected — that is the *same* fail-open
-            #     for this ticket, with `warning()` staying silent about it.
-            #     Quieter, not safer.
-            #   * Raise `TrackerError`. Rejected here — `scan_repo` guards only
-            #     `tracker.load()`, so one raised from `edges_of` would end the
-            #     whole `--scan`, which is the failure mode this repair exists
-            #     to remove, and widening that guard changes what exit 0/3 mean
-            #     for a scan.
-            #   * Keep it wide, which is what this does. The repo-wide latch is
-            #     what makes the failure *legible*: `warning()` then tells the
-            #     user the graph is incomplete, so the fail-open is announced
-            #     rather than silent, and text `## Blocked by` edges still
-            #     apply — they are unioned in `edges_of`, not replaced.
-            #
-            # Every report says it, on both entry points and in both
-            # renderings — which is what the legibility this option is chosen
-            # for actually requires, the unattended machine path included.
-            # A single-scope run prints it from `print_frontier` and emits it
-            # as `run`'s `warning` key; `--scan` carries the tracker's
-            # `warning()` on each repo's entry, which `scan_headline` prints
-            # and `--json` emits as that entry's `warning` key. The two JSON
-            # documents use one convention: the key is present only when
-            # there is a warning.
-            if self.available is None:
-                self.available = False
-            refs = []
-        self._cache[num] = refs
-        return refs
-
-
 def issue_numbers(rows: object) -> set[int] | None:
     """`rows` read as a set of issue numbers, or `None` when it is not one.
 
@@ -697,69 +557,186 @@ def children_by_body(map_id: int, issues: dict[int, Ticket]) -> set[int]:
 
 
 class GitHubTracker(Tracker):
-    """Issues read through `gh`: text edges, native dependencies, commits.
+    """The GitHub-shaped world: issues, native dependencies, commits.
 
-    `deps` is the native blocking-edge reader, injected rather than built here
-    so a test can pin the native graph. It is required, with no default, so
-    that every call site states which graph it reads:
+    One object, constructed with one `Runner`, answering every question a
+    frontier run asks about a GitHub tracker: the issue read, the native
+    dependency cache and its fail-open latch, the commit-log read and its two
+    grammars, and the text edge grammar. Each had exactly one caller and that
+    caller was this class.
 
-    * `GitHubTracker(Deps())` reads both declarations — the text `## Blocked
-      by` section and the native dependency edges. Every caller that drives
-      real work passes this.
-    * `GitHubTracker(None)` reads **text edges only**, which is a weaker graph:
-      on a natively-wired repo there is no text section, so every ticket looks
-      unblocked and a blocked one reports FRONTIER. That fails open, which is
-      why opting into it has to be written down rather than reached by leaving
-      an argument off.
+    `run` is required and has no default, so every call site states which
+    interface to the world this adapter reads through. That is the whole
+    injection: no second object holds a second runner, so no question of a
+    tracker handed a fake can escape to the real `subprocess` — the shape that
+    had to be guarded while the native-dependency reader was a `Deps` of its
+    own.
 
-    A default of `Deps()` would be no better: it would make every unit test
-    shell out to `gh`. So there is no default at all.
+    Both declarations of a blocking edge are read, always. Text `## Blocked by`
+    alone fails **open** — a natively-wired repo has no section, so every
+    ticket looks unblocked — and native edges alone miss the repos that write
+    the section. There is no construction that reads one without the other.
 
-    One `Deps` and one commit-log reading serve the whole tracker, which is why
-    the instance is per-repo: `scan` makes one before its scopes, and both
-    caches then span them.
+    One native-dependency cache and one commit-log reading serve the whole
+    tracker, which is why the instance is per-repo: `scan` makes one before
+    its scopes, and both caches then span them.
     """
 
-    def __init__(self, deps: Deps | None, run: Runner = run_process) -> None:
-        self.deps = deps
-        self._landed: dict[frozenset[int], set[int]] = {}
-        # The adapter's own interface to the world, so a test hands it a fake
-        # runner instead of standing in for `subprocess` on its behalf.
-        #
-        # `load`, `landed` and `map_children` go through it. `edges_of` does
-        # not: it asks `self.deps`, and a `Deps` holds the runner it was given
-        # at construction. Passing one here and another there gives one adapter
-        # two interfaces to the world, so the runner is threaded on to a `Deps`
-        # that is still using the default — `is run_process` and not a truth
-        # test, because a deliberately-injected runner is never overwritten.
-        #
-        # `getattr` because a `Deps`-shaped double need not hold a runner at
-        # all, and one that holds none is not on the default either: there is
-        # nothing to thread, and nothing it would reach.
+    # A commit that names its ticket — "(ticket #16)", "closes #16" — means the
+    # work already landed, so an open ticket referencing one is done-but-not-
+    # closed.
+    #
+    # Two shapes, each its own single-group pattern because they carry
+    # different weight. A keyword is a deliberate reference and counts on its
+    # own. A bare "(#412)" is what GitHub's squash merge appends, and that is a
+    # *pull request* number — but plenty of hand-written subjects end the same
+    # way meaning their issue, so it is a candidate, not a reference.
+    #
+    # Both mistakes cost. A false LANDED tells a human to close untouched work;
+    # a false FRONTIER hands autopilot a ticket whose work already landed and
+    # it drives it a second time, unattended. The subject cannot tell the two
+    # apart, but the tracker can: issues and pull requests draw from one number
+    # sequence, so a number is one or the other and never both, and `gh issue
+    # list` returns issues only. A candidate absent from the loaded issue set
+    # was a PR.
+    #
+    # Class attributes rather than module-level names: nothing outside this
+    # adapter reads a commit subject (see `LocalTracker`).
+    COMMIT_KEYWORD_REF = re.compile(
+        r"(?:ticket|issue|closes|close|closed|fixes|fix|fixed|resolves|resolve)"
+        r"\s*#(\d+)",
+        re.IGNORECASE,
+    )
+    COMMIT_BARE_REF = re.compile(r"\(#(\d+)\)")
+    # How far back the subjects are read. Bounded because the question is
+    # "did this land recently", and an unbounded log on a long-lived repo is a
+    # slow call whose extra answers are all stale.
+    COMMIT_LIMIT = 300
+
+    def __init__(self, run: Runner) -> None:
+        # The adapter's one interface to the world, so a test hands it a fake
+        # runner instead of standing in for `subprocess` on its behalf. Every
+        # question below goes through it — `load`, `edges_of`, `landed` and
+        # `map_children` alike.
         self.run = run
-        if getattr(deps, "run", None) is run_process:
-            deps.run = run
+        self._landed: dict[frozenset[int], set[int]] = {}
+        # The native blocking-edge cache, per ticket, and the repo-wide latch
+        # that says whether the endpoint answered at all. See `_native_edges`.
+        self._native: dict[int, list[int]] = {}
+        self.deps_available: bool | None = None
 
     def load(self) -> dict[int, Ticket]:
-        return load_github(self.run)
+        rows = gh_json(
+            [
+                "issue", "list", "--state", "all", "--limit", "800",
+                "--json", "number,state,title,body,labels,assignees",
+            ],
+            self.run,
+        )
+        if not isinstance(rows, list):
+            raise TrackerError(
+                f"unexpected gh output: the issue list is "
+                f"{type(rows).__name__}, want a list"
+            )
+        tickets = [issue_row(row) for row in rows]
+        return {ticket["id"]: ticket for ticket in tickets}
 
     def edges_of(self, ticket: Ticket) -> list[int]:
-        # Union both declarations; either alone fails open.
-        native = self.deps.blockers_of(ticket["id"]) if self.deps else []
-        return sorted(set(blockers_of(ticket["body"])) | set(native))
+        """The ids blocking `ticket`, from both declarations unioned.
+
+        Text edges are the `#N` refs under `## Blocked by`; the `#` is required
+        because a bare number in a GitHub body is prose — "80% of requests"
+        must not become an edge on #80. "None — can start immediately" yields
+        no refs, so the ticket is frontier.
+        """
+        text = {int(n) for n in REF.findall(section(ticket["body"], "Blocked by"))}
+        return sorted(text | set(self._native_edges(ticket["id"])))
+
+    def _native_edges(self, num: int) -> list[int]:
+        """One ticket's native dependency edges, fetched once and cached."""
+        if num in self._native:
+            return self._native[num]
+        if self.deps_available is False:
+            return []
+        try:
+            path = f"repos/:owner/:repo/issues/{num}/dependencies/blocked_by"
+            # Through `gh_json`, not around it. It parses inside its own guard,
+            # so the unreadable-output case that used to arrive here as a bare
+            # `ValueError` arrives as `TrackerError` instead — caught below with
+            # the rest, because this reads every one of them the same way.
+            rows = gh_json(["api", path, "--jq", "[.[].number]"], self.run)
+            refs = [int(n) for n in rows]
+            self.deps_available = True
+        except (TrackerError, TypeError, ValueError):
+            # The endpoint is absent on older GitHub Enterprise. Record that the
+            # graph is only partly known rather than reading silence as "no edges".
+            #
+            # This catch fails open on purpose, and the choice is worth writing
+            # down because it is the direction this repo keeps having to fix.
+            # A malformed payload for *one* issue sets `deps_available = False`,
+            # so every later ticket in the repo gets `[]` without a call — its
+            # native edges are gone and it can report FRONTIER while genuinely
+            # blocked. Three options were on the table:
+            #
+            #   * Narrow to per-issue: return `[]` for this issue only, leaving
+            #     the latch alone. Rejected — that is the *same* fail-open for
+            #     this ticket, with `warning()` staying silent about it.
+            #     Quieter, not safer.
+            #   * Raise `TrackerError`. Rejected here — `scan_repo` guards only
+            #     `tracker.load()`, so one raised from `edges_of` would end the
+            #     whole `--scan`, which is the failure mode this repair exists
+            #     to remove, and widening that guard changes what exit 0/3 mean
+            #     for a scan.
+            #   * Keep it wide, which is what this does. The repo-wide latch is
+            #     what makes the failure *legible*: `warning()` then tells the
+            #     user the graph is incomplete, so the fail-open is announced
+            #     rather than silent, and text `## Blocked by` edges still
+            #     apply — they are unioned in `edges_of`, not replaced.
+            #
+            # Every report says it, on both entry points and in both
+            # renderings — which is what the legibility this option is chosen
+            # for actually requires, the unattended machine path included.
+            # A single-scope run prints it from `print_frontier` and emits it
+            # as `run`'s `warning` key; `--scan` carries the tracker's
+            # `warning()` on each repo's entry, which `scan_headline` prints
+            # and `--json` emits as that entry's `warning` key. The two JSON
+            # documents use one convention: the key is present only when
+            # there is a warning.
+            if self.deps_available is None:
+                self.deps_available = False
+            refs = []
+        self._native[num] = refs
+        return refs
 
     def landed(self, issues: dict[int, Ticket]) -> set[int]:
-        # Keyed by the issue set rather than by "have I answered once": the
-        # answer depends on `issues`, which is what corroborates a bare "(#N)"
-        # candidate, so a cache that ignored the argument would hand the second
-        # caller the first caller's answer. Within one run every caller passes
-        # the same set, so the log is still read once.
+        """Ids among `issues` that a recent commit subject names.
+
+        `issues` is what corroborates a bare "(#N)" candidate: it counts only
+        if the tracker holds an issue with that number. A keyword form needs
+        none — it is a deliberate reference.
+
+        Keyed by the issue set rather than by "have I answered once", because
+        the answer depends on `issues`: a cache ignoring the argument would
+        hand the second caller the first caller's answer. Within one run every
+        caller passes the same set, so the log is still read once.
+        """
         key = frozenset(issues)
         if key not in self._landed:
-            self._landed[key] = landed_refs(
-                known_issues=set(key), run=self.run
-            )
+            self._landed[key] = self._refs_in_log(set(key))
         return self._landed[key]
+
+    def _refs_in_log(self, known_issues: set[int]) -> set[int]:
+        # Through `git_output`, not around it: `None` is exactly the "git could
+        # not answer" this used to catch for itself, and its three causes are
+        # the same three.
+        out = git_output(
+            ["log", f"-{self.COMMIT_LIMIT}", "--pretty=%s"], self.run
+        )
+        if out is None:
+            return set()
+        refs = {int(ref) for ref in self.COMMIT_KEYWORD_REF.findall(out)}
+        candidates = {int(ref) for ref in self.COMMIT_BARE_REF.findall(out)}
+        return refs | (candidates & known_issues)
 
     def default_scope(self, label: str) -> tuple[str, Scope]:
         return f"label {label}", LabelScope(label)
@@ -791,7 +768,7 @@ class GitHubTracker(Tracker):
         return numbers
 
     def warning(self) -> str | None:
-        if self.deps is not None and self.deps.available is False:
+        if self.deps_available is False:
             return ("the issue-dependencies API is unavailable here, so "
                     "only text `## Blocked by` edges were read — the graph "
                     "may be incomplete")
@@ -1093,14 +1070,14 @@ def repo_tracker(kind: str) -> Tracker | None:
     features or none. `None` is "declared something this scan cannot open",
     which is the honest answer and the one the entry's note reports.
 
-    Building the adapter needs no working directory — `GitHubTracker` and
-    `Deps` only assign — so the caller may do this before its `chdir`. Every
-    call the tracker later makes happens inside it.
+    Building the adapter needs no working directory — `GitHubTracker.__init__`
+    only assigns — so the caller may do this before its `chdir`. Every call the
+    tracker later makes happens inside it.
     """
     if kind == "GitHub":
-        # One tracker for the whole repo, so its `Deps` and commit-log
-        # readings are shared by every scope.
-        return GitHubTracker(Deps())
+        # One tracker for the whole repo, so its native-dependency and
+        # commit-log readings are shared by every scope.
+        return GitHubTracker(run_process)
     return None
 
 
@@ -1149,7 +1126,7 @@ def scan_repo(repo: str, label: str) -> dict:
                     **found.buckets,
                 }
             )
-        # After the scopes, not before: the `Deps` latch is set by the edge
+        # After the scopes, not before: the native-edge latch is set by the
         # lookups `frontier_of` makes, so asking any earlier reads a tracker
         # that has not yet had the chance to degrade. Carried per repo, beside
         # this entry's dirty count, because one repo's dependencies API can be
@@ -1506,7 +1483,7 @@ def run(args: argparse.Namespace) -> int:
     # whether commits can mark a ticket landed, and now which scope to default
     # to — is behind it (`Tracker`).
     tracker: Tracker = (
-        LocalTracker(args.local) if use_local else GitHubTracker(Deps())
+        LocalTracker(args.local) if use_local else GitHubTracker(run_process)
     )
     issues = tracker.load()
     if not issues:
@@ -1537,7 +1514,7 @@ def run(args: argparse.Namespace) -> int:
             "excluded_parents": sorted(found.excluded),
         }
         # After `frontier_of`, for the reason `scan_repo` asks after its
-        # scopes: the `Deps` latch is set by the edge lookups the
+        # scopes: the native-edge latch is set by the edge lookups the
         # classification makes, so asking earlier reads a tracker that has
         # not yet had the chance to degrade.
         #

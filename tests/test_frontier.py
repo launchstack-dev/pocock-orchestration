@@ -44,22 +44,59 @@ def gh(num, *, state="OPEN", body="", labels=("ready-for-agent",), assignees=(),
     }
 
 
-class StubDeps:
-    """Stands in for the native-dependencies API."""
+def gh_runner(f, *, issues=None, native=None, children=None, log="",
+              native_fails=False):
+    """The GitHub-shaped world as one `Runner`, answered from plain data.
 
-    def __init__(self, edges=None):
-        self.edges = edges or {}
-        self.available = True
+    `GitHubTracker` holds a single interface to the world for every question
+    it asks — the issue list, a ticket's native dependency edges, a map's
+    sub-issues, and the commit log — so a test pins that world by handing it
+    one of these rather than standing in for `subprocess` on its behalf.
 
-    def blockers_of(self, num):
-        return self.edges.get(num, [])
+    The `git log` shape is asserted here rather than taken on trust, for the
+    reason `stub_git_log` gives: subjects handed back stop being evidence
+    about anything if the command that would really be run is not the one
+    under test.
+
+    `.calls` records the argv of every call, for the tests that are about how
+    often the adapter asks rather than what it is told.
+    """
+    calls = []
+
+    def run(argv):
+        calls.append(list(argv))
+        joined = " ".join(argv)
+        if argv[0] == "git":
+            assert argv[:2] == ["git", "log"], argv
+            assert "--pretty=%s" in argv, "subjects only — a body may quote a ref"
+            assert any(re.fullmatch(r"-\d+", arg) for arg in argv), "bounded"
+            return log
+        assert argv[0] == "gh", argv
+        if "dependencies/blocked_by" in joined:
+            if native_fails:
+                raise f.ProcessError(
+                    list(argv), missing=False, stderr="HTTP 404: Not Found"
+                )
+            num = int(re.search(r"issues/(\d+)/", joined).group(1))
+            return json.dumps((native or {}).get(num, []))
+        if "sub_issues" in joined:
+            return json.dumps(children if children is not None else [])
+        return json.dumps(issues if issues is not None else [])
+
+    run.calls = calls
+    return run
 
 
-def degraded_deps():
-    """A `Deps` whose endpoint was unavailable, so the graph is partial."""
-    deps = StubDeps()
-    deps.available = False
-    return deps
+def degraded_tracker(f):
+    """A tracker whose dependencies endpoint 404ed, so its graph is partial.
+
+    Latched by a real failed call rather than by assignment: the latch is what
+    `warning()` reads, and a test that set it by hand would pass against an
+    adapter that had stopped setting it.
+    """
+    tracker = f.GitHubTracker(gh_runner(f, native_fails=True))
+    tracker.edges_of(gh(1))
+    return tracker
 
 
 def degraded_warning(f):
@@ -73,15 +110,17 @@ def degraded_warning(f):
     *says* is pinned once, by
     `test_github_tracker_warns_when_the_dependency_api_is_unavailable`.
     """
-    return f.GitHubTracker(degraded_deps()).warning()
+    return degraded_tracker(f).warning()
 
 
-def github(f, deps, *, landed=()):
-    """A `GitHubTracker` over `deps`, with its commit-log reading pinned.
+def github(f, native=None, *, landed=()):
+    """A `GitHubTracker` over `native` edges, with its commit log pinned.
 
-    `deps` is positional and never defaulted, here as in the adapter itself:
-    `None` means text `## Blocked by` edges only, which is a weaker graph, and
-    a test that reads one should say so.
+    `native` is the native dependency graph the runner will answer with,
+    keyed by issue number. There is no construction that skips it: the adapter
+    always unions the native edges with the text `## Blocked by` ones, so a
+    test that wants text edges alone passes no native graph rather than
+    turning the native one off.
 
     `classify` asks the tracker for its LANDED set rather than taking one as a
     parameter, so a classification test that left the tracker to read the real
@@ -91,7 +130,7 @@ def github(f, deps, *, landed=()):
     and precedence, so the log is answered from `landed`; the tests that are
     about the log itself stub `git log` and use the adapter unpinned.
     """
-    tracker = f.GitHubTracker(deps)
+    tracker = f.GitHubTracker(gh_runner(f, native=native))
     pinned = set(landed)
     tracker.landed = lambda issues: pinned
     return tracker
@@ -112,16 +151,18 @@ def test_section_stops_at_next_heading(f):
     assert "#99" not in f.section(body, "Blocked by")
 
 
-def test_blockers_of_reads_hash_refs(f):
-    assert f.blockers_of("## Blocked by\n- #16 (why)\n- #17\n") == [16, 17]
+def test_text_edges_read_hash_refs(f):
+    body = "## Blocked by\n- #16 (why)\n- #17\n"
+    assert github(f).edges_of(gh(1, body=body)) == [16, 17]
 
 
-def test_blockers_of_none_means_no_edges(f):
-    assert f.blockers_of("## Blocked by\nNone — can start immediately.\n") == []
+def test_text_edges_none_means_no_edges(f):
+    body = "## Blocked by\nNone — can start immediately.\n"
+    assert github(f).edges_of(gh(1, body=body)) == []
 
 
-def test_blockers_of_absent_section(f):
-    assert f.blockers_of("## What to build\nA thing.\n") == []
+def test_text_edges_absent_section(f):
+    assert github(f).edges_of(gh(1, body="## What to build\nA thing.\n")) == []
 
 
 def test_github_refs_require_a_hash(f):
@@ -129,7 +170,7 @@ def test_github_refs_require_a_hash(f):
 
     "80% of requests" must not become a dependency on #80.
     """
-    assert f.blockers_of("## Blocked by\n80% of requests\n") == []
+    assert github(f).edges_of(gh(1, body="## Blocked by\n80% of requests\n")) == []
 
 
 def test_local_refs_allow_bare_numbers(f):
@@ -147,12 +188,14 @@ def test_parents_in_reads_both_shapes(f):
 
 
 def stub_git_log(monkeypatch, f, subjects):
-    """Make `landed_refs` read `subjects` instead of the real git log.
+    """Make a commit-log read see `subjects` instead of the real git log.
 
-    The fake pins the command shape it is standing in for. Without that, the
-    subjects handed back stop being evidence about anything: reading whole
-    commit bodies (`%B`) or dropping the limit would still pass every test
-    below while changing what `landed_refs` actually sees in a real repo.
+    For the trackers still reached on the real `run_process`; the ones handed
+    a runner take their log from `gh_runner`. The fake pins the command shape
+    it is standing in for either way. Without that, the subjects handed back
+    stop being evidence about anything: reading whole commit bodies (`%B`) or
+    dropping the limit would still pass every test below while changing what
+    `GitHubTracker.landed` actually sees in a real repo.
     """
     def fake_run(argv, **kwargs):
         assert argv[:2] == ["git", "log"]
@@ -162,30 +205,29 @@ def stub_git_log(monkeypatch, f, subjects):
     monkeypatch.setattr(f.subprocess, "run", fake_run)
 
 
-def test_landed_refs_reads_keyword_forms(f, monkeypatch):
+def test_landed_reads_keyword_forms(f):
     """The keyword forms are how a commit deliberately names its ticket."""
-    stub_git_log(monkeypatch, f, (
+    tracker = f.GitHubTracker(gh_runner(f, log=(
         "guide: things (ticket #16)\n"
         "fix: thing, closes #17\n"
         "tracker: thing, fixes #18\n"
         "tracker: thing, resolves #19\n"
-    ))
-    assert f.landed_refs() == {16, 17, 18, 19}
+    )))
+    assert tracker.landed({}) == {16, 17, 18, 19}
 
 
-def test_landed_refs_keyword_needs_no_corroboration(f, monkeypatch):
+def test_landed_keyword_needs_no_corroboration(f):
     """A keyword is a deliberate signal, so it counts on its own.
 
     resume-maker's `#16`-`#19` are real issues, but the point is that the
     keyword is trusted whatever the tracker holds: an issue closed and pruned,
     or a commit landed before the issue list was fetched, still reads as landed.
     """
-    stub_git_log(monkeypatch, f, "fix: thing, closes #17\n")
-    assert f.landed_refs(known_issues={3, 4, 5}) == {17}
+    tracker = f.GitHubTracker(gh_runner(f, log="fix: thing, closes #17\n"))
+    assert tracker.landed({n: gh(n) for n in (3, 4, 5)}) == {17}
 
 
-def test_landed_refs_bare_candidate_counts_when_it_is_a_known_issue(f,
-                                                                   monkeypatch):
+def test_landed_bare_candidate_counts_when_it_is_a_known_issue(f):
     """resume-maker `98aa929`: a keyword-free subject naming a real issue.
 
     "research: verify four best-practices adoptions at their primary sources
@@ -193,28 +235,26 @@ def test_landed_refs_bare_candidate_counts_when_it_is_a_known_issue(f,
     bare candidates outright missed it, which leaves a landed ticket reporting
     FRONTIER for autopilot to drive a second time.
     """
-    stub_git_log(monkeypatch, f, "research: verify four adoptions (#13)\n")
-    assert f.landed_refs(known_issues=set(range(3, 25))) == {13}
+    tracker = f.GitHubTracker(
+        gh_runner(f, log="research: verify four adoptions (#13)\n")
+    )
+    assert tracker.landed({n: gh(n) for n in range(3, 25)}) == {13}
 
 
-def test_landed_refs_bare_candidate_is_ignored_when_not_an_issue(f, monkeypatch):
+def test_landed_bare_candidate_is_ignored_when_not_an_issue(f):
     """resume-maker `00d1a84`: `(#2)` is a merged PR, not an issue.
 
     Issues and pull requests draw from one number sequence, so a number is one
     or the other and never both — and the loaded tracker holds issues only.
     #2 is absent from resume-maker's issue set, so the candidate was a PR.
     """
-    stub_git_log(monkeypatch, f, "feat: executive resume positioning (#2)\n")
-    assert f.landed_refs(known_issues=set(range(3, 25))) == set()
+    tracker = f.GitHubTracker(
+        gh_runner(f, log="feat: executive resume positioning (#2)\n")
+    )
+    assert tracker.landed({n: gh(n) for n in range(3, 25)}) == set()
 
 
-def test_landed_refs_ignores_bare_candidates_with_no_issue_set(f, monkeypatch):
-    """With nothing to corroborate against, a bare candidate is not evidence."""
-    stub_git_log(monkeypatch, f, "Add widget (#412)\n")
-    assert f.landed_refs() == set()
-
-
-def test_squash_merge_pr_number_does_not_mark_a_ticket_landed(f, monkeypatch):
+def test_squash_merge_pr_number_does_not_mark_a_ticket_landed(f):
     """End to end: a squash-merge PR number marks nothing in the tracker.
 
     A false LANDED says "close this, it's done" about work nobody has started.
@@ -222,18 +262,22 @@ def test_squash_merge_pr_number_does_not_mark_a_ticket_landed(f, monkeypatch):
     resume-maker: `00d1a84 feat: executive resume positioning… (#2)` is a
     merged PR, so #2 corroborates against nothing and #13 stays workable.
     """
-    stub_git_log(monkeypatch, f, "feat: executive resume positioning (#2)\n")
+    tracker = f.GitHubTracker(
+        gh_runner(f, log="feat: executive resume positioning (#2)\n")
+    )
     issues = {13: gh(13, body="## Blocked by\nNone.\n")}
-    assert f.landed_refs(known_issues=set(issues)) == set()
-    rows = f.classify(issues, {13}, f.GitHubTracker(StubDeps()))
+    assert tracker.landed(issues) == set()
+    rows = f.classify(issues, {13}, tracker)
     assert statuses(rows) == {13: "FRONTIER"}
 
 
-def test_bare_reference_to_a_known_issue_marks_it_landed(f, monkeypatch):
+def test_bare_reference_to_a_known_issue_marks_it_landed(f):
     """End to end the other way: the #13 case reports LANDED, not FRONTIER."""
-    stub_git_log(monkeypatch, f, "research: verify four adoptions (#13)\n")
+    tracker = f.GitHubTracker(
+        gh_runner(f, log="research: verify four adoptions (#13)\n")
+    )
     issues = {13: gh(13, body="## Blocked by\nNone.\n")}
-    rows = f.classify(issues, {13}, f.GitHubTracker(StubDeps()))
+    rows = f.classify(issues, {13}, tracker)
     assert statuses(rows) == {13: "LANDED"}
 
 
@@ -300,7 +344,7 @@ def test_claimed_outranks_blocked(f):
 )
 def test_full_precedence_ladder(f, landed, assignees, body, expected):
     issues = {1: gh(1), 2: gh(2, body=body, assignees=assignees)}
-    rows = f.classify(issues, {2}, github(f, None, landed=landed))
+    rows = f.classify(issues, {2}, github(f, landed=landed))
     assert rows[0]["status"] == expected
 
 
@@ -316,14 +360,14 @@ def test_native_dependency_blocks_without_a_text_section(f):
     """
     issues = {90: gh(90, body="## Question\nDeploy.\n"),
               91: gh(91, body="## Question\nBuild.\n")}
-    rows = f.classify(issues, {91}, github(f, StubDeps({91: [90]})))
+    rows = f.classify(issues, {91}, github(f, {91: [90]}))
     assert rows[0]["status"] == "BLOCKED"
     assert rows[0]["waiting_on"] == ["#90"]
 
 
 def test_native_dependency_clears_when_blocker_closes(f):
     issues = {90: gh(90, state="CLOSED"), 91: gh(91)}
-    rows = f.classify(issues, {91}, github(f, StubDeps({91: [90]})))
+    rows = f.classify(issues, {91}, github(f, {91: [90]}))
     assert rows[0]["status"] == "FRONTIER"
 
 
@@ -331,14 +375,14 @@ def test_text_and_native_edges_are_unioned(f):
     """Either source alone fails open, so both are read."""
     issues = {1: gh(1), 2: gh(2, state="CLOSED"),
               3: gh(3, body="## Blocked by\n- #2\n")}
-    rows = f.classify(issues, {3}, github(f, StubDeps({3: [1]})))
+    rows = f.classify(issues, {3}, github(f, {3: [1]}))
     assert rows[0]["status"] == "BLOCKED"
     assert rows[0]["waiting_on"] == ["#1"]
 
 
-def test_no_deps_object_still_reads_text_edges(f):
+def test_text_edges_alone_still_block(f):
     issues = {1: gh(1), 2: gh(2, body="## Blocked by\n- #1\n")}
-    assert statuses(f.classify(issues, {2}, github(f, None))) == {2: "BLOCKED"}
+    assert statuses(f.classify(issues, {2}, github(f))) == {2: "BLOCKED"}
 
 
 # --------------------------------------------------------------------------- #
@@ -469,18 +513,26 @@ def test_landed_outranks_held(f):
 
 def test_github_tracker_unions_text_and_native_edges(f):
     """Either source alone fails open, so the adapter reads both."""
-    tracker = f.GitHubTracker(StubDeps({3: [1]}))
+    tracker = f.GitHubTracker(gh_runner(f, native={3: [1]}))
     assert tracker.edges_of(gh(3, body="## Blocked by\n- #2\n")) == [1, 2]
 
 
-def test_github_tracker_without_a_deps_object_reads_text_edges_only(f):
-    assert f.GitHubTracker(None).edges_of(gh(3, body="## Blocked by\n- #2\n")) == [2]
+def test_github_tracker_always_reads_the_native_graph(f):
+    """There is no construction that reads the text edges alone.
+
+    The text-only arm was the fail-open shape: a natively-wired repo has no
+    `## Blocked by` section, so every ticket looked unblocked and a blocked
+    one reported FRONTIER. It had no production caller, so it is gone rather
+    than guarded — the only tracker that can be built is the one that asks.
+    """
+    tracker = f.GitHubTracker(gh_runner(f, native={3: [1]}))
+    assert tracker.edges_of(gh(3, body="## What to build\nA thing.\n")) == [1]
 
 
 def test_github_tracker_does_not_read_bare_numbers_as_edges(f):
     """The local grammar over a GitHub body makes "80%" an edge on #80."""
     ticket = gh(3, body="## Blocked by\n80% of requests\n")
-    assert f.GitHubTracker(StubDeps()).edges_of(ticket) == []
+    assert f.GitHubTracker(gh_runner(f)).edges_of(ticket) == []
 
 
 def test_local_tracker_reads_the_bare_numbered_edges(f):
@@ -511,45 +563,67 @@ def test_each_tracker_reads_one_ticket_its_own_way(f):
     both = dict(local(3, edges=[1]), body="## Blocked by\n- #2\n")
     issues = {1: gh(1), 2: gh(2), 3: both}
     assert f.LocalTracker("feat").edges_of(both) == [1]
-    assert f.GitHubTracker(None).edges_of(both) == [2]
+    assert f.GitHubTracker(gh_runner(f)).edges_of(both) == [2]
     assert f.classify(issues, {3}, f.LocalTracker("feat"))[0]["waiting_on"] == [
         "#1"
     ]
-    assert f.classify(issues, {3}, github(f, None))[0]["waiting_on"] == ["#2"]
+    assert f.classify(issues, {3}, github(f))[0]["waiting_on"] == ["#2"]
 
 
-def test_github_tracker_landed_reads_the_commit_log(f, monkeypatch):
-    stub_git_log(monkeypatch, f, "fix: thing, closes #17\n")
-    assert f.GitHubTracker(None).landed({17: gh(17)}) == {17}
+def test_each_tracker_defaults_to_its_own_scope_and_title(f):
+    """The difference a run observes when the caller named no map.
+
+    `run` used to pick `AllOpenScope()` in an `elif use_local:` — choosing a
+    scope *because* the tracker is local, which is the switch the seam exists
+    to retire. A GitHub run defaults to its label queue. A local ticket's only
+    label is its own `Status:` state, so a label queue there would be a status
+    filter wearing a queue's name; local mode's default is the whole feature
+    directory, claimed tickets included, which is what makes a claim resumable.
+
+    The title travels with the scope because they are one decision: the words
+    a report calls a scope by cannot be chosen somewhere else without being
+    able to disagree with it.
+    """
+    issues = {22: gh(22), 23: gh(23, labels=("wayfinder:prototype",))}
+    open_ids = set(issues)
+
+    title, scope = f.GitHubTracker(gh_runner(f)).default_scope("ready-for-agent")
+    assert title == "label ready-for-agent"
+    assert scope.select(issues, open_ids) == {22}
+
+    title, scope = f.LocalTracker("feat").default_scope("ready-for-agent")
+    assert title == "local .scratch/feat"
+    assert scope.select(issues, open_ids) == {22, 23}
 
 
-def test_github_tracker_will_not_be_built_without_saying_which_graph(f):
-    """The unsafe construction must not be the short one.
+def test_github_tracker_landed_reads_the_commit_log(f):
+    tracker = f.GitHubTracker(gh_runner(f, log="fix: thing, closes #17\n"))
+    assert tracker.landed({17: gh(17)}) == {17}
 
-    `GitHubTracker()` read text edges only — the fail-open shape that reported
-    a natively-blocked ticket FRONTIER — and it was fewer characters than the
-    safe form. Opting out of the native graph is now written at the call site.
+
+def test_github_tracker_will_not_be_built_without_its_interface_to_the_world(f):
+    """The adapter cannot be constructed without the source it reads through.
+
+    `GitHubTracker()` used to default its way to a weaker graph, and later to
+    the real `subprocess`. Both are fail-open in their own direction — a
+    silently partial dependency graph, and a unit test shelling out — so
+    neither is reachable by leaving an argument off.
     """
     with pytest.raises(TypeError):
         f.GitHubTracker()
 
 
-def test_github_tracker_reads_the_commit_log_once(f, monkeypatch):
+def test_github_tracker_reads_the_commit_log_once(f):
     """`scan` computes a frontier per scope in one repo; the log does not move."""
-    reads = []
-
-    def counting_run(argv, **kwargs):
-        reads.append(argv)
-        return SimpleNamespace(stdout="fix: thing, closes #17\n", returncode=0)
-
-    monkeypatch.setattr(f.subprocess, "run", counting_run)
-    tracker = f.GitHubTracker(None)
+    run = gh_runner(f, log="fix: thing, closes #17\n")
+    reads = run.calls
+    tracker = f.GitHubTracker(run)
     issues = {17: gh(17)}
     assert tracker.landed(issues) == tracker.landed(issues) == {17}
     assert len(reads) == 1, reads
 
 
-def test_github_tracker_answers_each_issue_set_for_itself(f, monkeypatch):
+def test_github_tracker_answers_each_issue_set_for_itself(f):
     """The cache is keyed on the argument, so it cannot outlive its question.
 
     `issues` is what corroborates a bare "(#N)" candidate, so two issue sets
@@ -557,11 +631,30 @@ def test_github_tracker_answers_each_issue_set_for_itself(f, monkeypatch):
     second caller the first caller's set — safe at today's two call sites and
     a trap at the third.
     """
-    stub_git_log(monkeypatch, f, "feat: a thing (#17)\nfix: another (#18)\n")
-    tracker = f.GitHubTracker(None)
+    tracker = f.GitHubTracker(
+        gh_runner(f, log="feat: a thing (#17)\nfix: another (#18)\n")
+    )
     assert tracker.landed({17: gh(17)}) == {17}
     assert tracker.landed({18: gh(18)}) == {18}
     assert tracker.landed({17: gh(17), 18: gh(18)}) == {17, 18}
+
+
+def test_github_tracker_marks_nothing_landed_when_git_cannot_answer(f,
+                                                                    monkeypatch):
+    """No log is no evidence, and the fail-open direction here is a false LANDED.
+
+    `git_output` collapses every way of not getting an answer to `None` — no
+    git on PATH, no repository, an unborn HEAD — and each caller picks the safe
+    reading for itself. The safe one here is the empty set: a LANDED the log
+    never said would tell a human to close untouched work, and would withhold
+    the ticket from the frontier autopilot is there to drive.
+    """
+    no_process(f, monkeypatch)
+    failing = recording_runner(
+        {"git": f.ProcessError(["git", "log"], missing=True)}
+    )
+    tracker = f.GitHubTracker(failing)
+    assert tracker.landed({17: gh(17)}) == set()
 
 
 def test_local_tracker_ignores_commits_naming_its_numbers(f, monkeypatch):
@@ -586,21 +679,20 @@ def test_classify_cannot_be_told_a_landed_its_tracker_denies(f, monkeypatch):
         f.classify(issues, {3}, f.LocalTracker("feat"), landed={3})
 
 
-def test_frontier_of_takes_landed_from_the_tracker(f, monkeypatch):
+def test_frontier_of_takes_landed_from_the_tracker(f):
     """The third switch: whether commit-derived LANDED applies at all."""
-    stub_git_log(monkeypatch, f, "fix: thing, closes #3\n")
     issues = {3: local(3)}
+    on_github = f.GitHubTracker(gh_runner(f, log="fix: thing, closes #3\n"))
     local_found = f.frontier_of(issues, f.LocalTracker("feat"), f.AllOpenScope())
-    github_found = f.frontier_of(issues, f.GitHubTracker(None), f.AllOpenScope())
+    github_found = f.frontier_of(issues, on_github, f.AllOpenScope())
     assert statuses(local_found.ordered) == {3: "FRONTIER"}
     assert statuses(github_found.ordered) == {3: "LANDED"}
 
 
 def test_github_tracker_warns_when_the_dependency_api_is_unavailable(f):
     """The one place the sentence itself is pinned; every report quotes it."""
-    assert "issue-dependencies API" in f.GitHubTracker(degraded_deps()).warning()
-    assert f.GitHubTracker(StubDeps()).warning() is None
-    assert f.GitHubTracker(None).warning() is None
+    assert "issue-dependencies API" in degraded_tracker(f).warning()
+    assert f.GitHubTracker(gh_runner(f)).warning() is None
 
 
 def test_local_tracker_has_nothing_to_warn_about(f):
@@ -612,7 +704,7 @@ def test_github_tracker_loads_through_gh(f, monkeypatch):
         {"number": 7, "state": "open", "title": "t", "body": "",
          "labels": [], "assignees": []},
     ])
-    assert f.GitHubTracker(None).load()[7]["state"] == "OPEN"
+    assert f.GitHubTracker(gh_runner(f)).load()[7]["state"] == "OPEN"
 
 
 def test_local_tracker_load_reports_a_missing_feature_directory(f, tmp_path,
@@ -629,7 +721,7 @@ def test_print_frontier_warns_when_the_dependency_graph_is_partial(f, capsys):
     to say so rather than the report looking like a complete one.
     """
     empty = f.Classified([], excluded=set(), ids=set())
-    f.print_frontier("scope", empty, f.GitHubTracker(degraded_deps()), [])
+    f.print_frontier("scope", empty, degraded_tracker(f), [])
     assert f"# WARNING: {degraded_warning(f)}" in capsys.readouterr().out
 
 
@@ -646,7 +738,7 @@ def test_print_frontier_is_silent_when_a_tracker_read_everything(f, capsys):
 
 def test_wayfinder_type_is_surfaced(f):
     issues = {1: gh(1, labels=("wayfinder:prototype", "bug"))}
-    rows = f.classify(issues, {1}, github(f, None))
+    rows = f.classify(issues, {1}, github(f))
     assert rows[0]["type"] == "wayfinder:prototype"
 
 
@@ -661,8 +753,12 @@ def test_wayfinder_type_is_surfaced(f):
 
 
 def github_tracker(f):
-    """A `GitHubTracker` for tests about what it asks `gh`, not about edges."""
-    return f.GitHubTracker(StubDeps())
+    """A `GitHubTracker` for tests about what it asks `gh`, not about edges.
+
+    On the real `run_process`, so the `subprocess.run` these tests already
+    stand in for is the one it reaches.
+    """
+    return f.GitHubTracker(f.run_process)
 
 
 def stub_gh_failure(monkeypatch, f, stderr="not a git repository"):
@@ -849,9 +945,9 @@ def test_native_dependencies_survive_an_answer_that_is_not_a_list(f, monkeypatch
         return SimpleNamespace(stdout="5", stderr="", returncode=0)
 
     monkeypatch.setattr(f.subprocess, "run", fake_run)
-    deps = f.Deps()
-    assert deps.blockers_of(3) == []
-    assert deps.available is False
+    tracker = f.GitHubTracker(f.run_process)
+    assert tracker.edges_of(gh(3)) == []
+    assert tracker.deps_available is False
 
 
 # --------------------------------------------------------------------------- #
@@ -860,7 +956,7 @@ def test_native_dependencies_survive_an_answer_that_is_not_a_list(f, monkeypatch
 #
 # Moving the parse inside `gh_json`'s guard fixed unparseable output. A payload
 # that parses and is then the wrong shape escaped the same way — as a bare
-# `TypeError` / `KeyError` / `AttributeError` out of `load_github` — and ended a
+# `TypeError` / `KeyError` / `AttributeError` out of `GitHubTracker.load` — and ended a
 # whole `--scan` just as surely.
 
 
@@ -909,12 +1005,12 @@ WRONG_SHAPES = {
 
 @pytest.mark.parametrize("payload", list(WRONG_SHAPES.values()),
                          ids=list(WRONG_SHAPES))
-def test_load_github_reports_a_wrong_shaped_payload_as_a_tracker_error(
+def test_load_reports_a_wrong_shaped_payload_as_a_tracker_error(
     f, monkeypatch, payload
 ):
     stub_gh_output(monkeypatch, f, payload)
     with pytest.raises(f.TrackerError):
-        f.load_github()
+        f.GitHubTracker(f.run_process).load()
 
 
 def test_a_wrong_shape_message_names_the_field_that_was_wrong(f, monkeypatch):
@@ -925,12 +1021,12 @@ def test_a_wrong_shape_message_names_the_field_that_was_wrong(f, monkeypatch):
     """
     stub_gh_output(monkeypatch, f, [issue_row(number=42, labels=["x"])])
     with pytest.raises(f.TrackerError) as caught:
-        f.load_github()
+        f.GitHubTracker(f.run_process).load()
     assert "#42" in str(caught.value)
     assert "labels" in str(caught.value)
 
 
-def test_load_github_refuses_a_string_issue_number_rather_than_coercing(
+def test_load_refuses_a_string_issue_number_rather_than_coercing(
     f, monkeypatch
 ):
     """The deliberate tightening: `"7"` is not read as issue 7.
@@ -943,11 +1039,11 @@ def test_load_github_refuses_a_string_issue_number_rather_than_coercing(
     """
     stub_gh_output(monkeypatch, f, [issue_row(number="7")])
     with pytest.raises(f.TrackerError) as caught:
-        f.load_github()
+        f.GitHubTracker(f.run_process).load()
     assert "number" in str(caught.value)
 
 
-def test_load_github_still_reads_the_shapes_gh_really_emits(f, monkeypatch):
+def test_load_still_reads_the_shapes_gh_really_emits(f, monkeypatch):
     """The other half of the check: it must not have tightened too far.
 
     `gh` prints `null` for an issue with no body and for empty label/assignee
@@ -960,7 +1056,7 @@ def test_load_github_still_reads_the_shapes_gh_really_emits(f, monkeypatch):
                   labels=[{"name": "ready-for-human"}],
                   assignees=[{"login": "someone"}]),
     ])
-    issues = f.load_github()
+    issues = f.GitHubTracker(f.run_process).load()
     assert issues[7] == {"id": 7, "title": "t", "state": "OPEN", "body": "",
                          "labels": [], "assignees": [], "held": False}
     assert issues[8]["labels"] == ["ready-for-human"]
@@ -1884,14 +1980,14 @@ def test_classify_returns_rows_ascending_by_id(f):
 # the evidence that routing the calls did not move the meanings.
 
 
-def test_a_real_deps_uses_the_tracker_runner_and_never_subprocess(f, monkeypatch):
-    """The runner given to the tracker must reach the dependency calls too.
+def test_native_edges_go_out_through_the_injected_runner(f, monkeypatch):
+    """The native-edge call is the adapter's own, so it uses the adapter's runner.
 
-    `edges_of` asks `self.deps`, and a `Deps` holds the runner it was given, so
-    a tracker handed a fake runner alongside a default-constructed `Deps` had
-    two interfaces to the world and the native-edge call went out through the
-    real one. The test that pinned "no process call" missed it by injecting
-    `StubDeps`, which never calls anything -- so this one uses a real `Deps`.
+    It used to belong to a `Deps` holding a runner of its own, so a tracker
+    handed a fake runner alongside a default-constructed `Deps` had two
+    interfaces to the world and this call went out through the real one. There
+    is one object now, so there is nothing left to disagree — and nothing to
+    thread on at construction.
     """
     def explode(*args, **kwargs):
         raise AssertionError("went around the injected runner")
@@ -1903,7 +1999,7 @@ def test_a_real_deps_uses_the_tracker_runner_and_never_subprocess(f, monkeypatch
         seen.append(list(argv))
         return "[]"
 
-    tracker = f.GitHubTracker(f.Deps(), run=runner)
+    tracker = f.GitHubTracker(runner)
     tracker.edges_of(
         {"id": 7, "title": "x", "body": "", "labels": [], "assignees": []}
     )
@@ -1975,7 +2071,7 @@ def test_github_tracker_asks_every_question_through_its_runner(f, monkeypatch):
         "sub_issues": "[8]",
         "git log": "fixes #7\n",
     })
-    tracker = f.GitHubTracker(StubDeps(), run=run)
+    tracker = f.GitHubTracker(run)
 
     assert set(tracker.load()) == {7}
     assert tracker.landed({7: gh(7)}) == {7}
@@ -1984,20 +2080,53 @@ def test_github_tracker_asks_every_question_through_its_runner(f, monkeypatch):
     assert [argv[0] for argv in run.calls] == ["gh", "git", "gh"]
 
 
-def test_deps_reads_native_edges_through_its_runner(f, monkeypatch):
+def test_native_edges_are_read_through_the_runner(f, monkeypatch):
     no_process(f, monkeypatch)
     run = recording_runner({"blocked_by": "[4, 5]"})
-    deps = f.Deps(run=run)
+    tracker = f.GitHubTracker(run)
 
-    assert deps.blockers_of(3) == [4, 5]
-    assert deps.available is True
+    assert tracker.edges_of(gh(3)) == [4, 5]
+    assert tracker.deps_available is True
     assert run.calls == [
         ["gh", "api", "repos/:owner/:repo/issues/3/dependencies/blocked_by",
          "--jq", "[.[].number]"]
     ]
 
 
-def test_landed_refs_reads_the_log_through_git_output(f, monkeypatch):
+def test_a_ticket_s_native_edges_are_read_once(f, monkeypatch):
+    """The per-ticket cache, the sibling of the commit log's.
+
+    `classify` asks `edges_of` for every ticket in scope and `scan` does it
+    once per scope in the same repo, so an uncached read is one `gh api` round
+    trip per ticket per scope.
+    """
+    no_process(f, monkeypatch)
+    run = recording_runner({"blocked_by": "[4]"})
+    tracker = f.GitHubTracker(run)
+
+    assert tracker.edges_of(gh(3)) == tracker.edges_of(gh(3)) == [4]
+    assert len(run.calls) == 1, run.calls
+
+
+def test_a_degraded_graph_stops_asking_for_the_rest_of_the_repo(f, monkeypatch):
+    """The latch is repo-wide: one 404 and no later ticket costs a round trip.
+
+    That breadth is what `warning()` announces, and it is why the fail-open is
+    legible rather than silent — see `_native_edges`.
+    """
+    no_process(f, monkeypatch)
+    run = recording_runner(
+        {"blocked_by": f.ProcessError(["gh", "api"], missing=False,
+                                      stderr="HTTP 404")}
+    )
+    tracker = f.GitHubTracker(run)
+
+    assert tracker.edges_of(gh(3)) == []
+    assert tracker.edges_of(gh(4)) == []
+    assert len(run.calls) == 1, run.calls
+
+
+def test_landed_reads_the_log_through_git_output(f, monkeypatch):
     """Not around it: `git_output` is the one `git` seam, and this used to bypass it."""
     seen = []
 
@@ -2006,11 +2135,11 @@ def test_landed_refs_reads_the_log_through_git_output(f, monkeypatch):
         return "fixes #7\n"
 
     monkeypatch.setattr(f, "git_output", fake_git_output)
-    assert f.landed_refs() == {7}
+    assert f.GitHubTracker(f.run_process).landed({}) == {7}
     assert seen == [["log", "-300", "--pretty=%s"]]
 
 
-def test_deps_reads_native_edges_through_gh_json(f, monkeypatch):
+def test_native_edges_are_read_through_gh_json(f, monkeypatch):
     """Not around it: `gh_json` is the one `gh` seam, and this used to bypass it."""
     seen = []
 
@@ -2019,7 +2148,7 @@ def test_deps_reads_native_edges_through_gh_json(f, monkeypatch):
         return [4]
 
     monkeypatch.setattr(f, "gh_json", fake_gh_json)
-    assert f.Deps().blockers_of(3) == [4]
+    assert f.GitHubTracker(f.run_process).edges_of(gh(3)) == [4]
     assert seen == [
         ["api", "repos/:owner/:repo/issues/3/dependencies/blocked_by",
          "--jq", "[.[].number]"]
@@ -2050,17 +2179,17 @@ def test_gh_json_reads_a_failed_call_as_a_tracker_error(f, monkeypatch):
     assert "not found" in str(caught.value)
 
 
-def test_deps_reads_a_failed_call_as_a_latched_fail_open(f, monkeypatch):
+def test_a_failed_native_call_is_a_latched_fail_open(f, monkeypatch):
     """Reading three: the graph is partly known, and `warning()` says so."""
     no_process(f, monkeypatch)
     failing = recording_runner(
         {"": f.ProcessError(["gh", "api"], missing=False, stderr="HTTP 404")}
     )
-    deps = f.Deps(run=failing)
+    tracker = f.GitHubTracker(failing)
 
-    assert deps.blockers_of(3) == []
-    assert deps.available is False
-    assert f.GitHubTracker(deps).warning() == degraded_warning(f)
+    assert tracker.edges_of(gh(3)) == []
+    assert tracker.deps_available is False
+    assert tracker.warning() == degraded_warning(f)
 
 
 # --------------------------------------------------------------------------- #

@@ -97,8 +97,10 @@ class ProcessError(Exception):
     that used to be re-caught at each of four call sites.
 
     It does not say what the failure *means*. That is the caller's, and the
-    three callers here disagree on purpose: `git_output` answers `None`,
-    `gh_json` raises `TrackerError`, and `Deps` latches and falls back to text
+    readings here disagree on purpose: `git_output` answers `None`,
+    `gh_json` raises `TrackerError`, and `Deps` — reading `gh_json`'s
+    `TrackerError` rather than this, so a reading and not a caller — latches
+    and falls back to text
     edges. One interface to the world, three readings of its failure.
 
     `missing` separates "no such executable" from "ran and failed", because
@@ -118,7 +120,6 @@ class ProcessError(Exception):
         super().__init__(
             f"{' '.join(argv)}: {'not found' if missing else 'failed'}"
         )
-        self.argv = list(argv)
         self.missing = missing
         self.stderr = stderr
         self.cause = cause
@@ -722,10 +723,22 @@ class GitHubTracker(Tracker):
     def __init__(self, deps: Deps | None, run: Runner = run_process) -> None:
         self.deps = deps
         self._landed: dict[frozenset[int], set[int]] = {}
-        # The adapter's own interface to the world. Every `gh` and `git` call
-        # it makes goes through this one, so a test hands it a fake runner
-        # instead of standing in for `subprocess` on its behalf.
+        # The adapter's own interface to the world, so a test hands it a fake
+        # runner instead of standing in for `subprocess` on its behalf.
+        #
+        # `load`, `landed` and `map_children` go through it. `edges_of` does
+        # not: it asks `self.deps`, and a `Deps` holds the runner it was given
+        # at construction. Passing one here and another there gives one adapter
+        # two interfaces to the world, so the runner is threaded on to a `Deps`
+        # that is still using the default — `is run_process` and not a truth
+        # test, because a deliberately-injected runner is never overwritten.
+        #
+        # `getattr` because a `Deps`-shaped double need not hold a runner at
+        # all, and one that holds none is not on the default either: there is
+        # nothing to thread, and nothing it would reach.
         self.run = run
+        if getattr(deps, "run", None) is run_process:
+            deps.run = run
 
     def load(self) -> dict[int, Ticket]:
         return load_github(self.run)

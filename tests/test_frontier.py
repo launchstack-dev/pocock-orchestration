@@ -1884,6 +1884,33 @@ def test_classify_returns_rows_ascending_by_id(f):
 # the evidence that routing the calls did not move the meanings.
 
 
+def test_a_real_deps_uses_the_tracker_runner_and_never_subprocess(f, monkeypatch):
+    """The runner given to the tracker must reach the dependency calls too.
+
+    `edges_of` asks `self.deps`, and a `Deps` holds the runner it was given, so
+    a tracker handed a fake runner alongside a default-constructed `Deps` had
+    two interfaces to the world and the native-edge call went out through the
+    real one. The test that pinned "no process call" missed it by injecting
+    `StubDeps`, which never calls anything -- so this one uses a real `Deps`.
+    """
+    def explode(*args, **kwargs):
+        raise AssertionError("went around the injected runner")
+
+    monkeypatch.setattr(f.subprocess, "run", explode)
+    seen = []
+
+    def runner(argv):
+        seen.append(list(argv))
+        return "[]"
+
+    tracker = f.GitHubTracker(f.Deps(), run=runner)
+    tracker.edges_of(
+        {"id": 7, "title": "x", "body": "", "labels": [], "assignees": []}
+    )
+    assert seen, "the injected runner was never reached"
+    assert "dependencies/blocked_by" in " ".join(seen[0])
+
+
 def recording_runner(answers=None):
     """A `Runner` that records its argv and answers from a substring map.
 

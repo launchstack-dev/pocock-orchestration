@@ -608,7 +608,7 @@ def test_local_tracker_has_nothing_to_warn_about(f):
 
 
 def test_github_tracker_loads_through_gh(f, monkeypatch):
-    monkeypatch.setattr(f, "gh_json", lambda args: [
+    monkeypatch.setattr(f, "gh_json", lambda args, run=None: [
         {"number": 7, "state": "open", "title": "t", "body": "",
          "labels": [], "assignees": []},
     ])
@@ -1156,7 +1156,7 @@ def selector_issues(f, monkeypatch):
     """
     children = {22: [41], 31: [42]}
 
-    def fake_gh_json(argv):
+    def fake_gh_json(argv, run=None):
         map_id = int(argv[1].split("/issues/")[1].split("/")[0])
         return children[map_id]
 
@@ -1868,6 +1868,172 @@ def test_classify_returns_rows_ascending_by_id(f):
     rows = f.classify(issues, set(issues), OrderingTracker(ORDERING_LANDED))
     ids = [row["id"] for row in rows]
     assert ids == sorted(ids), ids
+
+
+# --------------------------------------------------------------------------- #
+# One declared interface to the world (tracker-depth #2)
+# --------------------------------------------------------------------------- #
+#
+# Every process call crosses `run_process`, and every caller that owns a
+# conversation with the world holds a `Runner` it was given. What a failed call
+# *means* is still each caller's own reading — `git_output` answers `None`,
+# `gh_json` raises `TrackerError`, `Deps` latches and fails open — and the
+# three tests at the bottom of this section pin those readings at the injected
+# seam rather than at `subprocess`. The older tests that pin the same three
+# through a patched `subprocess.run` are left exactly as they were: they are
+# the evidence that routing the calls did not move the meanings.
+
+
+def recording_runner(answers=None):
+    """A `Runner` that records its argv and answers from a substring map.
+
+    `answers` maps a substring of the joined argv to the stdout to return, or
+    to an exception to raise. Anything unmatched answers with empty output,
+    which is what `gh_json` reads as `[]`.
+    """
+    answers = answers or {}
+    calls = []
+
+    def run(argv):
+        calls.append(list(argv))
+        joined = " ".join(argv)
+        for needle, answer in answers.items():
+            if needle in joined:
+                if isinstance(answer, BaseException):
+                    raise answer
+                return answer
+        return ""
+
+    run.calls = calls
+    return run
+
+
+def no_process(f, monkeypatch):
+    """Fail loudly if anything goes around the injected runner."""
+
+    def boom(*args, **kwargs):
+        raise AssertionError(f"went around the injected runner: {args!r}")
+
+    monkeypatch.setattr(f.subprocess, "run", boom)
+
+
+def test_exactly_one_process_call_exists_in_the_source(f):
+    """The seam is only one interface while nothing else calls `subprocess.run`.
+
+    A structural assertion because that is the guarantee: a second call site
+    would work, pass every behavioural test, and quietly be a second interface
+    to the world that no adapter can be handed a fake for.
+    """
+    lines = [
+        (num, line)
+        for num, line in enumerate(FRONTIER.read_text().splitlines(), 1)
+        if "subprocess.run(" in line
+    ]
+    assert len(lines) == 1, lines
+
+
+def test_the_one_process_call_lives_in_run_process(f):
+    """And it is the declared seam, not some other function that got there first."""
+    source = FRONTIER.read_text()
+    body = source.split("def run_process(")[1].split("\ndef ")[0]
+    assert "subprocess.run(" in body
+
+
+def test_github_tracker_asks_every_question_through_its_runner(f, monkeypatch):
+    """`load`, `landed` and `map_children` — the adapter's whole conversation."""
+    no_process(f, monkeypatch)
+    rows = [issue_row(number=7, title="t", labels=[{"name": "ready-for-agent"}])]
+    run = recording_runner({
+        "issue list": json.dumps(rows),
+        "sub_issues": "[8]",
+        "git log": "fixes #7\n",
+    })
+    tracker = f.GitHubTracker(StubDeps(), run=run)
+
+    assert set(tracker.load()) == {7}
+    assert tracker.landed({7: gh(7)}) == {7}
+    assert tracker.map_children(79, {}) == {8}
+
+    assert [argv[0] for argv in run.calls] == ["gh", "git", "gh"]
+
+
+def test_deps_reads_native_edges_through_its_runner(f, monkeypatch):
+    no_process(f, monkeypatch)
+    run = recording_runner({"blocked_by": "[4, 5]"})
+    deps = f.Deps(run=run)
+
+    assert deps.blockers_of(3) == [4, 5]
+    assert deps.available is True
+    assert run.calls == [
+        ["gh", "api", "repos/:owner/:repo/issues/3/dependencies/blocked_by",
+         "--jq", "[.[].number]"]
+    ]
+
+
+def test_landed_refs_reads_the_log_through_git_output(f, monkeypatch):
+    """Not around it: `git_output` is the one `git` seam, and this used to bypass it."""
+    seen = []
+
+    def fake_git_output(args, run=None):
+        seen.append(list(args))
+        return "fixes #7\n"
+
+    monkeypatch.setattr(f, "git_output", fake_git_output)
+    assert f.landed_refs() == {7}
+    assert seen == [["log", "-300", "--pretty=%s"]]
+
+
+def test_deps_reads_native_edges_through_gh_json(f, monkeypatch):
+    """Not around it: `gh_json` is the one `gh` seam, and this used to bypass it."""
+    seen = []
+
+    def fake_gh_json(args, run=None):
+        seen.append(list(args))
+        return [4]
+
+    monkeypatch.setattr(f, "gh_json", fake_gh_json)
+    assert f.Deps().blockers_of(3) == [4]
+    assert seen == [
+        ["api", "repos/:owner/:repo/issues/3/dependencies/blocked_by",
+         "--jq", "[.[].number]"]
+    ]
+
+
+def test_git_output_reads_a_failed_call_as_none(f, monkeypatch):
+    """Reading one: every way of not getting an answer collapses to `None`."""
+    no_process(f, monkeypatch)
+    failing = recording_runner(
+        {"": f.ProcessError(["git", "log"], missing=False, stderr="boom")}
+    )
+    assert f.git_output(["log"], failing) is None
+
+
+def test_gh_json_reads_a_failed_call_as_a_tracker_error(f, monkeypatch):
+    """Reading two: a `gh` that did not answer is a tracker that cannot be read."""
+    no_process(f, monkeypatch)
+    failing = recording_runner(
+        {"": f.ProcessError(["gh", "issue"], missing=False, stderr="404")}
+    )
+    with pytest.raises(f.TrackerError):
+        f.gh_json(["issue", "list"], failing)
+
+    missing = recording_runner({"": f.ProcessError(["gh"], missing=True)})
+    with pytest.raises(f.TrackerError) as caught:
+        f.gh_json(["issue", "list"], missing)
+    assert "not found" in str(caught.value)
+
+
+def test_deps_reads_a_failed_call_as_a_latched_fail_open(f, monkeypatch):
+    """Reading three: the graph is partly known, and `warning()` says so."""
+    no_process(f, monkeypatch)
+    failing = recording_runner(
+        {"": f.ProcessError(["gh", "api"], missing=False, stderr="HTTP 404")}
+    )
+    deps = f.Deps(run=failing)
+
+    assert deps.blockers_of(3) == []
+    assert deps.available is False
+    assert f.GitHubTracker(deps).warning() == degraded_warning(f)
 
 
 # --------------------------------------------------------------------------- #

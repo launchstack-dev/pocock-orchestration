@@ -36,7 +36,7 @@ import os
 import re
 import subprocess
 import sys
-from typing import NamedTuple, NoReturn, TypedDict
+from typing import Callable, NamedTuple, NoReturn, TypedDict
 
 # A blocking edge: "#12", tolerating the "- #12 (why)" list form to-tickets emits.
 REF = re.compile(r"#(\d+)")
@@ -89,6 +89,68 @@ class Ticket(_TicketBase, total=False):
     path: str
 
 
+class ProcessError(Exception):
+    """A process did not answer — it could not be started, or it exited non-zero.
+
+    The one failure `run_process` raises, so every caller reads a single
+    exception instead of the pair (`FileNotFoundError`, `CalledProcessError`)
+    that used to be re-caught at each of four call sites.
+
+    It does not say what the failure *means*. That is the caller's, and the
+    three callers here disagree on purpose: `git_output` answers `None`,
+    `gh_json` raises `TrackerError`, and `Deps` latches and falls back to text
+    edges. One interface to the world, three readings of its failure.
+
+    `missing` separates "no such executable" from "ran and failed", because
+    `gh_json` says different things about them. `cause` is the original OS-level
+    exception, kept as an attribute so a caller re-raising can chain to *it*
+    rather than to this wrapper — a traceback still names the real failure.
+    """
+
+    def __init__(
+        self,
+        argv: list[str],
+        *,
+        missing: bool,
+        stderr: str | None = None,
+        cause: BaseException | None = None,
+    ) -> None:
+        super().__init__(
+            f"{' '.join(argv)}: {'not found' if missing else 'failed'}"
+        )
+        self.argv = list(argv)
+        self.missing = missing
+        self.stderr = stderr
+        self.cause = cause
+
+
+def run_process(argv: list[str]) -> str:
+    """Run a command and return its stdout, or raise `ProcessError`.
+
+    The only place this program touches `subprocess`. Everything that talks to
+    `gh` or `git` is handed one of these — a `Runner` — so a test constructs an
+    adapter with a fake runner instead of patching a module-level `subprocess`
+    it had to know was reached.
+    """
+    try:
+        return subprocess.run(
+            argv, capture_output=True, text=True, check=True
+        ).stdout
+    except FileNotFoundError as err:
+        raise ProcessError(argv, missing=True, cause=err) from err
+    except subprocess.CalledProcessError as err:
+        raise ProcessError(
+            argv, missing=False, stderr=err.stderr, cause=err
+        ) from err
+
+
+# What every process-reading function takes: argv without the program's own
+# handling wrapped around it. `run_process` is the only production value, and
+# it is a default rather than a module lookup so each adapter carries the
+# runner it was given.
+Runner = Callable[[list[str]], str]
+
+
 class TrackerError(Exception):
     """The tracker could not be read.
 
@@ -136,7 +198,7 @@ def nothing_to_do(msg: str, *, as_json: bool = False) -> int:
     return EXIT_EMPTY
 
 
-def gh_json(args: list[str]) -> object:
+def gh_json(args: list[str], run: Runner = run_process) -> object:
     """One `gh` call, parsed — or a `TrackerError` saying it could not be read.
 
     The parse is inside the guard, because a `gh` that exits 0 and prints
@@ -146,17 +208,18 @@ def gh_json(args: list[str]) -> object:
     outside, a single garbled repo ended a whole `--scan` with a traceback.
     """
     try:
-        out = subprocess.run(
-            ["gh", *args], capture_output=True, text=True, check=True
-        ).stdout
-    except FileNotFoundError as err:
-        raise TrackerError(
-            "`gh` not found. Install the GitHub CLI or use --local."
-        ) from err
-    except subprocess.CalledProcessError as err:
+        out = run(["gh", *args])
+    except ProcessError as err:
+        # Chained to `err.cause`, the original `FileNotFoundError` or
+        # `CalledProcessError`, so the traceback names the failure itself
+        # rather than the seam that carried it.
+        if err.missing:
+            raise TrackerError(
+                "`gh` not found. Install the GitHub CLI or use --local."
+            ) from err.cause
         raise TrackerError(
             f"gh {' '.join(args)} failed: {err.stderr.strip()}"
-        ) from err
+        ) from err.cause
     try:
         return json.loads(out or "[]")
     except ValueError as err:
@@ -416,12 +479,13 @@ def issue_row(row: object) -> Ticket:
     }
 
 
-def load_github() -> dict[int, Ticket]:
+def load_github(run: Runner = run_process) -> dict[int, Ticket]:
     rows = gh_json(
         [
             "issue", "list", "--state", "all", "--limit", "800",
             "--json", "number,state,title,body,labels,assignees",
-        ]
+        ],
+        run,
     )
     if not isinstance(rows, list):
         raise TrackerError(
@@ -454,7 +518,11 @@ COMMIT_KEYWORD_REF = re.compile(
 COMMIT_BARE_REF = re.compile(r"\(#(\d+)\)")
 
 
-def landed_refs(limit: int = 300, known_issues: set[int] | None = None) -> set[int]:
+def landed_refs(
+    limit: int = 300,
+    known_issues: set[int] | None = None,
+    run: Runner = run_process,
+) -> set[int]:
     """Ticket numbers named by recent commit subjects.
 
     `known_issues` is what corroborates a bare "(#N)" candidate: it counts only
@@ -463,12 +531,11 @@ def landed_refs(limit: int = 300, known_issues: set[int] | None = None) -> set[i
     candidates are ignored entirely, since local numbers are small, ambiguous
     (`01`, `02`) and drawn from a different sequence than any `#N` in a commit.
     """
-    try:
-        out = subprocess.run(
-            ["git", "log", f"-{limit}", "--pretty=%s"],
-            capture_output=True, text=True, check=True,
-        ).stdout
-    except (FileNotFoundError, subprocess.CalledProcessError):
+    # Through `git_output`, not around it: `None` is exactly the "git could not
+    # answer" this used to catch for itself, and its three causes are the same
+    # three.
+    out = git_output(["log", f"-{limit}", "--pretty=%s"], run)
+    if out is None:
         return set()
     refs = {int(ref) for ref in COMMIT_KEYWORD_REF.findall(out)}
     if known_issues is not None:
@@ -477,7 +544,7 @@ def landed_refs(limit: int = 300, known_issues: set[int] | None = None) -> set[i
     return refs
 
 
-def git_output(args: list[str]) -> str | None:
+def git_output(args: list[str], run: Runner = run_process) -> str | None:
     """Run a read-only git command, or `None` when git could not answer.
 
     `None` is every way of not getting an answer at once — no git on PATH, no
@@ -485,10 +552,8 @@ def git_output(args: list[str]) -> str | None:
     each has to choose the safe reading for itself.
     """
     try:
-        return subprocess.run(
-            ["git", *args], capture_output=True, text=True, check=True,
-        ).stdout
-    except (FileNotFoundError, subprocess.CalledProcessError):
+        return run(["git", *args])
+    except ProcessError:
         return None
 
 
@@ -541,9 +606,10 @@ class Deps:
     the dependency graph silently evaporates. Both sources are unioned.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, run: Runner = run_process) -> None:
         self._cache: dict[int, list[int]] = {}
         self.available: bool | None = None
+        self.run = run
 
     def blockers_of(self, num: int) -> list[int]:
         if num in self._cache:
@@ -552,14 +618,16 @@ class Deps:
             return []
         try:
             path = f"repos/:owner/:repo/issues/{num}/dependencies/blocked_by"
-            out = subprocess.run(
-                ["gh", "api", path, "--jq", "[.[].number]"],
-                capture_output=True, text=True, check=True,
-            ).stdout
-            refs = [int(n) for n in json.loads(out or "[]")]
+            # Through `gh_json`, not around it. It parses inside its own guard,
+            # so the unreadable-output case that used to arrive here as a bare
+            # `ValueError` arrives as `TrackerError` instead — caught below with
+            # the rest, because this reads every one of them the same way.
+            rows = gh_json(
+                ["api", path, "--jq", "[.[].number]"], self.run
+            )
+            refs = [int(n) for n in rows]
             self.available = True
-        except (FileNotFoundError, subprocess.CalledProcessError,
-                TypeError, ValueError):
+        except (TrackerError, TypeError, ValueError):
             # The endpoint is absent on older GitHub Enterprise. Record that the
             # graph is only partly known rather than reading silence as "no edges".
             #
@@ -651,12 +719,16 @@ class GitHubTracker(Tracker):
     caches then span them.
     """
 
-    def __init__(self, deps: Deps | None) -> None:
+    def __init__(self, deps: Deps | None, run: Runner = run_process) -> None:
         self.deps = deps
         self._landed: dict[frozenset[int], set[int]] = {}
+        # The adapter's own interface to the world. Every `gh` and `git` call
+        # it makes goes through this one, so a test hands it a fake runner
+        # instead of standing in for `subprocess` on its behalf.
+        self.run = run
 
     def load(self) -> dict[int, Ticket]:
-        return load_github()
+        return load_github(self.run)
 
     def edges_of(self, ticket: Ticket) -> list[int]:
         # Union both declarations; either alone fails open.
@@ -671,7 +743,9 @@ class GitHubTracker(Tracker):
         # the same set, so the log is still read once.
         key = frozenset(issues)
         if key not in self._landed:
-            self._landed[key] = landed_refs(known_issues=set(key))
+            self._landed[key] = landed_refs(
+                known_issues=set(key), run=self.run
+            )
         return self._landed[key]
 
     def default_scope(self, label: str) -> tuple[str, Scope]:
@@ -693,7 +767,8 @@ class GitHubTracker(Tracker):
         try:
             rows = gh_json(
                 ["api", f"repos/:owner/:repo/issues/{map_id}/sub_issues",
-                 "--jq", "[.[].number]"]
+                 "--jq", "[.[].number]"],
+                self.run,
             )
         except TrackerError:
             return children_by_body(map_id, issues)

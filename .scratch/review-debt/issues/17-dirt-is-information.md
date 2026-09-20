@@ -77,9 +77,11 @@ live wayfinder map, now returns **12 workable** where it was previously skipped.
 Race protection verified still intact *with a dirty tree* — `#17` withheld here
 as CLAIMED, `#24` withheld in resume-maker as LANDED.
 
-Four symbols were deleted that this ticket did not name, because they died with
-the rest: `HUNK_HEADER`, `Change.untracked`, the `Dirt` NamedTuple, and the
-`--allow-dirty` argparse entry. 34 test functions went; each pinned whether a
+Five symbols were deleted that this ticket did not name, because they died with
+the rest: `HUNK_HEADER`, `Change.untracked`, the `Dirt` NamedTuple, `dirt_label`,
+and the `--allow-dirty` argparse entry. (The count read "four" until the review
+diffed the symbol tables and found `dirt_label`, which existed only to word the
+two-kind split.) 34 test functions went; each pinned whether a
 delta counted as bookkeeping, or pinned the refusal itself.
 
 The lesson is not that the gate was imperfect — it was reviewed twice and
@@ -87,3 +89,18 @@ repaired twice and each of those was sound work on a wrong premise. Nobody
 asked whether refusing on dirt was right, including me, and the user's first
 reaction to reading it was that their repos are always dirty. A rule should be
 checked against the workflow before it is hardened against edge cases.
+
+### Review
+
+Two fresh reviewers, Standards and Spec, ran after this ticket was closed.
+Spec found nothing blocking: 160 green, exit 5 and `--allow-dirty` absent from
+every doc, and CLAIMED/LANDED proven against a real dirty repo at
+`tests/test_frontier.py:1895` and `:1931` rather than taken from this comment.
+
+Standards found one thing worth the round trip. `Change.status` had no reader
+in the program — `dirty_changes` reads a *local* `status` string to skip a
+rename's original path and never reads the field it then builds. The docstring
+justified keeping the letters with a claim a single grep disproves. Repaired by
+deleting the field and returning paths: `dirty_changes() -> list[str]`. The
+paths stay, because they are the test surface — a rename counting once rather
+than twice is only observable by name.

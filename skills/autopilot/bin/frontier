@@ -448,18 +448,6 @@ def landed_refs(limit: int = 300, known_issues: set[int] | None = None) -> set[i
     return refs
 
 
-class Change(NamedTuple):
-    """One path `git status` reports as changed, with its status letters.
-
-    The letters are kept rather than dropped because `dirty_changes` reads
-    them: `R` and `C` are what say a record spends a second field on a path
-    that is not a path on disk.
-    """
-
-    status: str
-    path: str
-
-
 def git_output(args: list[str]) -> str | None:
     """Run a read-only git command, or `None` when git could not answer.
 
@@ -475,7 +463,7 @@ def git_output(args: list[str]) -> str | None:
         return None
 
 
-def dirty_changes() -> list[Change]:
+def dirty_changes() -> list[str]:
     """What `git status` reports as changed, relative to the repo root.
 
     Empty when git fails — which is also exactly how a directory that is no
@@ -489,11 +477,18 @@ def dirty_changes() -> list[Change]:
     disambiguating at all: each record is its own NUL-terminated field.
     Renames and copies spend a second field on the *original* path, which is
     not a path on disk, so it is consumed and dropped.
+
+    Paths, not `(status, path)` pairs: the letters are read here — `R` and `C`
+    are what say a record spends that second field — and nothing downstream
+    has ever asked which kind of change a path was. The paths themselves stay
+    because they are the test surface: a rename counting once rather than
+    twice, and a path with a space arriving whole, are only observable by
+    name.
     """
     out = git_output(["status", "--porcelain", "-z"])
     if out is None:
         return []
-    changes: list[Change] = []
+    changes: list[str] = []
     fields = [field for field in out.split("\0") if field]
     skip_original = False
     for field in fields:
@@ -504,7 +499,7 @@ def dirty_changes() -> list[Change]:
             continue
         status, path = field[:2], field[3:]
         skip_original = "R" in status or "C" in status
-        changes.append(Change(status, path))
+        changes.append(path)
     return changes
 
 
@@ -1015,7 +1010,7 @@ def scan_repo(repo: str, label: str) -> dict:
         # After the scopes, not before: the `Deps` latch is set by the edge
         # lookups `frontier_of` makes, so asking any earlier reads a tracker
         # that has not yet had the chance to degrade. Carried per repo, beside
-        # this entry's dirty counts, because one repo's dependencies API can be
+        # this entry's dirty count, because one repo's dependencies API can be
         # gone while the rest of the scan read every edge — a run-level banner
         # could not say which. Absent rather than `None` when there is nothing
         # to say, like `note`.
@@ -1405,7 +1400,7 @@ def run(args: argparse.Namespace) -> int:
 
 
 def print_frontier(
-    title: str, found: Classified, tracker: Tracker, dirt: list[Change]
+    title: str, found: Classified, tracker: Tracker, dirt: list[str]
 ) -> None:
     print(f"# scope: {title}")
     for row in found.ordered:
@@ -1432,7 +1427,7 @@ def print_frontier(
     print_dirt(dirt)
 
 
-def print_dirt(dirt: list[Change]) -> None:
+def print_dirt(dirt: list[str]) -> None:
     """Say how much is uncommitted, and nothing about what it means.
 
     The count is context for whoever reads the frontier — it is not a verdict,

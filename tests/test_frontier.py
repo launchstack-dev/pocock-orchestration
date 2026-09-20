@@ -1986,7 +1986,7 @@ def test_dirty_changes_reports_a_rename_by_its_new_name(f, tmp_path, monkeypatch
     ):
         subprocess.run(cmd, cwd=str(tmp_path), check=True, capture_output=True)
     monkeypatch.chdir(tmp_path)
-    assert [c.path for c in f.dirty_changes()] == ["new.py"]
+    assert f.dirty_changes() == ["new.py"]
 
 
 def test_a_renamed_from_path_is_never_read_as_a_record(f, tmp_path, monkeypatch):
@@ -2004,7 +2004,7 @@ def test_a_renamed_from_path_is_never_read_as_a_record(f, tmp_path, monkeypatch)
         cwd=str(tmp_path), check=True, capture_output=True,
     )
     monkeypatch.chdir(tmp_path)
-    assert [c.path for c in f.dirty_changes()] == ["new.py"]
+    assert f.dirty_changes() == ["new.py"]
 
 
 def test_dirty_changes_does_not_mangle_a_non_ascii_path(f, tmp_path, monkeypatch):
@@ -2012,7 +2012,7 @@ def test_dirty_changes_does_not_mangle_a_non_ascii_path(f, tmp_path, monkeypatch
     git_repo(tmp_path)
     (tmp_path / "café.py").write_text("x = 1\n")
     monkeypatch.chdir(tmp_path)
-    assert [c.path for c in f.dirty_changes()] == ["café.py"]
+    assert f.dirty_changes() == ["café.py"]
 
 
 def test_dirty_changes_keeps_a_path_with_spaces_whole(f, tmp_path, monkeypatch):
@@ -2020,7 +2020,7 @@ def test_dirty_changes_keeps_a_path_with_spaces_whole(f, tmp_path, monkeypatch):
     git_repo(tmp_path)
     (tmp_path / "a file with spaces.py").write_text("x = 1\n")
     monkeypatch.chdir(tmp_path)
-    assert [c.path for c in f.dirty_changes()] == ["a file with spaces.py"]
+    assert f.dirty_changes() == ["a file with spaces.py"]
 
 
 def test_dirty_changes_reports_an_untracked_directory_with_its_slash(
@@ -2035,8 +2035,7 @@ def test_dirty_changes_reports_an_untracked_directory_with_its_slash(
     (tmp_path / "newdir").mkdir()
     (tmp_path / "newdir" / "a.py").write_text("x = 1\n")
     monkeypatch.chdir(tmp_path)
-    assert [c.path for c in f.dirty_changes()] == ["newdir/"]
-    assert [c.status for c in f.dirty_changes()] == ["??"]
+    assert f.dirty_changes() == ["newdir/"]
 
 
 # --------------------------------------------------------------------------- #

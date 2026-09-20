@@ -60,7 +60,7 @@ Do not `py_compile` `bin/frontier` — it leaves a `.pyc` that shadows the sourc
 
 **Blocked by:** None — can start immediately.
 
-**Status:** open
+**Status:** claimed (autopilot)
 
 - [ ] A test fails on current `HEAD` proving a `LocalTracker` run with `--map N`
       reaches `gh`, and passes after the fix

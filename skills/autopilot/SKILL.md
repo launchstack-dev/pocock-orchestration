@@ -87,15 +87,19 @@ Account for every ticket. A ticket that is claimed, landed or blocked is
 reported as such, never quietly dropped: a frontier that hides why something is
 missing is worse than no frontier.
 
-**Skip a repo whose tree is dirty.** `bin/frontier` reports the uncommitted
-count, and uncommitted work means a session is mid-ticket there. Driving into it
-races a human. `--scan` reports such a repo and carries on, so say which one you
-skipped and why — one busy repo does not stop the run. A run scoped to a single
-repo refuses instead, with exit `5`; `--allow-dirty` drives it anyway, for the
-caller who knows the dirt is its own. Your claim — a `Status:` line and a note
-appended under `## Comments`, both in a tracked `.scratch/` file — is exempt
-already; a hand-edited ticket body or a fresh `/to-tickets` batch is a human's
-work in flight and blocks.
+**A dirty tree is not a reason to skip a repo.** `bin/frontier` reports the
+uncommitted count beside every frontier, in text and as `dirty_files` (or
+`dirty` per repo under `--scan`) in JSON. Report it to the user as context —
+it is never a verdict, and no exit code turns on it. Uncommitted changes are
+the normal state of a repo under development, and these skills exist to
+upgrade repos.
+
+**What keeps you out of someone else's session is the claim, not the dirt.**
+A ticket another session holds is CLAIMED — an assignee on GitHub, a
+`Status: claimed` line locally — and one whose work a commit already names is
+LANDED. `frontier` withholds both from the frontier, so they are never handed
+to you in the first place. Re-read the ticket immediately before each dispatch
+(Step 3) so a claim taken since the survey is caught.
 
 ## Step 2 — Route the frontier
 

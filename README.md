@@ -48,14 +48,14 @@ concepts.
 
 - **It never races you.** A claim is an **assignee** on GitHub or a
   `Status: claimed` line locally — the same signals `wayfinder` uses — and a
-  claimed ticket is left alone. The ticket is re-read immediately before
-  dispatch in case it was taken since, and a repo with a **dirty tree** has a
-  session mid-ticket. `--scan` skips such a repo with the reason reported; a run
-  scoped to one repo refuses outright with exit `5`, which `--allow-dirty`
-  downgrades to the same warning. Autopilot's own claim — a `Status:` line and a
-  note appended under `## Comments`, both in a tracked `.scratch/` file — is the
-  only dirt exempt from that gate, so a hand-edited ticket body blocks like any
-  other work in flight.
+  claimed ticket is left alone. So is one a commit already names (LANDED): the
+  work has landed even if the ticket is still open. The ticket is re-read
+  immediately before dispatch in case it was taken since. Those signals are the
+  whole of the protection, and they are the ones that mean what they say. A
+  **dirty tree** is not one of them: uncommitted changes are the resting state
+  of a repo under development, and these skills exist to upgrade repos, so
+  `bin/frontier` reports the uncommitted count and carries on. It is
+  information for you, not a verdict — no exit code turns on it.
 - **Its own claims carry its name.** Autopilot assigns the same account you do,
   so an assignee alone cannot say who holds a ticket. Claims also get an
   `autopilot` label (`Status: claimed (autopilot)` locally), which is the only

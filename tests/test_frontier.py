@@ -629,14 +629,13 @@ def test_print_frontier_warns_when_the_dependency_graph_is_partial(f, capsys):
     to say so rather than the report looking like a complete one.
     """
     empty = f.Classified([], excluded=set(), ids=set())
-    f.print_frontier("scope", empty, f.GitHubTracker(degraded_deps()),
-                     f.Dirt([], []))
+    f.print_frontier("scope", empty, f.GitHubTracker(degraded_deps()), [])
     assert f"# WARNING: {degraded_warning(f)}" in capsys.readouterr().out
 
 
 def test_print_frontier_is_silent_when_a_tracker_read_everything(f, capsys):
     empty = f.Classified([], excluded=set(), ids=set())
-    f.print_frontier("scope", empty, f.LocalTracker("feat"), f.Dirt([], []))
+    f.print_frontier("scope", empty, f.LocalTracker("feat"), [])
     assert "WARNING" not in capsys.readouterr().out
 
 
@@ -1258,13 +1257,9 @@ def test_scan_json_publishes_both_selector_shapes_under_the_selector_key(
 
 
 def single_scope_args(**over):
-    """The parsed arguments of one single-scope GitHub run.
-
-    `allow_dirty` because the tree is whatever the stub says it is, and the
-    dirty gate is not what these tests are about.
-    """
+    """The parsed arguments of one single-scope GitHub run."""
     parsed = dict(scan=False, roots=None, label="ready-for-agent", map=None,
-                  local=None, as_json=True, allow_dirty=True)
+                  local=None, as_json=True)
     parsed.update(over)
     return SimpleNamespace(**parsed)
 
@@ -1387,7 +1382,7 @@ def test_an_undecodable_ticket_file_exits_4_without_a_traceback(tmp_path):
     (tmp_path / ".scratch" / "feat" / "issues" / "02-b.md").write_bytes(
         b"# 02 \xff\xfe\n"
     )
-    done = run_frontier(tmp_path, "--local", "feat", "--allow-dirty")
+    done = run_frontier(tmp_path, "--local", "feat")
     assert done.returncode == 4, (done.stdout, done.stderr)
     assert "Traceback" not in done.stderr, done.stderr
     assert done.stderr.startswith("frontier: "), done.stderr
@@ -1771,17 +1766,19 @@ def test_classify_returns_rows_ascending_by_id(f):
 
 
 # --------------------------------------------------------------------------- #
-# The dirty-tree gate (#07)
+# Dirt is information, not a refusal (#17)
 # --------------------------------------------------------------------------- #
 #
-# A dirty tree means a session is mid-ticket in that repo, so driving into it
-# races a human. `--scan` already skips such a repo; these pin the same guard
-# on the single-scope modes, at the subprocess seam because the contract being
-# added is an exit code.
+# A dirty tree is the resting state of a repo under development — 21 of the 57
+# repos under `~/Projects` were dirty when this was measured — and these skills
+# exist to *upgrade* repos. So an uncommitted change is reported and never
+# changes an exit code, in any mode. What keeps a run out of someone else's
+# session is CLAIMED and LANDED, which the last two tests here pin against a
+# dirty tree: that is the guarantee, and it never depended on the gate.
 #
-# Every fixture here git-inits `tmp_path`: the other exit-code tests run in a
-# directory that is no repo at all, which is exactly the case the gate must not
-# fire on, and they keep covering it.
+# These run at the subprocess seam because the contract is an exit code, and
+# every fixture git-inits `tmp_path` — the other exit-code tests run in a
+# directory that is no repo at all, and they keep covering that.
 
 
 def git_repo(root):
@@ -1824,9 +1821,9 @@ CLAIM_NOTE = (
 def committed_ticket(root, feature="feat"):
     """A git repo whose tracker is committed, returning the ticket file.
 
-    The carve-out is about *deltas*, so the tracker has to have a committed
-    state to be a delta from. The older fixtures leave it untracked, which is
-    now its own case (`test_an_untracked_ticket_file_blocks`).
+    Committed rather than left untracked, so that editing a ticket makes the
+    tree dirty without also emptying the queue — which is what lets these
+    tests say the exit code came from the tickets and not from the tree.
     """
     local_tracker(
         git_repo(root), feature,
@@ -1856,96 +1853,6 @@ def claimed_ticket(root, feature="feat"):
     return root
 
 
-def test_a_status_only_ticket_edit_does_not_block(tmp_path):
-    """Half of a claim: the state line moved, nothing else touched."""
-    ticket = committed_ticket(tmp_path)
-    ticket.write_text(
-        TICKET.replace("**Status:** ready-for-agent",
-                       "**Status:** claimed (autopilot)")
-    )
-    done = run_frontier(tmp_path, "--local", "feat")
-    assert done.returncode == 0, (done.returncode, done.stdout, done.stderr)
-
-
-def test_a_comments_append_alone_does_not_block(tmp_path):
-    """The other half: a note appended under `## Comments`, no state change.
-
-    `issue-tracker.md`: "Comments and conversation history append to the
-    bottom of the file under a `## Comments` heading."
-    """
-    ticket = committed_ticket(tmp_path)
-    ticket.write_text(TICKET + CLAIM_NOTE)
-    done = run_frontier(tmp_path, "--local", "feat")
-    assert done.returncode == 0, (done.returncode, done.stdout, done.stderr)
-
-
-def test_a_whole_claim_does_not_block(tmp_path):
-    """The defect: a real claim writes both halves, and blocked its own run.
-
-    `SKILL.md` Step 3 requires the comment as well as the state line — it
-    carries the mandated triage disclaimer — so a rule exempting only the
-    state line left every post-claim run needing `--allow-dirty`.
-    """
-    ticket = committed_ticket(tmp_path)
-    ticket.write_text(claim(TICKET))
-    done = run_frontier(tmp_path, "--local", "feat")
-    assert done.returncode == 0, (done.returncode, done.stdout, done.stderr)
-
-
-def test_a_second_comment_under_an_existing_heading_does_not_block(tmp_path):
-    """The heading is usually already there; appending under it still counts."""
-    ticket = committed_ticket(tmp_path)
-    ticket.write_text(TICKET + CLAIM_NOTE)
-    commit_all(tmp_path, "claim")
-    ticket.write_text(TICKET + CLAIM_NOTE + "\nAnd a follow-up note.\n")
-    done = run_frontier(tmp_path, "--local", "feat")
-    assert done.returncode == 0, (done.returncode, done.stdout, done.stderr)
-
-
-def test_a_claim_carrying_a_body_edit_blocks(tmp_path):
-    """The subtle one: legitimate bookkeeping does not launder a body edit.
-
-    The rule is per changed line, not per file, so the body line fails on its
-    own however much bookkeeping surrounds it.
-    """
-    ticket = committed_ticket(tmp_path)
-    ticket.write_text(
-        claim(TICKET).replace("The body a human writes.", "Rewritten by hand.")
-    )
-    done = run_frontier(tmp_path, "--local", "feat")
-    assert done.returncode == 5, (done.returncode, done.stdout, done.stderr)
-
-
-def test_an_edit_to_blocked_by_blocks(tmp_path):
-    """Edges are the work: rewiring them mid-run is exactly what to notice."""
-    ticket = committed_ticket(tmp_path)
-    ticket.write_text(TICKET.replace("**Blocked by:** None", "**Blocked by:** 02"))
-    done = run_frontier(tmp_path, "--local", "feat")
-    assert done.returncode == 5, (done.returncode, done.stdout, done.stderr)
-
-
-def test_an_edit_to_an_acceptance_criterion_blocks(tmp_path):
-    """A section that is neither `Status:` nor `## Comments` is the work."""
-    ticket = committed_ticket(tmp_path)
-    ticket.write_text(
-        TICKET.replace("- The gate blocks a body edit.", "- Something else.")
-    )
-    done = run_frontier(tmp_path, "--local", "feat")
-    assert done.returncode == 5, (done.returncode, done.stdout, done.stderr)
-
-
-def test_a_body_line_added_above_the_comments_heading_blocks(tmp_path):
-    """Position decides, not proximity: the surface starts at the heading."""
-    ticket = committed_ticket(tmp_path)
-    ticket.write_text(
-        (TICKET + CLAIM_NOTE).replace(
-            "\n## Comments", "\nOne more body paragraph.\n\n## Comments"
-        )
-    )
-    done = run_frontier(tmp_path, "--local", "feat")
-    assert done.returncode == 5, (done.returncode, done.stdout, done.stderr)
-
-
 # A ticket of the genre this repo is full of: one that *documents* the tracker
 # convention, quoting both bookkeeping surfaces inside a fenced block. Neither
 # quotation is a surface, and reading them as one exempts the whole body below.
@@ -1958,208 +1865,6 @@ FENCED_TICKET = (
 )
 
 
-def test_a_body_bullet_beginning_status_blocks(tmp_path):
-    """`* Status: ...` is a list bullet in the body, not a state line.
-
-    The emphasis markers of a real `**Status:**` sit against the word. Letting
-    whitespace between them let a human open any body line with that bullet
-    and have the whole edit read as bookkeeping.
-    """
-    ticket = committed_ticket(tmp_path)
-    # A pure addition of exactly that one line: with nothing removed and no
-    # blank line alongside, the bullet is the whole delta and has to carry the
-    # exemption on its own.
-    ticket.write_text(TICKET + "* Status: sneaky body line\n")
-    done = run_frontier(tmp_path, "--local", "feat")
-    assert done.returncode == 5, (done.returncode, done.stdout, done.stderr)
-
-
-def test_the_real_emphasis_forms_of_the_status_line_still_count(tmp_path):
-    """Narrowing the bullet out must not narrow the tracker's own forms out."""
-    forms = ("**Status:** claimed", "__Status:__ claimed", "Status: claimed")
-    for index, written in enumerate(forms):
-        root = tmp_path / f"repo{index}"
-        root.mkdir()
-        ticket = committed_ticket(root)
-        ticket.write_text(TICKET.replace("**Status:** ready-for-agent", written))
-        done = run_frontier(root, "--local", "feat")
-        assert done.returncode == 0, (written, done.stdout, done.stderr)
-
-
-def test_an_indented_status_line_blocks(tmp_path):
-    """Four spaces of indent is a code block, and never the state line."""
-    ticket = committed_ticket(tmp_path)
-    ticket.write_text(TICKET + "    Status: indented\n")
-    done = run_frontier(tmp_path, "--local", "feat")
-    assert done.returncode == 5, (done.returncode, done.stdout, done.stderr)
-
-
-def test_a_fenced_comments_heading_does_not_exempt_the_body_below_it(tmp_path):
-    """The heading match is fence-aware: a quoted `## Comments` is prose.
-
-    Without this, a ticket documenting the convention exempted every addition
-    after the fenced heading — a new acceptance criterion included.
-    """
-    ticket = committed_ticket(tmp_path)
-    ticket.write_text(FENCED_TICKET)
-    commit_all(tmp_path, "documented")
-    ticket.write_text(FENCED_TICKET + "- And a criterion nobody agreed to.\n")
-    done = run_frontier(tmp_path, "--local", "feat")
-    assert done.returncode == 5, (done.returncode, done.stdout, done.stderr)
-
-
-def test_a_tilde_fenced_comments_heading_is_no_heading_either(tmp_path):
-    """`~~~` opens a block just as `` ``` `` does."""
-    ticket = committed_ticket(tmp_path)
-    fenced = FENCED_TICKET.replace("```markdown", "~~~markdown").replace(
-        "> a note\n```", "> a note\n~~~"
-    )
-    ticket.write_text(fenced)
-    commit_all(tmp_path, "documented")
-    ticket.write_text(fenced + "- And a criterion nobody agreed to.\n")
-    done = run_frontier(tmp_path, "--local", "feat")
-    assert done.returncode == 5, (done.returncode, done.stdout, done.stderr)
-
-
-def test_an_indented_comments_heading_is_not_a_heading(tmp_path):
-    """The other way to quote a heading: four spaces, no fence.
-
-    Handled by the indent the pattern itself allows rather than by a
-    block-level parse — an ATX heading may be indented three spaces, a code
-    block starts at four, and no real `## Comments` is indented at all.
-    """
-    ticket = committed_ticket(tmp_path)
-    indented = TICKET + "\n    ## Comments\n"
-    ticket.write_text(indented)
-    commit_all(tmp_path, "indented")
-    ticket.write_text(indented + "Smuggled under the false heading.\n")
-    done = run_frontier(tmp_path, "--local", "feat")
-    assert done.returncode == 5, (done.returncode, done.stdout, done.stderr)
-
-
-def test_an_unclosed_fence_runs_to_the_end_of_the_file(tmp_path):
-    """Everything under a fence nobody closed is code, so no heading is real."""
-    ticket = committed_ticket(tmp_path)
-    unclosed = TICKET + "\n```markdown\n## Comments\n"
-    ticket.write_text(unclosed)
-    commit_all(tmp_path, "unclosed")
-    ticket.write_text(unclosed + "\nA line smuggled under the false heading.\n")
-    done = run_frontier(tmp_path, "--local", "feat")
-    assert done.returncode == 5, (done.returncode, done.stdout, done.stderr)
-
-
-def test_editing_a_fenced_status_line_blocks(tmp_path):
-    """Both sides match `Status:`, and neither is the tracker's state line."""
-    ticket = committed_ticket(tmp_path)
-    ticket.write_text(FENCED_TICKET)
-    commit_all(tmp_path, "documented")
-    ticket.write_text(
-        FENCED_TICKET.replace(
-            "```markdown\n**Status:** ready-for-agent",
-            "```markdown\n**Status:** blocked",
-        )
-    )
-    done = run_frontier(tmp_path, "--local", "feat")
-    assert done.returncode == 5, (done.returncode, done.stdout, done.stderr)
-
-
-def test_deleting_a_fenced_status_line_blocks(tmp_path):
-    """A removal is located on the *old* side, so that side needs its fences.
-
-    The pure-deletion case is the one that pins it: an edit changes both sides
-    and the new-side check alone would catch it.
-    """
-    ticket = committed_ticket(tmp_path)
-    ticket.write_text(FENCED_TICKET)
-    commit_all(tmp_path, "documented")
-    ticket.write_text(
-        FENCED_TICKET.replace("```markdown\n**Status:** ready-for-agent\n",
-                              "```markdown\n")
-    )
-    done = run_frontier(tmp_path, "--local", "feat")
-    assert done.returncode == 5, (done.returncode, done.stdout, done.stderr)
-
-
-def test_a_real_claim_on_a_ticket_that_documents_the_convention(tmp_path):
-    """The narrowing must not cost the case the carve-out exists for.
-
-    The fenced quotations are ignored; the state line above them and the
-    `## Comments` heading appended below them are the real surfaces.
-    """
-    ticket = committed_ticket(tmp_path)
-    ticket.write_text(FENCED_TICKET)
-    commit_all(tmp_path, "documented")
-    # Only the *first* state line — the real one, above the fenced quotation.
-    ticket.write_text(
-        FENCED_TICKET.replace(
-            "**Status:** ready-for-agent", "**Status:** claimed (autopilot)", 1
-        ) + CLAIM_NOTE
-    )
-    done = run_frontier(tmp_path, "--local", "feat")
-    assert done.returncode == 0, (done.returncode, done.stdout, done.stderr)
-
-
-def test_a_comment_deleted_from_the_history_blocks(tmp_path):
-    """Comments *append*; removing one is rewriting history, not bookkeeping."""
-    ticket = committed_ticket(tmp_path)
-    ticket.write_text(TICKET + CLAIM_NOTE)
-    commit_all(tmp_path, "claim")
-    ticket.write_text(TICKET + CLAIM_NOTE.replace(
-        "Claimed by autopilot at HEAD on branch `autopilot/feat`.\n", ""
-    ))
-    done = run_frontier(tmp_path, "--local", "feat")
-    assert done.returncode == 5, (done.returncode, done.stdout, done.stderr)
-
-
-def test_a_substantive_ticket_edit_blocks(tmp_path):
-    """A human mid-edit in a ticket body is work in flight, same as source."""
-    ticket = committed_ticket(tmp_path)
-    ticket.write_text(
-        TICKET.replace("The body a human writes.", "Rewritten by hand.")
-    )
-    done = run_frontier(tmp_path, "--local", "feat")
-    assert done.returncode == 5, (done.returncode, done.stdout, done.stderr)
-
-
-def test_a_status_edit_carrying_a_body_edit_blocks(tmp_path):
-    """The whole delta must be bookkeeping — one stowaway line is enough."""
-    ticket = committed_ticket(tmp_path)
-    ticket.write_text(
-        TICKET
-        .replace("**Status:** ready-for-agent", "**Status:** claimed (autopilot)")
-        .replace("The body a human writes.", "Rewritten by hand.")
-    )
-    done = run_frontier(tmp_path, "--local", "feat")
-    assert done.returncode == 5, (done.returncode, done.stdout, done.stderr)
-
-
-def test_a_mode_change_on_a_ticket_is_not_bookkeeping(tmp_path):
-    """A delta of no lines at all is not a `Status:` delta either.
-
-    `git diff` reports a chmod as a header and zero changed lines, which reads
-    as "nothing that is not a Status line" unless emptiness is ruled out.
-    """
-    ticket = committed_ticket(tmp_path)
-    subprocess.run(
-        ["git", "update-index", "--chmod=+x", str(ticket.relative_to(tmp_path))],
-        cwd=str(tmp_path), check=True, capture_output=True,
-    )
-    done = run_frontier(tmp_path, "--local", "feat")
-    assert done.returncode == 5, (done.returncode, done.stdout, done.stderr)
-
-
-def test_an_untracked_ticket_file_blocks(tmp_path):
-    """`/to-tickets` writing a batch is new work, never autopilot's claim.
-
-    A file git has never seen has no delta to be `Status:`-only, and claiming
-    never creates one — so untracked tracker dirt is a human's, and blocks.
-    """
-    committed_ticket(tmp_path)
-    (tmp_path / ".scratch" / "feat" / "issues" / "03-c.md").write_text(TICKET)
-    done = run_frontier(tmp_path, "--local", "feat")
-    assert done.returncode == 5, (done.returncode, done.stdout, done.stderr)
-
-
 def test_a_clean_tree_runs(tmp_path):
     """Nothing uncommitted anywhere: the gate stays out of the way."""
     committed_ticket(tmp_path)
@@ -2168,34 +1873,95 @@ def test_a_clean_tree_runs(tmp_path):
     assert "working tree:" not in done.stdout, done.stdout
 
 
-def test_a_dirty_tree_refuses_with_its_own_exit_code(tmp_path):
-    """Not 3: there *is* work here, it is just not ours to take."""
-    ready_ticket(git_repo(tmp_path))
-    (tmp_path / "half_written.py").write_text("def unfinished(\n")
-    done = run_frontier(tmp_path, "--local", "feat")
-    assert done.returncode == 5, (done.returncode, done.stdout, done.stderr)
-
-
-def test_the_refusal_names_the_count_of_uncommitted_changes(tmp_path):
+def test_a_dirty_tree_still_reports_the_frontier_and_exits_0(tmp_path):
+    """The point of #17: dirt is reported, and changes nothing else."""
     committed_ticket(tmp_path)
-    for name in ("a.py", "b.py", "c.py"):
-        (tmp_path / name).write_text("x = 1\n")
-    done = run_frontier(tmp_path, "--local", "feat")
-    assert "3 uncommitted change(s)" in done.stderr, done.stderr
-
-
-def test_allow_dirty_downgrades_the_refusal_to_the_warning_it_printed_before(
-    tmp_path,
-):
-    ready_ticket(git_repo(tmp_path))
     (tmp_path / "half_written.py").write_text("def unfinished(\n")
-    done = run_frontier(tmp_path, "--local", "feat", "--allow-dirty")
-    assert done.returncode == 0, (done.returncode, done.stderr)
-    assert "work looks in flight here" in done.stdout, done.stdout
+    done = run_frontier(tmp_path, "--local", "feat")
+    assert done.returncode == 0, (done.returncode, done.stdout, done.stderr)
+    assert "FRONTIER  #1" in done.stdout, done.stdout
+    assert "# working tree: 1 uncommitted change(s)" in done.stdout, done.stdout
 
 
-def test_scan_still_skips_a_dirty_repo_rather_than_refusing(tmp_path):
-    """`--scan` is over many repos, so one in flight is a skip, not a stop."""
+def test_a_dirty_tree_does_not_change_the_empty_answer_either(tmp_path):
+    """Exit 3 on its own merits, not 5: the dirt is beside the point."""
+    local_tracker(git_repo(tmp_path), "feat",
+                  {"01-a.md": "# 01 — A\n\n**Status:** resolved\n"})
+    (tmp_path / "half_written.py").write_text("def unfinished(\n")
+    done = run_frontier(tmp_path, "--local", "feat")
+    assert done.returncode == 3, (done.returncode, done.stdout, done.stderr)
+
+
+def test_a_claimed_ticket_is_withheld_from_a_dirty_tree_frontier(tmp_path):
+    """The race protection that replaces the gate, against the dirt it faced.
+
+    Both tickets claimed, so nothing is workable and the answer is exit 3 —
+    on CLAIMED grounds, in a tree the gate would have refused outright.
+    """
+    committed_ticket(tmp_path)
+    issues = tmp_path / ".scratch" / "feat" / "issues"
+    for name in ("01-a.md", "02-b.md"):
+        (issues / name).write_text(claim((issues / name).read_text()))
+    (tmp_path / "half_written.py").write_text("def unfinished(\n")
+    done = run_frontier(tmp_path, "--local", "feat")
+    assert done.returncode == 3, (done.returncode, done.stdout, done.stderr)
+    assert statuses_printed(done.stdout) == ["CLAIMED", "CLAIMED"], done.stdout
+
+
+def gh_shim(root, issues):
+    """A `gh` on PATH answering the two calls `GitHubTracker` makes.
+
+    The issue list is the payload; every `gh api` call — the native
+    dependency lookups — answers with an empty list, so the edges are the
+    text ones and the statuses under test are the tracker's own.
+    """
+    bin_dir = root / "gh-bin"
+    bin_dir.mkdir()
+    shim = bin_dir / "gh"
+    shim.write_text(
+        "#!/bin/sh\n"
+        'if [ "$1" = "api" ]; then printf "[]"; exit 0; fi\n'
+        f"printf '%s' '{json.dumps(issues)}'\n"
+    )
+    shim.chmod(0o755)
+    return bin_dir
+
+
+def test_a_landed_ticket_is_withheld_from_a_dirty_tree_frontier(tmp_path):
+    """The other half: a commit names the ticket, so it is not workable.
+
+    LANDED is read off the commit log, so this needs a real repo with a real
+    commit — and the tree is left dirty, which is the whole point.
+    """
+    repo = git_repo(tmp_path / "repo")
+    (repo / "docs" / "agents").mkdir(parents=True)
+    (repo / "docs" / "agents" / "issue-tracker.md").write_text(
+        "# Issue tracker: GitHub\n"
+    )
+    commit_all(repo, "closes #7")
+    (repo / "half_written.py").write_text("def unfinished(\n")
+    ready = {"labels": [{"name": "ready-for-agent"}]}
+    bin_dir = gh_shim(tmp_path, [issue_row(number=7, **ready),
+                                 issue_row(number=8, **ready)])
+    env = {"PATH": f"{bin_dir}:{os.environ['PATH']}"}
+    done = run_frontier(repo, env=env)
+    assert done.returncode == 0, (done.returncode, done.stdout, done.stderr)
+    assert "# working tree: 1 uncommitted change(s)" in done.stdout, done.stdout
+    # #7 is withheld and #8 is not, so the frontier is the one the commit
+    # log did not already account for.
+    assert "FRONTIER  #8" in done.stdout, done.stdout
+    assert "LANDED    #7" in done.stdout, done.stdout
+
+
+def statuses_printed(out):
+    """The status column of every ticket row the text report printed."""
+    return [
+        line.split()[0] for line in out.splitlines()
+        if not line.startswith("#") and line.strip()
+    ]
+
+def test_scan_reports_a_dirty_repo_and_carries_on(tmp_path):
+    """The repo is named and read; its dirt changes nothing about the answer."""
     root = tmp_path / "root"
     repo = root / "repo-a"
     (repo / "docs" / "agents").mkdir(parents=True)
@@ -2207,26 +1973,6 @@ def test_scan_still_skips_a_dirty_repo_rather_than_refusing(tmp_path):
     done = run_frontier(repo, "--scan", "--roots", str(root))
     assert done.returncode == 3, (done.returncode, done.stdout, done.stderr)
     assert "repo-a" in done.stdout, done.stdout
-
-
-def test_only_tracker_paths_are_even_considered_bookkeeping(f, monkeypatch):
-    """The prefix is checked before the delta, so a lookalike never asks git."""
-    def explode(path):
-        raise AssertionError(f"consulted the delta of {path!r}")
-
-    monkeypatch.setattr(f, "bookkeeping_delta", explode)
-    for path in ("skills/autopilot/bin/frontier", "scratch_pad.py"):
-        # Not `.scratch/`-prefixed, however much the second reads like it.
-        assert not f.is_bookkeeping(f.Change(" M", path)), path
-
-
-def test_an_untracked_tracker_path_is_not_bookkeeping(f, monkeypatch):
-    """`??` has no delta to inspect, so the delta is never asked for."""
-    def explode(path):
-        raise AssertionError(f"consulted the delta of {path!r}")
-
-    monkeypatch.setattr(f, "bookkeeping_delta", explode)
-    assert not f.is_bookkeeping(f.Change("??", ".scratch/feat/issues/99-new.md"))
 
 
 def test_dirty_changes_reports_a_rename_by_its_new_name(f, tmp_path, monkeypatch):
@@ -2282,8 +2028,8 @@ def test_dirty_changes_reports_an_untracked_directory_with_its_slash(
 ):
     """Porcelain collapses an untracked tree to one entry ending in `/`.
 
-    The trailing slash is what makes `.scratch/` match `TRACKER_PREFIX`, so
-    stripping it would silently widen or narrow the carve-out.
+    One entry, so one change — the count says how many records git reported,
+    not how many files are under the directory.
     """
     git_repo(tmp_path)
     (tmp_path / "newdir").mkdir()
@@ -2291,26 +2037,6 @@ def test_dirty_changes_reports_an_untracked_directory_with_its_slash(
     monkeypatch.chdir(tmp_path)
     assert [c.path for c in f.dirty_changes()] == ["newdir/"]
     assert [c.status for c in f.dirty_changes()] == ["??"]
-
-
-def test_a_non_ascii_source_path_still_blocks(tmp_path):
-    """The escape leak erred toward refusing; the fix must not reverse that."""
-    committed_ticket(tmp_path)
-    (tmp_path / "café.py").write_text("def unfinished(\n")
-    done = run_frontier(tmp_path, "--local", "feat")
-    assert done.returncode == 5, (done.returncode, done.stdout, done.stderr)
-
-
-def test_a_renamed_ticket_file_is_not_bookkeeping(tmp_path):
-    """A rename is not a `Status:` delta, whatever the two halves contain."""
-    committed_ticket(tmp_path)
-    issues = tmp_path / ".scratch" / "feat" / "issues"
-    subprocess.run(
-        ["git", "mv", "01-a.md", "01-renamed.md"],
-        cwd=str(issues), check=True, capture_output=True,
-    )
-    done = run_frontier(tmp_path, "--local", "feat")
-    assert done.returncode == 5, (done.returncode, done.stdout, done.stderr)
 
 
 # --------------------------------------------------------------------------- #
@@ -2323,9 +2049,13 @@ def test_a_renamed_ticket_file_is_not_bookkeeping(tmp_path):
 
 
 def test_every_documented_exit_code_is_named(f):
-    assert (f.EXIT_OK, f.EXIT_USAGE, f.EXIT_EMPTY, f.EXIT_TRACKER, f.EXIT_DIRTY) == (
-        0, 2, 3, 4, 5,
+    assert (f.EXIT_OK, f.EXIT_USAGE, f.EXIT_EMPTY, f.EXIT_TRACKER) == (
+        0, 2, 3, 4,
     )
+    # 5 was the dirty-tree refusal (#17). It is retired, not renumbered: a
+    # driver still testing for it has to see a code nothing emits, rather
+    # than a different outcome wearing its number.
+    assert 5 not in [v for v in vars(f).values() if isinstance(v, int)]
 
 
 def test_an_empty_local_name_exits_with_the_usage_code(f, tmp_path):
@@ -2336,87 +2066,39 @@ def test_an_empty_local_name_exits_with_the_usage_code(f, tmp_path):
 def test_dirty_changes_is_empty_where_there_is_no_git_repo_at_all(
     f, tmp_path, monkeypatch
 ):
-    """The gate must not fire outside a repo, and git failing looks the same."""
+    """Nothing to count outside a repo, and git failing looks the same."""
     monkeypatch.chdir(tmp_path)
     assert f.dirty_changes() == []
 
 
 # --------------------------------------------------------------------------- #
-# One run, one definition of dirt
+# One run, one count of dirt
 # --------------------------------------------------------------------------- #
 #
-# The gate and the report used to read the tree separately: the gate filtered
-# `.scratch/` out, the report did not. So a tree dirty only in the tracker —
-# which is exactly what claiming a ticket leaves behind — produced a run that
-# exited 0 having declared the tree clean, and printed "work looks in flight
-# here" underneath it. Autopilot's own skill tells the driver to skip a repo
-# whose tree is dirty, so the two answers landed in the same consumer.
-#
-# These pin that the exit code and the printed figures agree, that the
-# bookkeeping half is still reported but labelled as not blocking, and that
-# `--json`'s fields mean what the text says.
+# The two-count split (`dirty_files` / `dirty_tracker_files`) existed to
+# separate blocking dirt from the bookkeeping the gate waved through. With
+# nothing blocking, the distinction carries no decision, so there is one count
+# and it counts everything git names — a tracker file included. These pin that
+# the text and `--json` report the same figure.
 
 
-def test_tracker_only_dirt_does_not_report_work_in_flight(tmp_path):
-    """The run that exits 0 must not also say a session is mid-ticket here."""
-    claimed_ticket(tmp_path)
-    done = run_frontier(tmp_path, "--local", "feat")
-    assert done.returncode == 0, (done.returncode, done.stdout, done.stderr)
-    assert "work looks in flight" not in done.stdout, done.stdout
-
-
-def test_tracker_only_dirt_is_still_reported_as_bookkeeping(tmp_path):
-    """Nothing is hidden — the bookkeeping is named as what it is."""
-    claimed_ticket(tmp_path)
-    done = run_frontier(tmp_path, "--local", "feat")
-    assert "1 uncommitted change(s) in .scratch/ ticket bookkeeping" in done.stdout
-    assert "does not block a run" in done.stdout, done.stdout
-
-
-def test_source_dirt_is_labelled_as_source_and_blocks(tmp_path):
-    claimed_ticket(tmp_path)
-    (tmp_path / "half_written.py").write_text("def unfinished(\n")
-    blocked = run_frontier(tmp_path, "--local", "feat")
-    assert blocked.returncode == 5, (blocked.returncode, blocked.stderr)
-    assert "1 uncommitted change(s) in source" in blocked.stderr, blocked.stderr
-
-    forced = run_frontier(tmp_path, "--local", "feat", "--allow-dirty")
-    assert forced.returncode == 0, (forced.returncode, forced.stderr)
-    assert "1 uncommitted change(s) in source" in forced.stdout, forced.stdout
-    assert "work looks in flight here" in forced.stdout, forced.stdout
-    # Both halves, each saying which it is, in the same footer.
-    assert "1 uncommitted change(s) in .scratch/ ticket bookkeeping" in forced.stdout
-
-
-def test_json_dirty_files_is_the_source_count_and_agrees_with_the_text(tmp_path):
-    """`dirty_files` is the figure the gate refuses on, nothing wider."""
+def test_json_dirty_files_counts_everything_and_agrees_with_the_text(tmp_path):
+    """One count, tracker dirt included: no path is exempt from being seen."""
     claimed_ticket(tmp_path)
     for name in ("a.py", "b.py"):
         (tmp_path / name).write_text("x = 1\n")
-    done = run_frontier(tmp_path, "--local", "feat", "--allow-dirty", "--json")
-    assert done.returncode == 0, (done.returncode, done.stderr)
-    payload = json.loads(done.stdout)
-    assert payload["dirty_files"] == 2, payload
-    assert payload["dirty_tracker_files"] == 1, payload
-
-    text = run_frontier(tmp_path, "--local", "feat", "--allow-dirty")
-    assert (
-        f"{payload['dirty_files']} uncommitted change(s) in source" in text.stdout
-    ), text.stdout
-    assert (
-        f"{payload['dirty_tracker_files']} uncommitted change(s) in "
-        f".scratch/ ticket bookkeeping" in text.stdout
-    ), text.stdout
-
-
-def test_json_dirty_files_is_zero_when_only_the_tracker_is_dirty(tmp_path):
-    """The exit code says clean, so the field a consumer gates on must too."""
-    claimed_ticket(tmp_path)
     done = run_frontier(tmp_path, "--local", "feat", "--json")
     assert done.returncode == 0, (done.returncode, done.stderr)
     payload = json.loads(done.stdout)
-    assert payload["dirty_files"] == 0, payload
-    assert payload["dirty_tracker_files"] == 1, payload
+    # Two source files and the claimed ticket, which no longer gets a pass.
+    assert payload["dirty_files"] == 3, payload
+    assert "dirty_tracker_files" not in payload, payload
+
+    text = run_frontier(tmp_path, "--local", "feat")
+    assert (
+        f"# working tree: {payload['dirty_files']} uncommitted change(s)"
+        in text.stdout
+    ), text.stdout
 
 
 def git_shim(root):
@@ -2436,16 +2118,15 @@ def git_shim(root):
     return bin_dir, log
 
 
-def test_the_tree_is_read_once_and_each_tracker_change_inspected_once(tmp_path):
-    """One `git status` for the run, and one delta reading per dirty ticket.
+def test_the_tree_is_read_once_and_no_delta_is_inspected(tmp_path):
+    """One `git status` for the run, and no per-path questions at all.
 
     Two readings of the tree are how the two answers diverged in the first
-    place, so the status call is pinned at exactly one. It is *not* one
-    subprocess: a dirty tracker file is then asked for its own delta, which is
-    per-path and cannot be folded in. The fixture is a real claim in a
-    committed tracker so that path actually runs — with the ticket left
-    untracked, `bookkeeping_delta` never fires and the extra calls the shim
-    would have logged are the ones this test exists to describe.
+    place, so the status call is still pinned at exactly one. The `diff` and
+    `show` calls are what the bookkeeping classification cost — one pair per
+    dirty tracker file, on every run, to decide something nothing now asks.
+    The fixture is a real claim in a committed tracker, which is exactly the
+    input that used to provoke them.
     """
     repo = tmp_path / "repo"
     repo.mkdir()
@@ -2454,21 +2135,16 @@ def test_the_tree_is_read_once_and_each_tracker_change_inspected_once(tmp_path):
     bin_dir, log = git_shim(tmp_path)
     env = {**os.environ, "PATH": f"{bin_dir}:{os.environ['PATH']}"}
     done = subprocess.run(
-        [sys.executable, str(FRONTIER), "--local", "feat", "--allow-dirty"],
+        [sys.executable, str(FRONTIER), "--local", "feat"],
         cwd=str(repo), capture_output=True, text=True, env=env,
     )
     assert done.returncode == 0, (done.returncode, done.stderr)
     calls = [line for line in log.read_text().splitlines() if line.strip()]
-    ticket = ".scratch/feat/issues/01-a.md"
     assert [c for c in calls if "status --porcelain" in c] == [
         "status --porcelain -z"
     ], calls
-    assert [c for c in calls if c.startswith("diff ")] == [
-        f"diff -U0 HEAD -- {ticket}"
-    ], calls
-    assert [c for c in calls if c.startswith("show ")] == [
-        f"show HEAD:{ticket}"
-    ], calls
+    assert [c for c in calls if c.startswith("diff ")] == [], calls
+    assert [c for c in calls if c.startswith("show ")] == [], calls
 
 
 # --------------------------------------------------------------------------- #
@@ -2478,9 +2154,8 @@ def test_the_tree_is_read_once_and_each_tracker_change_inspected_once(tmp_path):
 # The docs used to restate the flags because `--help` printed bare names, so
 # the one-command lookup `writing-for-agents` points at did not answer and the
 # prose had to. These pin that it answers: every flag documented, the exit-code
-# set present, and the two facts nobody can guess — that `--local` takes a
-# feature directory under `.scratch/`, and that `--allow-dirty` asserts the
-# dirt is the caller's own — said out loud.
+# set present, and the fact nobody can guess — that `--local` takes a feature
+# directory under `.scratch/` — said out loud.
 
 
 def test_no_flag_reaches_the_cli_without_a_help_string(f):
@@ -2511,16 +2186,18 @@ def test_the_docstring_keeps_no_flag_list_of_its_own(f):
 def test_help_names_every_exit_code_the_docstring_documents(f):
     """The epilog is the docstring's exit-code set, not a retyping of it."""
     text = f.build_parser().format_help()
-    for code in (f.EXIT_OK, f.EXIT_USAGE, f.EXIT_EMPTY, f.EXIT_TRACKER,
-                 f.EXIT_DIRTY):
+    for code in (f.EXIT_OK, f.EXIT_USAGE, f.EXIT_EMPTY, f.EXIT_TRACKER):
         assert re.search(rf"^\s+{code}\s+\S", text, re.MULTILINE), text
+    # Retired with the gate (#17), and removed from `--help` by removing it
+    # from the docstring the epilog is parsed out of.
+    assert not re.search(r"^\s+5\s+\S", text, re.MULTILINE), text
 
 
-def test_help_states_what_local_takes_and_what_allow_dirty_asserts(f):
-    """The two non-obvious flags, the ones #09 found only the prose held."""
+def test_help_states_what_local_takes(f):
+    """The non-obvious flag, the one #09 found only the prose held."""
     entries = help_entries(f.build_parser().format_help())
     assert ".scratch/" in entries["--local"], entries["--local"]
-    assert "your" in entries["--allow-dirty"], entries["--allow-dirty"]
+    assert "--allow-dirty" not in entries, sorted(entries)
 
 
 def help_entries(text):

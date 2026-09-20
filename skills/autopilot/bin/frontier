@@ -9,23 +9,21 @@ one local markdown tracker, or a scan of every configured repo. `--help` is
 the flag list — what each one takes and does — so this docstring holds only
 what a flag list cannot say.
 
+A dirty working tree is reported, never refused. Uncommitted changes are the
+resting state of a repo under development, and these skills exist to *upgrade*
+repos — so dirt is information and never changes an exit code in any mode.
+What keeps a run out of someone else's session is CLAIMED and LANDED: the
+tracker's own claim (a GitHub assignee, or `Status: claimed` locally) and a
+commit naming a ticket both withhold it from the frontier.
+
 `--json` renders any scope rather than being one. It reports the working tree
-as two counts, matching the two lines the text report prints: `dirty_files` is
-uncommitted changes **in source** — the figure the dirty gate refuses on, so a
-non-zero one with exit 0 means `--allow-dirty` — and `dirty_tracker_files` is
-the one kind of dirt waved through: a delta in a committed file under
-`.scratch/` confined to the `Status:` line and content appended under a
-`## Comments` heading, which is all autopilot's own claim ever writes. Every
-other change under the tracker — a hand-edited ticket body, a fresh
-`/to-tickets` file — counts as blocking (see `is_bookkeeping`).
+as the one count the text report prints: `dirty_files`, every uncommitted
+change git names, or `dirty` per repo under `--scan`.
 
 Exit codes: 0 frontier non-empty · 2 usage error · 3 nothing workable ·
-4 tracker unreadable · 5 working tree dirty. 3 is an answer rather than a
-failure, so it explains itself on stdout with no error prefix, whichever of
-its paths produced it (see `nothing_to_do`). 5 is the single-scope modes'
-refusal (see `refuse_if_dirty`); `--scan` instead reports the dirty repo and
-carries on with the rest, and `--allow-dirty` downgrades the refusal to that
-same warning. 2 is argparse's own: an empty `--local` or `--roots` value is
+4 tracker unreadable. 3 is an answer rather than a failure, so it explains
+itself on stdout with no error prefix, whichever of its paths produced it (see
+`nothing_to_do`). 2 is argparse's own: an empty `--local` or `--roots` value is
 refused at parse time rather than read as "not given" (see `feature_name` and
 `scan_roots`).
 """
@@ -50,18 +48,15 @@ MAP_LABEL = "wayfinder:map"
 TYPE_PREFIX = "wayfinder:"
 
 # The exit codes, all of them, because they are the whole contract `frontier`
-# has with a driver that reads `$?` rather than stdout. `EXIT_DIRTY` was named
-# and its siblings were not, which read as if only one of them were load-
-# bearing; each is. `EXIT_USAGE` is argparse's own — named here so the set is
-# complete and pinned by a test, not because this module raises it directly.
+# has with a driver that reads `$?` rather than stdout. `EXIT_USAGE` is
+# argparse's own — named here so the set is complete and pinned by a test, not
+# because this module raises it directly. 5 was a dirty working tree and is
+# retired, not renumbered: a driver that still tests for it sees a code this
+# program no longer emits rather than a different outcome wearing its number.
 EXIT_OK = 0
 EXIT_USAGE = 2
 EXIT_EMPTY = 3
 EXIT_TRACKER = 4
-# Refusing to drive into someone's session is its own outcome: a caller has to
-# tell "no work here" and "tracker unreadable" from "there is work here, but
-# not yours to take".
-EXIT_DIRTY = 5
 
 
 class _TicketBase(TypedDict):
@@ -453,66 +448,16 @@ def landed_refs(limit: int = 300, known_issues: set[int] | None = None) -> set[i
     return refs
 
 
-# Everything the local tracker writes lives under here. Claiming a ticket edits
-# a file in it, so *part* of a tree dirty in the tracker is autopilot's own
-# bookkeeping rather than a human mid-edit — see `is_bookkeeping`, which says
-# which part.
-TRACKER_PREFIX = ".scratch/"
-
-# A ticket's state line, as the local tracker writes it: `**Status:** claimed
-# (autopilot)`, with the markdown emphasis optional because `LocalTracker`
-# reads it either way.
-#
-# The emphasis markers have to sit *against* the word. `[*_]{0,2}\s*Status:`
-# also matched `* Status: ...`, which is not a state line at all but a list
-# bullet in the body — so any body line a human began with that bullet was
-# waved through as bookkeeping.
-#
-# `^ {0,3}` rather than `^\s*` is how an indented code block is handled: four
-# spaces of indent is what makes a block a code block, and an ATX heading or a
-# tracker state line is never indented that far. That is a rule about the
-# line, needing no block-level parse, and it errs toward refusing — a `Status:`
-# line inside an indented block now blocks instead of exempting.
-STATUS_LINE = re.compile(r"^ {0,3}(?:\*{1,2}|_{1,2})?Status:", re.IGNORECASE)
-
-# The other half of the tracker's bookkeeping surface. `issue-tracker.md`, the
-# local-tracker contract, names exactly two places the tracker itself writes:
-# "Triage state is recorded as a `Status:` line near the top of each issue
-# file" and "Comments and conversation history append to the bottom of the
-# file under a `## Comments` heading". Everything else in the file is the
-# work. A claim writes both — the state line and, per `SKILL.md`'s **Drive**
-# step, a note carrying the mandated triage disclaimer — so exempting only
-# the first left autopilot's own claim blocking autopilot's next run.
-COMMENTS_HEADING = re.compile(r"^ {0,3}#{2,}\s+Comments\s*$", re.IGNORECASE)
-
-# A fenced code block's delimiter, per CommonMark: three or more backticks or
-# tildes, indented at most three spaces, optionally followed by an info string.
-# Headings and state lines quoted *inside* such a block are prose about the
-# convention, not the convention — and this repo's own tickets are full of
-# them, so reading one as a real heading exempted every later addition in the
-# file.
-FENCE_DELIMITER = re.compile(r"^ {0,3}(?P<fence>`{3,}|~{3,})(?P<info>.*)$")
-
-# Where each side of a hunk starts: `@@ -12,0 +13,4 @@`. Both sides are kept
-# because a removed line is located on the old side, and deciding whether it
-# sits in a code fence means knowing where it was.
-HUNK_HEADER = re.compile(r"^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@")
-
-
 class Change(NamedTuple):
     """One path `git status` reports as changed, with its status letters.
 
-    The letters are kept rather than dropped because the carve-out below
-    turns on them: a modified file has a delta that can be inspected, and an
-    untracked one — by definition — does not.
+    The letters are kept rather than dropped because `dirty_changes` reads
+    them: `R` and `C` are what say a record spends a second field on a path
+    that is not a path on disk.
     """
 
     status: str
     path: str
-
-    @property
-    def untracked(self) -> bool:
-        return self.status == "??"
 
 
 def git_output(args: list[str]) -> str | None:
@@ -534,8 +479,8 @@ def dirty_changes() -> list[Change]:
     """What `git status` reports as changed, relative to the repo root.
 
     Empty when git fails — which is also exactly how a directory that is no
-    git repo at all looks. `frontier` runs from arbitrary places, and the
-    absence of a repo is not a reason to refuse anything.
+    git repo at all looks. `frontier` runs from arbitrary places, and a
+    directory that is no repo simply has nothing uncommitted to count.
 
     `--porcelain -z` rather than the default line format, so the parsing is
     exact rather than lucky. `-z` turns off git's C-style quoting, so a path
@@ -561,273 +506,6 @@ def dirty_changes() -> list[Change]:
         skip_original = "R" in status or "C" in status
         changes.append(Change(status, path))
     return changes
-
-
-def fenced_lines(lines: list[str]) -> frozenset[int]:
-    """1-based numbers of the lines a fenced code block spans, delimiters
-    included.
-
-    CommonMark's rules, as far as they can change an answer here: a fence
-    opens on three or more backticks or tildes and closes on the same
-    character, at least as long, with nothing after it. A backtick fence's
-    info string may not itself contain a backtick, so an inline ``` `x` ``
-    span never opens a block.
-
-    A fence that is never closed runs to the end of the file. That is both
-    what CommonMark says and the reading that refuses more: everything below
-    an unterminated fence is code, so no heading or state line down there is
-    real.
-    """
-    fenced = set()
-    open_char, open_length = "", 0
-    for number, line in enumerate(lines, 1):
-        delimiter = FENCE_DELIMITER.match(line)
-        if delimiter:
-            fence, info = delimiter.group("fence"), delimiter.group("info")
-            if not open_char:
-                if fence[0] == "`" and "`" in info:
-                    continue
-                open_char, open_length = fence[0], len(fence)
-                fenced.add(number)
-                continue
-            if (fence[0] == open_char and len(fence) >= open_length
-                    and not info.strip()):
-                fenced.add(number)
-                open_char, open_length = "", 0
-                continue
-        if open_char:
-            fenced.add(number)
-    return frozenset(fenced)
-
-
-def comments_start(lines: list[str], fenced: frozenset[int]) -> int | None:
-    """1-based line where a ticket's comments section begins, or `None`.
-
-    Taken from the working tree, which is the new side of the `git diff HEAD`
-    below — so a line number from that diff can be compared against it. A file
-    with no heading answers `None`, which narrows the carve-out back to the
-    `Status:` line alone rather than widening it.
-
-    A heading inside a code fence is not a heading: `issue-tracker.md` and
-    every ticket that documents the tracker convention quote `## Comments` in
-    a fenced block, and taking one of those for the real thing exempts every
-    addition below it — a new acceptance criterion, a rewired `Blocked by:`.
-
-    The section begins at the blank line separating it from the body, not at
-    the heading itself. A ticket with no comments yet gets its heading *and*
-    that separator in the same append, and a first comment that had to block
-    would leave the defect this fixes half-unfixed. The walk back stops at the
-    first non-blank line, so a body edit never falls inside.
-    """
-    for index, line in enumerate(lines):
-        if index + 1 in fenced or not COMMENTS_HEADING.match(line):
-            continue
-        while index and not lines[index - 1].strip():
-            index -= 1
-        return index + 1
-    return None
-
-
-def read_lines(path: str) -> list[str]:
-    """`path`'s working-tree lines, or none at all when it cannot be read."""
-    try:
-        with open(path, encoding="utf-8", errors="replace") as handle:
-            return handle.read().splitlines()
-    except OSError:
-        return []
-
-
-class Surface(NamedTuple):
-    """Where one ticket's bookkeeping surfaces sit, on both sides of a delta.
-
-    Both sides, because a changed line is located on the side it exists on: an
-    addition by its new-side number, a removal by its old-side one. Asking
-    only the working tree whether a removed line was fenced would answer about
-    whatever now occupies that number.
-    """
-
-    comments_at: int
-    new_fenced: frozenset[int]
-    old_fenced: frozenset[int]
-
-    @classmethod
-    def read(cls, path: str) -> Surface:
-        """The working tree for the new side, `HEAD` for the old one.
-
-        `git show` failing — no such path at `HEAD`, an unborn HEAD — leaves
-        the old side with no fences, which can only make a removal *less*
-        exempt than the truth.
-        """
-        new_lines = read_lines(path)
-        new_fenced = fenced_lines(new_lines)
-        # No heading is a line number no addition can reach, so the rule
-        # collapses to `Status:`-only without a second branch downstream.
-        at = comments_start(new_lines, new_fenced) or sys.maxsize
-        old = git_output(["show", f"HEAD:{path}"])
-        return cls(at, new_fenced, fenced_lines(old.splitlines() if old else []))
-
-
-def is_bookkeeping_line(sign: str, text: str, old_line: int, new_line: int,
-                        surface: Surface) -> bool:
-    """Whether one changed diff line stays inside the bookkeeping surface.
-
-    Under `## Comments`, only additions — the contract says comments *append*,
-    so a line removed from there is someone rewriting history, not the tracker
-    doing its job. An addition there is exempt whatever it says, fenced or
-    not: a comment may legitimately quote code.
-
-    Otherwise a `Status:` line either way, since rewriting state replaces it
-    and the removal is as much bookkeeping as the addition — but only outside
-    a code fence. A fenced `**Status:** ready-for-agent` is a ticket
-    *documenting* the convention, and editing one changes the work.
-    """
-    if sign == "+" and new_line >= surface.comments_at:
-        return True
-    if not STATUS_LINE.match(text):
-        return False
-    if sign == "+":
-        return new_line not in surface.new_fenced
-    return old_line not in surface.old_fenced
-
-
-def bookkeeping_delta(path: str) -> bool:
-    """True when `path`'s delta stays within the tracker's bookkeeping surface.
-
-    That surface is the `Status:` line and content appended under a
-    `## Comments` heading — the two places `docs/agents/issue-tracker.md` says
-    the tracker itself writes. Anything else the delta touches — the title,
-    `Blocked by:`, acceptance criteria, any other section — is the work, and
-    one such line is enough to make the whole delta substantive.
-
-    `git diff -U0 HEAD` so staged and unstaged edits are one question — a
-    claim that has been `git add`ed is the same bookkeeping as one that has
-    not. `False` when git cannot answer (an unborn HEAD has no committed
-    state to be a delta from), which errs toward refusing.
-
-    Only lines after the first `@@` are read. The header's own `---`/`+++`
-    lines are indistinguishable from a removed line whose text starts `--`,
-    and guessing wrong there would exempt a body edit.
-    """
-    diff = git_output(["diff", "-U0", "HEAD", "--", path])
-    if diff is None:
-        return False
-    surface = Surface.read(path)
-    changed = 0
-    old_line = new_line = 0
-    in_hunk = False
-    for line in diff.splitlines():
-        header = HUNK_HEADER.match(line)
-        if header:
-            old_line, new_line = int(header.group(1)), int(header.group(2))
-            in_hunk = True
-            continue
-        if not in_hunk or not line.startswith(("+", "-")):
-            continue
-        changed += 1
-        if not is_bookkeeping_line(line[0], line[1:], old_line, new_line,
-                                   surface):
-            return False
-        # A line occupies a number only on the side it exists on. The old-side
-        # advance is defensive rather than observable: within one -U0 hunk the
-        # removals are contiguous in the old file, so their fenced-ness can
-        # only differ if a delimiter sits among them — and a delimiter is
-        # neither a Status: line nor an addition, so it blocks on its own.
-        if line.startswith("+"):
-            new_line += 1
-        else:
-            old_line += 1
-    # A delta of no lines at all — a mode change — is not bookkeeping either.
-    return changed > 0
-
-
-def is_bookkeeping(change: Change) -> bool:
-    """Whether this change is autopilot's own ticket bookkeeping.
-
-    Claiming a ticket rewrites the `Status:` line of one committed tracker
-    file and appends a note under its `## Comments` heading — the tracker's
-    two bookkeeping surfaces per `docs/agents/issue-tracker.md`, and the whole
-    of what the gate may wave through. The directory-wide carve-out this
-    replaces also covered a human hand-editing a ticket body and `/to-tickets`
-    writing a batch — in-flight work the gate exists to notice.
-
-    An untracked path is never bookkeeping: a file git has never seen has no
-    delta to inspect, and a claim never creates one. So a new ticket file
-    blocks, which is the direction to be wrong in — `--allow-dirty` is one
-    flag away, and a run driven into someone's half-written batch is not.
-
-    Claiming the file the run is *about to* claim would be narrower still, but
-    `frontier` computes the frontier and never claims, so it cannot know which
-    file that is.
-    """
-    return (
-        change.path.startswith(TRACKER_PREFIX)
-        and not change.untracked
-        and bookkeeping_delta(change.path)
-    )
-
-
-class Dirt(NamedTuple):
-    """One run's single reading of the working tree, split by what it means.
-
-    `git status` is asked two different questions here and they have different
-    answers: the gate asks "is a human mid-edit in source?", the report asks
-    "is anything uncommitted?". Answering both with one number is what let a
-    run declare the tree clean, drive on, and print "work looks in flight" in
-    the same breath. So the reading is taken once, kept in halves, and every
-    place that prints a half says which half it is.
-
-    The halves are complements by construction — `blocking` is whatever
-    `is_bookkeeping` did not claim — so the two can never disagree about a
-    path or double-count one.
-    """
-
-    blocking: list[str]
-    tracker: list[str]
-
-    @classmethod
-    def read(cls) -> Dirt:
-        """Read the working tree once, for the whole run.
-
-        One `git status` — the reading whose duplication is what let the two
-        answers diverge. Not one subprocess: each changed tracker path is then
-        asked for its own delta (`git diff -U0 HEAD --` and `git show HEAD:`),
-        which is per-path by nature and cannot be folded into the status call.
-        """
-        changes = dirty_changes()
-        tracker = [c.path for c in changes if is_bookkeeping(c)]
-        exempt = set(tracker)
-        return cls([c.path for c in changes if c.path not in exempt], tracker)
-
-
-def dirt_label(count: int, *, tracker: bool) -> str:
-    """A count of dirt that says, in words, which dirt it counted.
-
-    Blocking dirt and bookkeeping dirt are both legitimate things to report
-    and mean opposite things for whether a run may proceed, so a reader must
-    be able to tell them apart without knowing that `.scratch/` is carved out.
-    """
-    where = f"{TRACKER_PREFIX} ticket bookkeeping" if tracker else "source"
-    return f"{count} uncommitted change(s) in {where}"
-
-
-def refuse_if_dirty(allow_dirty: bool, dirt: Dirt) -> None:
-    """Stop a single-scope run before it drives into someone else's session.
-
-    A dirty tree means work is in flight in this repo, and `frontier` is what
-    autopilot consults to decide what to drive — so driving anyway races a
-    human. `--scan` never calls this: a run over many repos reports the dirty
-    one as in flight and carries on with the rest, which is the right move
-    there and the wrong one when the run was scoped to this repo alone.
-
-    `--allow-dirty` downgrades the refusal to the trailing warning it has
-    always printed, for the caller who knows the dirt is theirs.
-    """
-    if allow_dirty:
-        return
-    if dirt.blocking:
-        die(f"working tree has {dirt_label(len(dirt.blocking), tracker=False)}"
-            f" — work looks in flight here. Commit, stash, or re-run with "
-            f"--allow-dirty.", EXIT_DIRTY)
 
 
 class Deps:
@@ -1312,9 +990,7 @@ def scan_repo(repo: str, label: str) -> dict:
             entry["note"] = f"tracker unreadable: {err}"
             return entry
 
-        repo_dirt = Dirt.read()
-        entry["dirty"] = len(repo_dirt.blocking)
-        entry["dirty_tracker"] = len(repo_dirt.tracker)
+        entry["dirty"] = len(dirty_changes())
 
         # `taken`, not `claimed`: CLAIMED is one of the five statuses a ticket
         # can have, and these are ids an earlier scope in this repo covered —
@@ -1355,7 +1031,7 @@ def scan_headline(repo_entry: dict) -> str:
     """One repo's heading: what tracker it has, and what is off about it.
 
     Everything the repo reports about *itself* rather than about a ticket hangs
-    here — the two dirt readings, and a tracker that had to degrade. The
+    here — how much is uncommitted, and a tracker that had to degrade. The
     warning reuses `print_frontier`'s word so the two reports say the same
     thing in the same way; a scan is the mode where it matters most, being
     unattended and read by autopilot's driver.
@@ -1374,10 +1050,7 @@ def scan_headline(repo_entry: dict) -> str:
         return f"## {name}  ({repo_entry.get('note', 'nothing open')})"
     parts = [f"## {name}  [{repo_entry['tracker']}]"]
     if repo_entry.get("dirty"):
-        parts.append(f"  — {dirt_label(repo_entry['dirty'], tracker=False)}, "
-                     f"work in flight")
-    if repo_entry.get("dirty_tracker"):
-        parts.append(f"  — {dirt_label(repo_entry['dirty_tracker'], tracker=True)}")
+        parts.append(f"  — {repo_entry['dirty']} uncommitted change(s)")
     if repo_entry.get("warning"):
         parts.append(f"  — WARNING: {repo_entry['warning']}")
     return "".join(parts)
@@ -1672,10 +1345,8 @@ def run(args: argparse.Namespace) -> int:
         roots = DEFAULT_ROOTS if args.roots is None else args.roots
         return scan(roots, args.label, args.as_json)
 
-    # One reading of the tree for the whole run: the gate and the report
-    # must not be able to disagree about what is dirty (see `Dirt`).
-    dirt = Dirt.read()
-    refuse_if_dirty(args.allow_dirty, dirt)
+    # One reading of the tree for the whole run, reported and nothing more.
+    dirt = dirty_changes()
 
     # Presence, not truth, in both directions: `--local ""` never reaches
     # here (`feature_name` refuses it), and any name that does is local mode.
@@ -1704,14 +1375,10 @@ def run(args: argparse.Namespace) -> int:
     if args.as_json:
         payload = {
             "scope": title,
-            # `dirty_files` is the blocking count — uncommitted
-            # changes in source, the same figure the gate refuses
-            # on and the text reports as work in flight. Dirt
-            # confined to the tracker is counted separately in
-            # `dirty_tracker_files`: it is autopilot's own
-            # bookkeeping and never blocks a run.
-            "dirty_files": len(dirt.blocking),
-            "dirty_tracker_files": len(dirt.tracker),
+            # Every uncommitted change git names, the same figure the
+            # text report prints. It is information for the reader, not a
+            # gate: nothing here turns on it.
+            "dirty_files": len(dirt),
             **found.buckets,
             "excluded_parents": sorted(found.excluded),
         }
@@ -1738,7 +1405,7 @@ def run(args: argparse.Namespace) -> int:
 
 
 def print_frontier(
-    title: str, found: Classified, tracker: Tracker, dirt: Dirt
+    title: str, found: Classified, tracker: Tracker, dirt: list[Change]
 ) -> None:
     print(f"# scope: {title}")
     for row in found.ordered:
@@ -1765,22 +1432,15 @@ def print_frontier(
     print_dirt(dirt)
 
 
-def print_dirt(dirt: Dirt) -> None:
-    """Report both readings of the tree, each saying which one it is.
+def print_dirt(dirt: list[Change]) -> None:
+    """Say how much is uncommitted, and nothing about what it means.
 
-    Only the first line is the one the exit code agrees with: dirt in source
-    is what the gate refuses on, so a run that prints it and still exits 0 was
-    let through by `--allow-dirty`. The second line exists so that bookkeeping
-    dirt is not hidden either, and says in words that it does not block.
+    The count is context for whoever reads the frontier — it is not a verdict,
+    and the exit code above it does not depend on it. A clean tree says
+    nothing at all rather than printing a zero.
     """
-    if dirt.blocking:
-        print(f"# working tree: "
-              f"{dirt_label(len(dirt.blocking), tracker=False)} — "
-              f"work looks in flight here")
-    if dirt.tracker:
-        print(f"# working tree: "
-              f"{dirt_label(len(dirt.tracker), tracker=True)} — "
-              f"autopilot's own, does not block a run")
+    if dirt:
+        print(f"# working tree: {len(dirt)} uncommitted change(s)")
 
 
 def feature_name(value: str) -> str:
@@ -1885,8 +1545,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--scan", action="store_true",
         help="scan every configured repo under the scan roots instead of one "
-             "tracker; a dirty repo is reported and skipped rather than "
-             "refused",
+             "tracker",
     )
     parser.add_argument(
         "--roots", type=scan_roots,
@@ -1896,12 +1555,6 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--json", action="store_true", dest="as_json",
         help="print the report as JSON instead of text",
-    )
-    parser.add_argument(
-        "--allow-dirty", action="store_true",
-        help="drive even though the working tree is dirty, asserting the "
-             "uncommitted changes are your own and not a human session's; "
-             "without it the single-scope modes refuse with exit 5",
     )
     return parser
 

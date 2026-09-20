@@ -77,10 +77,18 @@ the review again is cheap, and a wrong approval is not.
 3. **The seam is real, not hypothetical.** `/codebase-design`: *"One adapter
    means a hypothetical seam. Two adapters means a real one. Don't introduce a
    seam unless something actually varies across it."* *Evidence:* two or more
-   existing adapters at the seam, each named by its file — a shape reality
-   already chose. *Miss:* one adapter, none, or a **new** seam proposed. A new
-   seam is a hypothesis, and settling hypotheses is `/grilling`'s job, so it
-   goes to Decide **however strong the badge.**
+   existing adapters at the seam, each named by its file, **and what varies
+   across it, named.** *Miss:* one adapter, none, a **new** seam proposed, or
+   adapters that cannot be said to vary. A new seam is a hypothesis, and
+   settling hypotheses is `/grilling`'s job, so it goes to Decide **however
+   strong the badge.**
+
+   The count is the proxy; the variance is the thing.
+   `improve-codebase-architecture` compresses this principle to "one adapter =
+   hypothetical seam, two = real" and drops the sentence that carries it —
+   *"Don't introduce a seam unless something actually varies across it."* Two
+   adapters differing in nothing a caller can see are one adapter written
+   twice, and a gate that counts to two would wave them through.
 4. **No ADR conflict.** *Evidence:* the card flags no contradiction; the skill
    already requires candidates to flag them. *Miss:* any flagged ADR — reopening
    a recorded decision is the user's call — or a `docs/adr/` that exists and

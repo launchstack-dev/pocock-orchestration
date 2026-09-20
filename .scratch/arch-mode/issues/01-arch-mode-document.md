@@ -81,3 +81,17 @@ because a gate that approves nothing looks like a gate working hard.
 
 File is 155 lines against the ticket's 90–150. The five over are gate 4's
 repair; not re-trimmed.
+
+Gate 3 tightened after the implementer's finding 3. The principle exists in two
+wordings: `codebase-design` states it as *"One adapter means a hypothetical
+seam. Two adapters means a real one. **Don't introduce a seam unless something
+actually varies across it.**"*, and `improve-codebase-architecture` compresses
+it to "one adapter = hypothetical seam, two = real" — dropping the sentence
+that carries the meaning. The spec quoted the compression.
+
+The count was only ever a proxy for variance. Two adapters differing in nothing
+a caller can see are one adapter written twice, and a gate counting to two waves
+them through. Gate 3 now requires the variance to be **named**, not inferred
+from the count.
+
+File is 165 lines.

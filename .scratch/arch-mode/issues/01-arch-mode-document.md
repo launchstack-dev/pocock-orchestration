@@ -94,4 +94,4 @@ a caller can see are one adapter written twice, and a gate counting to two waves
 them through. Gate 3 now requires the variance to be **named**, not inferred
 from the count.
 
-File is 165 lines.
+File is 163 lines.

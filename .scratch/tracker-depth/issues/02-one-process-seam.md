@@ -38,7 +38,7 @@ it lands first.
 
 **Blocked by:** None — can start immediately.
 
-**Status:** open
+**Status:** claimed (autopilot)
 
 - [ ] `grep -n 'subprocess.run' bin/frontier` returns exactly one site
 - [ ] `git_output` still answers `None`, `gh_json` still raises `TrackerError`,

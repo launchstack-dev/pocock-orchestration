@@ -68,7 +68,7 @@ it, the fold is incomplete — report that rather than keeping the guard.
 
 **Blocked by:** 02
 
-**Status:** open
+**Status:** claimed (autopilot)
 
 - [ ] `load_github`, `landed_refs` and `Deps` no longer exist as module-level
       names; their behaviour lives in the adapter

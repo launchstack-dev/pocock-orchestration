@@ -44,6 +44,102 @@ it by hand. `ready-for-human` is the escalation sink — it already means
 "requires human implementation", so parking a ticket there needs no new
 concepts.
 
+## Commands
+
+`/autopilot` is the only thing you type. It runs `bin/frontier` to decide what
+is workable, then drives.
+
+| You type | Scope | Mode |
+|---|---|---|
+| `/autopilot` | every repo under the scan roots | survey, then drive repo by repo |
+| `/autopilot <repo>` | one repo | queue or map, whichever that repo has |
+| `/autopilot --map <N>` | one wayfinder map | [MAP-MODE.md](skills/autopilot/MAP-MODE.md) |
+
+`bin/frontier` is also useful on its own — it is read-only and answers "what
+could be worked right now" without starting anything:
+
+| Command | Answers |
+|---|---|
+| `frontier --scan` | every configured repo, grouped by scope |
+| `frontier --scan --roots ~/work,~/oss` | the same, somewhere other than `~/Projects` |
+| `frontier --label ready-for-agent` | this repo's GitHub queue (the default label) |
+| `frontier --map 79` | the open children of wayfinder map issue 79 |
+| `frontier --local <feature>` | the markdown tracker in `.scratch/<feature>/` |
+| `frontier --json` | any of the above as JSON, for a driver rather than a reader |
+
+Exit codes are the machine answer, and **3 is not an error**:
+
+| Code | Meaning |
+|---|---|
+| `0` | the frontier is non-empty |
+| `2` | usage error |
+| `3` | nothing workable — everything is claimed, blocked, held or landed |
+| `4` | the tracker could not be read |
+
+## Paths
+
+```
+~/.claude/skills/autopilot          symlink to skills/autopilot in this repo
+~/.agents/skills/                   the 26 Pocock skills, hash-locked
+~/.agents/.skill-lock.json          the lock — never edit; updates overwrite it
+<repo>/docs/agents/issue-tracker.md how autopilot discovers a repo's tracker
+<repo>/.scratch/<feature>/          local markdown tracker: spec.md + issues/
+<repo>/docs/adr/                    decisions arch mode will not re-litigate
+$TMPDIR/architecture-review-*.html  arch mode's report, never in the repo
+```
+
+A repo is "configured" when it has `docs/agents/issue-tracker.md`. That file is
+written by `/setup-matt-pocock-skills`, so discovery uses the setup skill's own
+output rather than a list this repo maintains.
+
+## How the modes map to the skills
+
+The canonical pipeline is `grill-with-docs → to-spec → to-tickets → implement →
+code-review`, with a fresh window per ticket. Autopilot does not replace any of
+it — each mode picks up where a gated wrapper left off:
+
+| Mode | Picks up after | Drives with | Hands back to |
+|---|---|---|---|
+| [ARCH-MODE](skills/autopilot/ARCH-MODE.md) † | — (it starts a pipeline) | `improve-codebase-architecture` steps 1–2 | `to-spec`, then `to-tickets` |
+| [QUEUE-MODE](skills/autopilot/QUEUE-MODE.md) | `to-tickets` | `implement` + `tdd`, then `code-review` | you, for anything it parks |
+| [MAP-MODE](skills/autopilot/MAP-MODE.md) | `wayfinder` | `research`, `prototype`, `wizard` | `to-spec` when the map clears |
+
+† **Arch mode is written but not yet wired.** There is no `--arch` flag: the
+document is complete and its gate has been dry-run against this repo, but the
+entry point is still open work. Queue mode and map mode are reachable today.
+
+Map mode has also **never been executed** — every verified path is queue mode
+against a local markdown tracker. Point it at a live map and you are the first.
+
+The 26 skills split two ways, and autopilot respects the split rather than
+working around it:
+
+- **Primitives** — `tdd`, `code-review`, `grilling`, `domain-modeling`,
+  `codebase-design`, `research`, `prototype`, `diagnosing-bugs`, `wizard`,
+  `writing-for-agents`, `resolving-merge-conflicts`, `find-skills`. Model-invokable,
+  so a subagent calls these through the Skill tool.
+- **Workflow wrappers** — `to-spec`, `to-tickets`, `implement`, `triage`,
+  `wayfinder`, `grill-with-docs`, `handoff`, `improve-codebase-architecture` and
+  the rest carry `disable-model-invocation: true`. They **cannot** be invoked, so
+  a subagent **reads** the one it needs from `$SKILLS/<name>/SKILL.md` and follows
+  it. Nothing here patches a skill to remove that flag.
+
+Two wrappers get their closing steps taken off the subagent, for the same
+reason each time — the driver owns what happens after the build:
+
+- `implement` ends "review, then commit", in that order. Run as written the
+  review diffs `<fixed-point>...HEAD`, which is three-dot and so **excludes
+  uncommitted work**: the review reads an empty diff and passes vacuously. So the
+  subagent stops before those two steps, and the driver commits, *then* dispatches
+  a fresh reviewer.
+- `improve-codebase-architecture`'s step 3 is the grilling loop, which puts the
+  design question to the user and edits `CONTEXT.md` as answers crystallize. An
+  agent running it answers its own questions, so arch mode stops after step 2.
+
+Two primitives re-fire and are why the agent count is budgeted: `research`
+dispatches an agent holding the Agent tool plus the same instructions, and
+`code-review`'s sub-agent prompts do not forbid delegation.
+
 ## Guardrails
 
 - **It never races you.** A claim is an **assignee** on GitHub or a
@@ -103,6 +199,7 @@ skills/autopilot/
 ├── SKILL.md         steps, lanes, escalation triggers, delegation budget, breakers
 ├── QUEUE-MODE.md    driving a ready-for-agent queue (build work)
 ├── MAP-MODE.md      driving a wayfinder map (decision work, HITL/AFK split)
+├── ARCH-MODE.md     gating architecture candidates into tickets
 └── bin/frontier     deterministic frontier computation
 tests/              pytest over the status precedence and edge parsing
 ```

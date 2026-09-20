@@ -947,7 +947,7 @@ def test_native_dependencies_survive_an_answer_that_is_not_a_list(f, monkeypatch
     monkeypatch.setattr(f.subprocess, "run", fake_run)
     tracker = f.GitHubTracker(f.run_process)
     assert tracker.edges_of(gh(3)) == []
-    assert tracker.deps_available is False
+    assert tracker._deps_available is False
 
 
 # --------------------------------------------------------------------------- #
@@ -2086,7 +2086,7 @@ def test_native_edges_are_read_through_the_runner(f, monkeypatch):
     tracker = f.GitHubTracker(run)
 
     assert tracker.edges_of(gh(3)) == [4, 5]
-    assert tracker.deps_available is True
+    assert tracker._deps_available is True
     assert run.calls == [
         ["gh", "api", "repos/:owner/:repo/issues/3/dependencies/blocked_by",
          "--jq", "[.[].number]"]
@@ -2188,7 +2188,7 @@ def test_a_failed_native_call_is_a_latched_fail_open(f, monkeypatch):
     tracker = f.GitHubTracker(failing)
 
     assert tracker.edges_of(gh(3)) == []
-    assert tracker.deps_available is False
+    assert tracker._deps_available is False
     assert tracker.warning() == degraded_warning(f)
 
 

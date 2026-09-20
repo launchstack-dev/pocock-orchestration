@@ -561,9 +561,14 @@ class GitHubTracker(Tracker):
 
     One object, constructed with one `Runner`, answering every question a
     frontier run asks about a GitHub tracker: the issue read, the native
-    dependency cache and its fail-open latch, the commit-log read and its two
-    grammars, and the text edge grammar. Each had exactly one caller and that
-    caller was this class.
+    dependency cache and its fail-open latch, and the commit-log read with its
+    two grammars. Each of those had exactly one caller and that caller was this
+    class.
+
+    The text edge grammar is the exception and stays module level: `REF` is the
+    GitHub adapter's as a *blocking-edge* grammar, but `parents_in` reads a
+    `## Parent` section with it and both adapters ask that. Shared, so not
+    folded.
 
     `run` is required and has no default, so every call site states which
     interface to the world this adapter reads through. That is the whole
@@ -623,7 +628,7 @@ class GitHubTracker(Tracker):
         # The native blocking-edge cache, per ticket, and the repo-wide latch
         # that says whether the endpoint answered at all. See `_native_edges`.
         self._native: dict[int, list[int]] = {}
-        self.deps_available: bool | None = None
+        self._deps_available: bool | None = None
 
     def load(self) -> dict[int, Ticket]:
         rows = gh_json(
@@ -656,7 +661,7 @@ class GitHubTracker(Tracker):
         """One ticket's native dependency edges, fetched once and cached."""
         if num in self._native:
             return self._native[num]
-        if self.deps_available is False:
+        if self._deps_available is False:
             return []
         try:
             path = f"repos/:owner/:repo/issues/{num}/dependencies/blocked_by"
@@ -666,14 +671,14 @@ class GitHubTracker(Tracker):
             # the rest, because this reads every one of them the same way.
             rows = gh_json(["api", path, "--jq", "[.[].number]"], self.run)
             refs = [int(n) for n in rows]
-            self.deps_available = True
+            self._deps_available = True
         except (TrackerError, TypeError, ValueError):
             # The endpoint is absent on older GitHub Enterprise. Record that the
             # graph is only partly known rather than reading silence as "no edges".
             #
             # This catch fails open on purpose, and the choice is worth writing
             # down because it is the direction this repo keeps having to fix.
-            # A malformed payload for *one* issue sets `deps_available = False`,
+            # A malformed payload for *one* issue sets `_deps_available = False`,
             # so every later ticket in the repo gets `[]` without a call — its
             # native edges are gone and it can report FRONTIER while genuinely
             # blocked. Three options were on the table:
@@ -702,8 +707,8 @@ class GitHubTracker(Tracker):
             # and `--json` emits as that entry's `warning` key. The two JSON
             # documents use one convention: the key is present only when
             # there is a warning.
-            if self.deps_available is None:
-                self.deps_available = False
+            if self._deps_available is None:
+                self._deps_available = False
             refs = []
         self._native[num] = refs
         return refs
@@ -721,11 +726,8 @@ class GitHubTracker(Tracker):
         caller passes the same set, so the log is still read once.
         """
         key = frozenset(issues)
-        if key not in self._landed:
-            self._landed[key] = self._refs_in_log(set(key))
-        return self._landed[key]
-
-    def _refs_in_log(self, known_issues: set[int]) -> set[int]:
+        if key in self._landed:
+            return self._landed[key]
         # Through `git_output`, not around it: `None` is exactly the "git could
         # not answer" this used to catch for itself, and its three causes are
         # the same three.
@@ -733,10 +735,13 @@ class GitHubTracker(Tracker):
             ["log", f"-{self.COMMIT_LIMIT}", "--pretty=%s"], self.run
         )
         if out is None:
-            return set()
-        refs = {int(ref) for ref in self.COMMIT_KEYWORD_REF.findall(out)}
-        candidates = {int(ref) for ref in self.COMMIT_BARE_REF.findall(out)}
-        return refs | (candidates & known_issues)
+            found: set[int] = set()
+        else:
+            refs = {int(ref) for ref in self.COMMIT_KEYWORD_REF.findall(out)}
+            bare = {int(ref) for ref in self.COMMIT_BARE_REF.findall(out)}
+            found = refs | (bare & set(key))
+        self._landed[key] = found
+        return found
 
     def default_scope(self, label: str) -> tuple[str, Scope]:
         return f"label {label}", LabelScope(label)
@@ -768,7 +773,7 @@ class GitHubTracker(Tracker):
         return numbers
 
     def warning(self) -> str | None:
-        if self.deps_available is False:
+        if self._deps_available is False:
             return ("the issue-dependencies API is unavailable here, so "
                     "only text `## Blocked by` edges were read — the graph "
                     "may be incomplete")

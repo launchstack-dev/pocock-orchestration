@@ -41,6 +41,31 @@ Retire two arms with no production caller:
   mechanical. A test that needs its *assertions* changed is a behaviour change
   and wants reporting.
 
+## Two footguns #02 left for you to delete, not preserve
+
+`#02` threads the tracker's runner onto a `Deps` still holding the default:
+
+```python
+if getattr(deps, "run", None) is run_process:
+    deps.run = run
+```
+
+A reviewer confirmed that works and that no production path escapes it — both
+construction sites pass a fresh inline `Deps()`. It also confirmed two ways the
+shape is fragile, neither reachable today:
+
+1. **A shared `Deps` moves the hole.** Two trackers over one `Deps`: the first
+   adopts it, so the second's `is run_process` is false and *its* `edges_of`
+   goes out through the **first** tracker's runner.
+2. **It is one-directional.** `GitHubTracker(Deps(run=fake))` — injecting only
+   on the `Deps` — leaves `load`, `landed` and `map_children` on the real
+   `subprocess`. The exact mirror of the bug `#02` fixed.
+
+Both exist only because the runner lives in two objects that must agree. Folding
+`Deps` into the adapter removes the disagreement rather than guarding it, so
+**do not port the adopt-the-runner block forward**. If your design still needs
+it, the fold is incomplete — report that rather than keeping the guard.
+
 **Blocked by:** 02
 
 **Status:** open

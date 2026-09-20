@@ -97,11 +97,11 @@ class ProcessError(Exception):
     that used to be re-caught at each of four call sites.
 
     It does not say what the failure *means*. That is the caller's, and the
-    readings here disagree on purpose: `git_output` answers `None`,
-    `gh_json` raises `TrackerError`, and `Deps` — reading `gh_json`'s
-    `TrackerError` rather than this, so a reading and not a caller — latches
-    and falls back to text
-    edges. One interface to the world, three readings of its failure.
+    two callers disagree on purpose: `git_output` answers `None` and `gh_json`
+    raises `TrackerError`. `Deps` is a third reading rather than a third
+    caller — it catches `gh_json`'s `TrackerError`, never this — and latches,
+    falling back to text edges. One interface to the world, three readings of
+    its failure.
 
     `missing` separates "no such executable" from "ran and failed", because
     `gh_json` says different things about them. `cause` is the original OS-level

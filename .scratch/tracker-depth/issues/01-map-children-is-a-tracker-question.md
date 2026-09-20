@@ -62,11 +62,11 @@ Do not `py_compile` `bin/frontier` — it leaves a `.pyc` that shadows the sourc
 
 **Status:** claimed (autopilot)
 
-- [ ] A test fails on current `HEAD` proving a `LocalTracker` run with `--map N`
+- [x] A test fails on current `HEAD` proving a `LocalTracker` run with `--map N`
       reaches `gh`, and passes after the fix
-- [ ] No `Scope` adapter performs I/O or can raise `TrackerError`
-- [ ] An empty sub-issue list still means "childless", not "failed"
-- [ ] `--map` against a GitHub tracker behaves exactly as before, fallback included
-- [ ] `frontier:212` and `frontier:800` no longer claim something the program disproves
-- [ ] `test_frontier.py:1546-1565` no longer depends on `gh` failing
-- [ ] Full suite green, ruff clean, runs on system Python 3.9
+- [x] No `Scope` adapter performs I/O or can raise `TrackerError`
+- [x] An empty sub-issue list still means "childless", not "failed"
+- [x] `--map` against a GitHub tracker behaves exactly as before, fallback included
+- [x] `frontier:212` and `frontier:800` no longer claim something the program disproves
+- [x] `test_frontier.py:1546-1565` no longer depends on `gh` failing
+- [x] Full suite green, ruff clean, runs on system Python 3.9

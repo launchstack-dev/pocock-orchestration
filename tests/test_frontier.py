@@ -660,6 +660,11 @@ def test_wayfinder_type_is_surfaced(f):
 # any SystemExit, including one raised for an unrelated reason deeper down.
 
 
+def github_tracker(f):
+    """A `GitHubTracker` for tests about what it asks `gh`, not about edges."""
+    return f.GitHubTracker(StubDeps())
+
+
 def stub_gh_failure(monkeypatch, f, stderr="not a git repository"):
     """Make every `gh` call fail the way an unreadable tracker does."""
 
@@ -714,7 +719,7 @@ def test_map_children_falls_back_to_body_inference(f, monkeypatch, capsys):
     """The legitimate recovery: no sub-issue API, so infer from `Part of #N`."""
     stub_gh_failure(monkeypatch, f)
     issues = {5: gh(5, body="Part of #79\n"), 6: gh(6, body="Part of #80\n")}
-    assert f.map_children(79, issues) == {5}
+    assert github_tracker(f).map_children(79, issues) == {5}
     assert capsys.readouterr().err == ""
 
 
@@ -728,21 +733,53 @@ def test_map_children_authoritative_empty_infers_nothing(f, monkeypatch):
     """
     stub_gh_output(monkeypatch, f, [])
     issues = {5: gh(5, body="Part of #79\n"), 6: gh(6, body="Part of #80\n")}
-    assert f.map_children(79, issues) == set()
+    assert github_tracker(f).map_children(79, issues) == set()
 
 
 def test_map_children_uses_the_api_answer_when_it_has_one(f, monkeypatch):
     """The non-empty case still comes from the API, not from bodies."""
     stub_gh_output(monkeypatch, f, [6])
     issues = {5: gh(5, body="Part of #79\n"), 6: gh(6, body="Part of #80\n")}
-    assert f.map_children(79, issues) == {6}
+    assert github_tracker(f).map_children(79, issues) == {6}
 
 
 def test_map_children_falls_back_when_the_api_answer_is_unreadable(f, monkeypatch):
     """A payload that is not a list is a failure, not an empty answer."""
     stub_gh_output(monkeypatch, f, {"message": "Not Found"})
     issues = {5: gh(5, body="Part of #79\n"), 6: gh(6, body="Part of #80\n")}
-    assert f.map_children(79, issues) == {5}
+    assert github_tracker(f).map_children(79, issues) == {5}
+
+
+def test_a_local_tracker_reads_a_map_s_children_from_its_bodies(f, monkeypatch):
+    """The local answer is the `Part of #N` lines, and asks no process anything.
+
+    Bodies are the whole answer, not a fallback: there is no sub-issue list
+    for a `.scratch/` feature to prefer, and the ids in one are filenames.
+    """
+    def no_subprocess(*args, **kwargs):
+        raise AssertionError(f"a local tracker shelled out: {args!r}")
+
+    monkeypatch.setattr(f.subprocess, "run", no_subprocess)
+    issues = {5: gh(5, body="Part of #79\n"), 6: gh(6, body="Part of #80\n")}
+    assert f.LocalTracker("feat").map_children(79, issues) == {5}
+
+
+def test_no_scope_performs_io(f, monkeypatch):
+    """Every scope is a predicate: the process calls are the tracker's to make.
+
+    `MapScope` was the exception — it read the sub-issue API from `select`,
+    which is how a local run reached GitHub. It now arrives holding the
+    children its tracker named, so there is nothing left here to fail on.
+    """
+    def no_subprocess(*args, **kwargs):
+        raise AssertionError(f"a scope shelled out: {args!r}")
+
+    monkeypatch.setattr(f.subprocess, "run", no_subprocess)
+    issues = {5: gh(5, body="Part of #79\n"), 6: gh(6, labels=["other"])}
+    open_ids = set(issues)
+    assert f.LabelScope("ready-for-agent").select(issues, open_ids) == {5}
+    assert f.MapScope(79, {5}).select(issues, open_ids) == {5}
+    assert f.AllOpenScope().select(issues, open_ids) == {5, 6}
 
 
 def test_gh_json_raises_tracker_error_when_the_output_is_not_json(f, monkeypatch):
@@ -797,7 +834,7 @@ def test_map_children_falls_back_when_the_answer_is_not_numbers(f, monkeypatch):
     """
     stub_gh_output(monkeypatch, f, ["a", "b"])
     issues = {5: gh(5, body="Part of #79\n"), 6: gh(6, body="Part of #80\n")}
-    assert f.map_children(79, issues) == {5}
+    assert github_tracker(f).map_children(79, issues) == {5}
 
 
 def test_native_dependencies_survive_an_answer_that_is_not_a_list(f, monkeypatch):
@@ -1095,12 +1132,18 @@ def test_a_scan_that_read_every_edge_adds_nothing_to_either_report(
 # published shapes are still the two a consumer already parses.
 
 
-def scope_from_selector(f, selector):
-    """Rebuild a scope from a published selector, as a machine reader would."""
+def scope_from_selector(f, selector, tracker, issues):
+    """Rebuild a scope from a published selector, as a machine reader would.
+
+    A driver re-running `--map N` asks the tracker who the map's children are,
+    the same way `run` does; the selector carries the map's id and nothing
+    else, because the membership is not the selector's to remember.
+    """
     if set(selector) == {"label"}:
         return f.LabelScope(selector["label"])
     if set(selector) == {"map"}:
-        return f.MapScope(selector["map"])
+        map_id = selector["map"]
+        return f.MapScope(map_id, tracker.map_children(map_id, issues))
     raise AssertionError(f"no scope for published selector {selector!r}")
 
 
@@ -1139,13 +1182,16 @@ def test_a_scan_scope_publishes_the_selector_its_own_scope_describes(
     """
     issues = selector_issues(f, monkeypatch)
     open_ids = set(issues)
-    scan_scopes = f.scopes_in(issues, "ready-for-agent")
+    tracker = github_tracker(f)
+    scan_scopes = f.scopes_in(issues, tracker, "ready-for-agent")
 
     covered = [s.scope.select(issues, open_ids) for s in scan_scopes]
     assert covered == [{40}, {41}, {42}], covered
 
     for scan_scope, ids in zip(scan_scopes, covered):
-        rebuilt = scope_from_selector(f, f.published_selector(scan_scope.scope))
+        rebuilt = scope_from_selector(
+            f, f.published_selector(scan_scope.scope), tracker, issues
+        )
         assert rebuilt.select(issues, open_ids) == ids, scan_scope.title
 
 
@@ -1162,8 +1208,8 @@ def test_a_published_selector_carries_the_scope_s_own_value(f):
     assert f.published_selector(f.LabelScope("needs-decision")) == {
         "label": "needs-decision"
     }
-    assert f.published_selector(f.MapScope(22)) == {"map": 22}
-    assert f.published_selector(f.MapScope(31)) == {"map": 31}
+    assert f.published_selector(f.MapScope(22, {41})) == {"map": 22}
+    assert f.published_selector(f.MapScope(31, {42})) == {"map": 31}
 
 
 def test_a_scan_scope_cannot_be_handed_a_selector_at_all(f):
@@ -1191,7 +1237,7 @@ def test_an_all_open_scope_has_no_published_selector(f):
         f.published_selector(f.AllOpenScope())
     assert all(
         not isinstance(s.scope, f.AllOpenScope)
-        for s in f.scopes_in({40: gh(40)}, "ready-for-agent")
+        for s in f.scopes_in({40: gh(40)}, github_tracker(f), "ready-for-agent")
     )
 
 
@@ -1543,15 +1589,36 @@ def test_exit_4_and_one_error_line_when_the_tracker_is_unreadable(tmp_path):
     ]
 
 
-def test_map_zero_selects_map_mode(tmp_path):
-    """`--map 0` is an argument that was *given*, not one that is truthy.
+def gh_spy(root, sub_issues):
+    """A `gh` on PATH that logs every call and answers the sub-issue API.
 
-    Issue #0 cannot exist on GitHub, so this pins the dispatch rule rather
-    than a live queue: with a truthiness test the run silently reports the
-    local queue instead of the map, and ticket 02 — no parent at all — shows
-    up as workable.
+    It stands in for a checkout that *has* a remote — the environment a local
+    run's answer must not depend on. It answers rather than failing, and with
+    a child the local bodies do not name, so a call that should never have
+    happened shows up twice: in the log, and in a frontier built out of
+    GitHub issue numbers.
     """
-    local_tracker(
+    bin_dir = root / "gh-spy-bin"
+    bin_dir.mkdir()
+    log = root / "gh-calls.log"
+    shim = bin_dir / "gh"
+    shim.write_text(
+        "#!/bin/sh\n"
+        f'printf "%s\\n" "$*" >> "{log}"\n'
+        f"printf '%s' '{json.dumps(sub_issues)}'\n"
+    )
+    shim.chmod(0o755)
+    return bin_dir, log
+
+
+def with_gh_on_path(bin_dir):
+    """Env for `run_frontier` that puts a shimmed `gh` ahead of any real one."""
+    return {"PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}"}
+
+
+def map_zero_tracker(tmp_path):
+    """Ticket 01 is the map's only child; ticket 02 has no parent at all."""
+    return local_tracker(
         tmp_path,
         "feat",
         {
@@ -1559,7 +1626,45 @@ def test_map_zero_selects_map_mode(tmp_path):
             "02-b.md": "# 02 — B\n\n**Status:** ready-for-agent\n",
         },
     )
-    done = run_frontier(tmp_path, "--local", "feat", "--map", "0")
+
+
+def test_a_local_map_run_never_shells_out_to_gh(tmp_path):
+    """A local tracker answers `--map N` itself; GitHub is not consulted.
+
+    `MapScope` used to call the sub-issue API whatever tracker the run was
+    on, and it failed *open*: the API answers GitHub issue numbers, which are
+    then intersected with local ticket ids drawn from the same small range,
+    so a live `gh` printed a normal-looking frontier over the wrong tickets.
+    This checkout has no remote, so the call fails and body inference quietly
+    covers for it — the shim here supplies the remote that would not.
+    """
+    map_zero_tracker(tmp_path)
+    bin_dir, log = gh_spy(tmp_path, [2])
+    done = run_frontier(
+        tmp_path, "--local", "feat", "--map", "0", env=with_gh_on_path(bin_dir)
+    )
+    assert done.returncode == 0, (done.stdout, done.stderr)
+    assert not log.exists(), log.read_text()
+
+
+def test_map_zero_selects_map_mode(tmp_path):
+    """`--map 0` is an argument that was *given*, not one that is truthy.
+
+    Issue #0 cannot exist on GitHub, so this pins the dispatch rule rather
+    than a live queue: with a truthiness test the run silently reports the
+    local queue instead of the map, and ticket 02 — no parent at all — shows
+    up as workable.
+
+    Run with a `gh` that answers, not one that fails. Without the shim this
+    was green because `gh` errors in a checkout with no remote and body
+    inference took over; that is an accident of the environment, so the same
+    assertion held for a run that had asked GitHub and a run that had not.
+    """
+    map_zero_tracker(tmp_path)
+    bin_dir, _log = gh_spy(tmp_path, [2])
+    done = run_frontier(
+        tmp_path, "--local", "feat", "--map", "0", env=with_gh_on_path(bin_dir)
+    )
     assert done.stdout.splitlines()[0] == "# scope: map #0", done.stdout
     listed = re.findall(r"^FRONTIER\s+#(\d+)", done.stdout, re.MULTILINE)
     assert listed == ["1"], done.stdout
@@ -1925,6 +2030,51 @@ def gh_shim(root, issues):
     )
     shim.chmod(0o755)
     return bin_dir
+
+
+def gh_map_shim(root, issues, sub_issues):
+    """A `gh` answering the issue list and one map's sub-issue list.
+
+    Every other `api` call — the native dependency lookups — answers `[]`, so
+    the edges under test are the text ones.
+    """
+    bin_dir = root / "gh-map-bin"
+    bin_dir.mkdir()
+    shim = bin_dir / "gh"
+    shim.write_text(
+        "#!/bin/sh\n"
+        'case "$*" in\n'
+        f"  *sub_issues*) printf '%s' '{json.dumps(sub_issues)}' ;;\n"
+        '  api*) printf "[]" ;;\n'
+        f"  *) printf '%s' '{json.dumps(issues)}' ;;\n"
+        "esac\n"
+    )
+    shim.chmod(0o755)
+    return bin_dir
+
+
+def test_a_github_map_still_comes_from_the_sub_issue_api(tmp_path):
+    """The other half of the local fix: GitHub's `--map` is unchanged.
+
+    Children are a tracker question now, and the GitHub tracker answers it the
+    way it always did — from the sub-issue list, not from the `Part of #N`
+    lines. #7 says it is part of the map and the API does not list it, so the
+    API wins; a fix that moved every tracker onto body inference would put #7
+    in the frontier and pass every other assertion here.
+    """
+    ready = {"labels": [{"name": "ready-for-agent"}]}
+    bin_dir = gh_map_shim(
+        tmp_path,
+        [issue_row(number=7, body="Part of #79\n", **ready),
+         issue_row(number=8, **ready)],
+        [8],
+    )
+    env = {"PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}"}
+    done = run_frontier(tmp_path, "--map", "79", env=env)
+    assert done.returncode == 0, (done.returncode, done.stdout, done.stderr)
+    assert done.stdout.splitlines()[0] == "# scope: map #79", done.stdout
+    listed = re.findall(r"^FRONTIER\s+#(\d+)", done.stdout, re.MULTILINE)
+    assert listed == ["8"], done.stdout
 
 
 def test_a_landed_ticket_is_withheld_from_a_dirty_tree_frontier(tmp_path):

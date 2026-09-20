@@ -93,7 +93,8 @@ class TrackerError(Exception):
     """The tracker could not be read.
 
     Raised by the tracker readers rather than exiting, because some callers
-    recover: `map_children` falls back to inferring children from bodies, and
+    recover: `GitHubTracker.map_children` falls back to inferring children
+    from bodies, and
     `scan` notes one unreadable repo and carries on with the rest. Only `main`
     turns an unhandled one into an exit, so a recovered failure never reaches
     stderr at all.
@@ -205,17 +206,29 @@ class Tracker:
     """Where one frontier run's tickets come from, and how their edges read.
 
     Two trackers exist — GitHub issues and local markdown under `.scratch/` —
-    and they differ in exactly three ways, which used to be three separate
-    switches on a `local` boolean scattered across `run`, `scan_repo` and
-    `classify`: which loader runs, how a ticket's blocking edges are read, and
-    whether commit-derived LANDED means anything here. All three now live
-    behind this interface, so nothing downstream asks which tracker it is on.
-    Choosing the adapter is the one switch that remains, in `run`.
+    and a caller can observe them differing in six ways, each of which was
+    once a switch on a `local` boolean scattered across `run`, `scan_repo` and
+    `classify`: which loader runs (`load`), how a ticket's blocking edges are
+    read (`edges_of`), whether commit-derived LANDED can mean anything here
+    (`landed`), which scope and title a run gets when the caller named no map
+    (`default_scope`), whether an incomplete read has anything to report
+    (`warning`), and who the children of a map are (`map_children`).
 
-    `default_scope` is the fourth: `run` used to pick `AllOpenScope()` in an
-    `elif use_local:`, which is choosing a scope *because* the tracker is
-    local — the same switch, re-asked after the adapter had already been
-    chosen.
+    `default_scope` was the fourth to arrive: `run` used to pick
+    `AllOpenScope()` in an `elif use_local:`, which is choosing a scope
+    *because* the tracker is local — the same switch, re-asked after the
+    adapter had already been chosen.
+
+    `map_children` was the sixth, and it arrived as a bug rather than as a
+    tidy-up. `MapScope` read the GitHub sub-issue API itself, whatever tracker
+    the run was on, so `--local feat --map 5` shelled out to GitHub and
+    intersected *GitHub issue numbers* with local ticket ids — which occupy
+    the same small range, so the run did not fail, it printed a normal-looking
+    frontier over the wrong tickets.
+
+    Which adapter to build is the one switch that remains: in `run` from
+    `--local`, and in `repo_tracker` from the kind a scanned repo declares.
+    Past that, nothing asks which tracker it is on.
 
     The two edge grammars stay apart, and that is load-bearing rather than
     tidiness. `REF` requires a `#` because a bare number in a GitHub body is
@@ -263,6 +276,22 @@ class Tracker:
 
         `label` is the queue label the run asked for. An implementation with
         no label queue is free to ignore it — see `LocalTracker`.
+        """
+        raise NotImplementedError
+
+    def map_children(self, map_id: int, issues: dict[int, Ticket]) -> set[int]:
+        """The ids this tracker says belong to map `map_id`.
+
+        Asked of the adapter, like `edges_of`, because "a map's children" is
+        not one question with one answer: a GitHub map has a sub-issue list, a
+        local feature directory has only the `Part of #N` lines in its
+        bodies, and the ids on either side are numbered in a sequence of their
+        own. `MapScope` used to answer it by reaching for `gh` directly, which
+        made the local answer GitHub's.
+
+        Every implementation returns a set — never raises. A tracker that
+        cannot read its map answers with whatever it can still see, so that
+        `Scope` stays a pure predicate.
         """
         raise NotImplementedError
 
@@ -598,29 +627,6 @@ def children_by_body(map_id: int, issues: dict[int, Ticket]) -> set[int]:
     }
 
 
-def map_children(map_id: int, issues: dict[int, Ticket]) -> set[int]:
-    """Children of a map: the sub-issue API, falling back to body inference.
-
-    The fallback fires only when the API could not be *read* — it raised, or
-    answered with something that is not a list. An API that answers with an
-    empty list has told us the map is childless, which is an empty frontier;
-    treating that as a failure (`if not kids:`) would hand a childless map
-    every ticket whose body happens to name it, which its own sub-issue list
-    does not claim.
-    """
-    try:
-        rows = gh_json(
-            ["api", f"repos/:owner/:repo/issues/{map_id}/sub_issues",
-             "--jq", "[.[].number]"]
-        )
-    except TrackerError:
-        return children_by_body(map_id, issues)
-    numbers = issue_numbers(rows)
-    if numbers is None:
-        return children_by_body(map_id, issues)
-    return numbers
-
-
 class GitHubTracker(Tracker):
     """Issues read through `gh`: text edges, native dependencies, commits.
 
@@ -670,6 +676,31 @@ class GitHubTracker(Tracker):
 
     def default_scope(self, label: str) -> tuple[str, Scope]:
         return f"label {label}", LabelScope(label)
+
+    def map_children(self, map_id: int, issues: dict[int, Ticket]) -> set[int]:
+        """Children of a map: the sub-issue API, falling back to body inference.
+
+        The fallback fires only when the API could not be *read* — it raised,
+        or answered with something that is not a list. An API that answers
+        with an empty list has told us the map is childless, which is an empty
+        frontier; treating that as a failure (`if not kids:`) would hand a
+        childless map every ticket whose body happens to name it, which its
+        own sub-issue list does not claim.
+
+        The `TrackerError` stops here rather than reaching the caller: this is
+        the recovery, and `MapScope` is a predicate that cannot have one.
+        """
+        try:
+            rows = gh_json(
+                ["api", f"repos/:owner/:repo/issues/{map_id}/sub_issues",
+                 "--jq", "[.[].number]"]
+            )
+        except TrackerError:
+            return children_by_body(map_id, issues)
+        numbers = issue_numbers(rows)
+        if numbers is None:
+            return children_by_body(map_id, issues)
+        return numbers
 
     def warning(self) -> str | None:
         if self.deps is not None and self.deps.available is False:
@@ -797,8 +828,15 @@ class LocalTracker(Tracker):
     Edges are parsed once, by the loader, into `ticket["edges"]`: the bare
     numbering local files use lives in `LOCAL_REF` and never touches a GitHub
     body. Claims live in the `Status:` line rather than in an assignee, which
-    the loader reads too — so this adapter has nothing left to ask `gh` or
-    `git` for.
+    the loader reads too. A map's children are the `Part of #N` lines in the
+    bodies already loaded. So every question this adapter answers is answered
+    out of the files under `.scratch/`, and it asks neither `gh` nor `git`
+    anything.
+
+    That last clause is the one this docstring used to get wrong. It claimed
+    the same thing while `MapScope` was reading GitHub's sub-issue API on a
+    local run's behalf — the children question was not yet the adapter's to
+    answer, so the claim was about a program that did not exist.
 
     Nothing commit-derived applies. A local ticket is numbered by its filename,
     in a sequence of its own that no commit message refers to: a "#7" in a
@@ -828,6 +866,12 @@ class LocalTracker(Tracker):
         # scope is the whole feature directory by design, claimed tickets
         # included, which is what makes a claim resumable.
         return f"local .scratch/{self.feature}", AllOpenScope()
+
+    def map_children(self, map_id: int, issues: dict[int, Ticket]) -> set[int]:
+        # Bodies are the whole answer here, not a fallback: a local feature
+        # directory has no sub-issue list to prefer over them, and the ids in
+        # one are its own filenames rather than GitHub numbers.
+        return children_by_body(map_id, issues)
 
 
 # --------------------------------------------------------------------------- #
@@ -912,12 +956,19 @@ def published_selector(scope: Scope) -> dict:
     raise TypeError(f"no published selector for {type(scope).__name__}")
 
 
-def scopes_in(issues: dict[int, Ticket], label: str) -> list[ScanScope]:
+def scopes_in(
+    issues: dict[int, Ticket], tracker: Tracker, label: str
+) -> list[ScanScope]:
     """Every workable scope in one repo.
 
     The label queue comes first so it claims the build work: a `ready-for-agent`
     ticket is implementable whichever map spawned it. Maps then own what is
     left, which is the decision work.
+
+    `tracker` is here because a map scope now carries the children the tracker
+    named, so the one adapter the repo was read with is the one asked who
+    belongs to each map. Argument order follows `frontier_of`: the issues, the
+    tracker that read them, then what is per-call.
     """
     scopes: list[ScanScope] = []
     if any(
@@ -928,7 +979,10 @@ def scopes_in(issues: dict[int, Ticket], label: str) -> list[ScanScope]:
     for num, ticket in sorted(issues.items()):
         if MAP_LABEL in ticket["labels"] and ticket["state"] == "OPEN":
             scopes.append(
-                ScanScope(f"map #{num} — {ticket['title']}", MapScope(num))
+                ScanScope(
+                    f"map #{num} — {ticket['title']}",
+                    MapScope(num, tracker.map_children(num, issues)),
+                )
             )
     return scopes
 
@@ -993,7 +1047,7 @@ def scan_repo(repo: str, label: str) -> dict:
         # the collision `frontier_of`'s `taken` parameter was introduced to
         # avoid, and it then read `taken=claimed`.
         taken: set[int] = set()
-        for scan_scope in scopes_in(issues, label):
+        for scan_scope in scopes_in(issues, tracker, label):
             found = frontier_of(issues, tracker, scan_scope.scope, taken=taken)
             # Each ticket belongs to exactly one scope, so the totals are
             # a count of work and not of memberships.
@@ -1122,7 +1176,7 @@ class Scope:
     unnarrowed, with nothing to check it (ruff's `ANN` rules are not selected
     and mypy is not installed here). A `MapScope` holds an `int` because that
     is the only thing it can hold, and an `AllOpenScope` has no id to pass, so
-    a scope that cannot be a map cannot reach `map_children` at all.
+    a scope that cannot be a map cannot ask a tracker for a map's children.
 
     No `as_json` here. The selector dict `--scan --json` publishes is an
     output format, and it is now derived in the rendering layer from the scope
@@ -1148,13 +1202,25 @@ class LabelScope(Scope):
 
 
 class MapScope(Scope):
-    """One wayfinder map's open children."""
+    """One wayfinder map's open children.
 
-    def __init__(self, map_id: int) -> None:
+    `children` is asked of the tracker at construction (`Tracker.map_children`)
+    rather than looked up here. This class used to call the GitHub sub-issue
+    API from `select`, which made it the one scope that performed I/O, could
+    raise `TrackerError`, and gave a local run GitHub's answer. Holding the
+    ids makes it a predicate again: the tracker decided who the children are,
+    and the scope only intersects them with what is open.
+
+    `map_id` is kept because it is this scope's identity — `published_selector`
+    reads it back off — and not because anything here looks a child up with it.
+    """
+
+    def __init__(self, map_id: int, children: set[int]) -> None:
         self.map_id = map_id
+        self.children = children
 
     def select(self, issues: dict[int, Ticket], open_ids: set[int]) -> set[int]:
-        return map_children(self.map_id, issues) & open_ids
+        return self.children & open_ids
 
 
 class AllOpenScope(Scope):
@@ -1220,8 +1286,9 @@ def frontier_of(
     Everything per-tracker — the edge grammar, the native dependency graph,
     whether commits can mark a ticket landed — is the `tracker`'s; only
     `scope` and `taken` are per-call. Callers must already be in the repo's
-    working directory: `map_children` and the GitHub tracker ask `gh`, which
-    resolves `:owner/:repo` from the cwd.
+    working directory: `GitHubTracker` asks `gh`, which resolves
+    `:owner/:repo` from the cwd. A `MapScope` reaches here already holding the
+    children its tracker named, so the scopes themselves read nothing.
     """
     # Both derivations below are per-scope, and a `--scan` repo with several
     # scopes therefore redoes them per scope rather than once per repo:
@@ -1361,7 +1428,11 @@ def run(args: argparse.Namespace) -> int:
     # one scope the caller names outright; anything else is the tracker's own
     # default, asked of the adapter rather than re-derived from which one it is.
     if args.map is not None:
-        title, scope = f"map #{args.map}", MapScope(args.map)
+        # Who belongs to the map is the tracker's answer, not a constant of
+        # map-ness: this used to build the scope and let it read GitHub's
+        # sub-issue API, so a `--local` run asked GitHub about local ids.
+        children = tracker.map_children(args.map, issues)
+        title, scope = f"map #{args.map}", MapScope(args.map, children)
     else:
         title, scope = tracker.default_scope(args.label)
 

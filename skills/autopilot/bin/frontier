@@ -739,7 +739,7 @@ class GitHubTracker(Tracker):
         else:
             refs = {int(ref) for ref in self.COMMIT_KEYWORD_REF.findall(out)}
             bare = {int(ref) for ref in self.COMMIT_BARE_REF.findall(out)}
-            found = refs | (bare & set(key))
+            found = refs | (bare & key)
         self._landed[key] = found
         return found
 

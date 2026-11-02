@@ -25,7 +25,7 @@
 
 **Blocked by:** none
 
-**Status:** ready-for-human
+**Status:** resolved
 
 ## Comments
 
@@ -43,3 +43,5 @@ autopilot verdicts (2026-11-02). This ticket was driven under the rule it introd
 - **Outcome: park.** The count rose from 1 to 2, so the cycle rule stops the ticket.
 
 **Why parked, and what it needs:** (d) and (e) are both about resuming. (d) needs a `bin/frontier` change: an `autopilot`-marked ticket whose verdict record ends in a miss should read as CLAIMED, not LANDED. That change is outside this ticket's files. It is better as its own ticket than as cycle 3 here.
+
+User decision (2026-11-02): **merge as-is**. Per-gate counting is signed off. Findings (d) and (e) move to ticket 02.

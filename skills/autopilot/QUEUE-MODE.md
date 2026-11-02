@@ -61,15 +61,14 @@ step. That is why the brief tells the subagent to skip `implement`'s last two
 steps: leaving them in produces a vacuous review, then a second commit of
 already-committed work.
 
-## Completion criterion
+## The gate queue mode contributes
 
-A queue ticket is done when **every** acceptance checkbox is met, the typecheck
-passes, the full suite is green, and `code-review` reports no hard Standards
-violation and no missing Spec requirement. Judgement-call smells are reported,
-not blocking.
-
-Tick the boxes on the issue as you verify them, so a parked ticket shows how far
-it got and a resumed run does not redo settled work.
+**Acceptance boxes**, the mode's gate in [SKILL.md](SKILL.md)'s **The gates**.
+*Runner:* driver. *Evidence:* every acceptance checkbox ticked on the ticket,
+each with how it was checked — the implementer's report says which, and the
+driver confirms each against the repo. Ticking the boxes is this gate's verdict
+record, so a parked ticket shows how far it got. *Miss:* any box unticked →
+**repair**; a ticket with no acceptance boxes at all → **decide**.
 
 ## Ordering
 

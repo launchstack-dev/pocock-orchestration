@@ -84,13 +84,26 @@ main skill's brief section — every brief carries both. It invokes the primitiv
 `research` skill, the `prototype` skill, or for a verification the repo's own
 test tooling — and returns the answer plus the evidence behind it.
 
-A gather ticket's completion criterion is an **answer with its evidence**: the
-commands run, the files read, the primary sources cited. An answer that is
-reasoning alone has not resolved the ticket.
-
 Each type leaves its evidence where `wayfinder` puts it, on a throwaway branch
 out of main with a context pointer from the ticket: `research/<name>` for a
 research ticket, `prototype/<name>` for a prototype.
+
+## The gate map mode contributes
+
+**Gather evidence**, the mode's gate in [SKILL.md](SKILL.md)'s **The gates**.
+*Runner:* driver. *Evidence:* an **answer with its evidence** — the commands
+run, the files read, the primary sources cited — on its branch, with the
+context pointer on the ticket. *Miss:* an answer that is reasoning alone, or
+evidence with no branch or pointer → **repair**.
+
+A gather ticket runs **Frontier** and this gate, and neither **Suite** nor
+**Review**: a `research/<name>` or `prototype/<name>` branch is throwaway and
+never merges, so there is no diff to main for either to judge. That holds only
+while `git status` is clean on main and main has no commit since the
+pre-ticket commit; otherwise the ticket runs the whole list. A verification's
+test output is this gate's evidence. A `task` whose work lands on main is a
+diff, and runs the whole list. Every gate passed: a research or
+task ticket goes to **advance** (below); a prototype goes to **decide**.
 
 ## Recording a resolution
 

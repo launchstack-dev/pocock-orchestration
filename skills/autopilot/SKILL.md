@@ -99,8 +99,8 @@ upgrade repos.
 A ticket another session holds is CLAIMED — an assignee on GitHub, a
 `Status: claimed` line locally — and one whose work a commit already names is
 LANDED. `frontier` withholds both from the frontier, so they are never handed
-to you in the first place. Re-read the ticket immediately before each dispatch
-(Step 3) so a claim taken since the survey is caught.
+to you in the first place. Step 3's **Frontier** gate re-checks immediately
+before each claim, so a claim taken since the survey is caught.
 
 ## Step 2 — Route the frontier
 
@@ -194,11 +194,14 @@ Then hold the budget:
 - **A ticket's ceiling is 4 agents** — the implementer, the reviewer, and the
   two axis agents `code-review` dispatches — plus at most one repair agent. The
   brief line above names `code-review` as the reviewer's allowed exception, so
-  its agents are budgeted rather than forbidden. A ticket that wants more has
+  its agents are budgeted rather than forbidden. The repair is not
+  re-reviewed; the driver's **Repair re-check** gate stands in for that
+  review, so 5 is the most a ticket can spend. A ticket that wants more has
   found something the driver should report, not route around.
 - **Count them, sub-agents included.** Keep a running total in the report.
-  Crossing **12 agents** in one run halts it: that is roughly three tickets'
-  worth, and beyond it the arithmetic has stopped being arithmetic.
+  The run ceiling is **15 agents**: start no ticket unless the running total
+  plus 5 is at most 15 — three tickets at the full 5 (4 plus one repair) — and
+  beyond it the arithmetic has stopped being arithmetic.
 
 Research tickets are the one type `wayfinder` lets run outside one-per-session,
 and they are also the type that re-fires — so drive them **serially**, one
@@ -209,9 +212,7 @@ agent at a time.
 Work one ticket at a time, recomputing the frontier after each so newly
 unblocked tickets appear. Per ticket:
 
-1. **Claim, with your name on it.** Re-read the ticket first: if it gained an
-   assignee or a held label since the survey, someone beat you to it — **skip**
-   it. Then claim it before any work:
+1. **Claim, with your name on it**, once the **Frontier** gate passes:
 
    ```bash
    gh issue edit <n> --add-assignee @me --add-label autopilot
@@ -234,19 +235,72 @@ unblocked tickets appear. Per ticket:
    demand to return **evidence** — the commands run and their real output. It
    builds and stops, leaving the work uncommitted; the driver owns the commit
    and the review.
-3. **Verify the evidence yourself.** Re-run typecheck and the test suite in the
-   repo. A subagent's claim of success is a claim; the run is the fact. A ticket
-   advances on output you have seen.
-4. **Commit, then review.** Commit the work as one commit naming the ticket, so
-   `landed` detection can see it later. Then dispatch a second, fresh subagent —
-   never the one that wrote the code — to invoke `code-review` against the
-   pre-ticket commit as the fixed point. Committing first is what gives that
-   review a real diff: `code-review` is three-dot and so ignores uncommitted
-   work, which is why a pre-commit review passes vacuously.
-5. **Advance, repair or park.** Review-clean: **advance**. Otherwise **repair**
-   once, by a fresh agent amending the commit; still not green, **park**.
+3. **Run the gates.** Every gate below passed: **advance**. A miss routes as
+   its gate says.
 
 Each dispatch starts clean, working from the ticket alone.
+
+### The gates
+
+Run in order; each states who runs it, what counts as evidence, what a miss is,
+and the **Outcomes** row a miss routes to.
+
+**The attempt rule** sits over the whole list: a ticket's first miss on any
+gate routes to **repair** — one fresh agent, briefed with the miss, fixes the
+work and amends the ticket's commit if it has one — and any miss after that
+repair routes to **park**. There is never a second repair. Once used, the
+verdict record carries `repair: spent`; a resumed run reads it, and any miss
+after routes to park.
+
+1. **Frontier.** *Runner:* driver, immediately before the claim — and for a
+   **go-ahead, after yes**, in whatever session the yes arrives. *Evidence:*
+   the scope's `"$FRONTIER" --json`, re-run now, lists the ticket as
+   `FRONTIER` — or, for an earlier run's claim being resumed, `CLAIMED …
+   resumable` (see **Resuming**) with every ticket in its `Blocked by` closed —
+   `bin/frontier` ranks `CLAIMED` above `BLOCKED`, so a resumable claim never
+   shows as blocked. An assignee check alone is not this gate: a
+   yes given in a later session can find the ticket blocked or landed since.
+   *Miss:* `CLAIMED`, a held label, `BLOCKED`, a resumable claim with an open
+   blocker, or a `"$FRONTIER"` that cannot run → **skip**; `LANDED` →
+   **decide**, the close question. Neither counts as an attempt.
+2. **Suite.** *Runner:* driver, never the subagent. *Evidence:* typecheck and
+   the full suite, re-run in the repo, with the output seen. A subagent's
+   claim of success is a claim; the run is the fact. *Miss:* any red, or a
+   command that could not run → **repair**.
+3. **The mode's gate.** Queue mode contributes **acceptance boxes**
+   ([QUEUE-MODE.md](QUEUE-MODE.md)); map mode contributes **gather evidence**
+   ([MAP-MODE.md](MAP-MODE.md)), which also says which of these gates a
+   gather ticket runs.
+
+   Then, for a ticket that runs **Review**, **commit** the work as one commit
+   naming the ticket, so `landed` detection can see it later.
+4. **Review.** *Runner:* a second fresh subagent — never the one that wrote
+   the code — invoking `code-review` with the pre-ticket commit as the fixed
+   point. Committing first is what gives it a real diff: `code-review` is
+   three-dot and ignores uncommitted work, so a pre-commit review passes
+   vacuously. *Evidence:* the report. **Review-clean** means no hard Standards
+   violation and no missing Spec requirement; judgement-call smells go to
+   **Findings** and do not block. *Miss:* anything short of review-clean →
+   **repair**.
+5. **Repair re-check.** Runs only after a repair, in place of a second review.
+   *Runner:* driver. *Evidence:* the missed gate and every gate before it, as
+   far as the ticket runs them, re-run on the repaired work — a missed
+   **Review** is re-checked by the trace, not re-run — and every miss the
+   repair claims to fix traced to the repaired diff by file and line. *Miss:*
+   any red, or a claimed fix the diff does not show → **park**. On a pass,
+   later gates continue in order.
+
+**Record each verdict on the ticket** as its gate returns it — the gate, pass
+or miss, the commit it ran against, and the evidence or a pointer to it. A
+**Frontier** miss comes before this run's claim, so it writes nothing to the
+ticket; it goes in the report only. On GitHub, post one verdict comment right
+after the claim, first line `autopilot verdicts`, keep its id, and edit it by
+id as each gate returns (`gh api -X PATCH
+repos/{owner}/{repo}/issues/comments/<id> -f body=...`); a resumed run finds
+it by that first line. Locally, record under `## Comments`. A resumed run
+skips a gate that passed against the ticket's own commit, still at its head; a
+verdict against any other commit is stale, and a gate that ran on uncommitted
+work always runs again.
 
 ## Outcomes
 
@@ -283,7 +337,7 @@ two write columns are all a later run will know of what this one did.
 - **The local close is `Status: resolved`**, the frontier's done state.
   Arch-mode #1 landed on 2026-09-19 and sat `Status: claimed` until 2026-11-02,
   blocking #2 and #3, because nothing named that write.
-- **Decide writes nothing.** It is a question, batched in the report; the
+- **Decide writes no hold.** It is a question, batched in the report; the
   ticket stays open and unheld, so the next run routes it again until answered.
   Park is the opposite: `ready-for-human` holds the ticket, and the frontier
   stops offering it.
@@ -293,7 +347,8 @@ two write columns are all a later run will know of what this one did.
   manual testing.
 - **Go-ahead, after yes** needs an explicit yes for that item — never a batch
   answer, never inferred from silence. It is still never autonomous: the yes
-  moves the ticket into Step 3, under the same budget and breakers.
+  moves the ticket into Step 3 at its **Frontier** gate, under the same budget
+  and breakers.
 
 **The triage disclaimer opens every comment autopilot posts to a tracker**, on
 a claim, a close and a park alike — a park applies a triage state role, so
@@ -308,17 +363,18 @@ autopilot's tracker writes are triage writes. Verbatim, per
 
 **Per-ticket rules** end one ticket; the run goes on:
 
-- **Two attempts, one ticket** → **park**. A third variant without new
-  information is not a new attempt.
-- **A ticket claimed or held out from under you** → **skip**. Re-read before
-  each dispatch; a new assignee means another session owns it now.
+- **Two attempts, one ticket** → **park** — the attempt rule over **The
+  gates**.
+- **A ticket off the frontier since the survey** → **skip**, or **decide** if
+  it has landed — the **Frontier** gate.
 
 **Run halts** stop dispatching and go straight to the report → **halt**:
 
 - **Three consecutive parks.** Something upstream is wrong (a stale spec, a
   broken suite, a bad assumption) and more agents will not find it. Re-read the
   goal and report.
-- **Twelve agents in one run.** The delegation budget is spent. Report the count
+- **The run ceiling.** Start no ticket unless the running total plus 5 is at
+  most 15; otherwise the delegation budget is spent. Report the count
   alongside what closed.
 - **A red suite before you start.** The baseline must be green, or "green"
   means nothing afterwards.
@@ -328,14 +384,14 @@ autopilot's tracker writes are triage writes. Verbatim, per
 One report, at the end. A run that halted opens with the breaker that tripped.
 The first five buckets are the **Outcomes** table's:
 
-- **Closed** — ticket, commit, the test evidence
+- **Closed** — ticket, commit, the gate verdicts
 - **Parked** — ticket, what failed, the evidence, what you tried
 - **Decide** — every decision ticket, as one batched `AskUserQuestion` set, each
   with your recommended answer and its one-line reasoning, so a round of
   answers resolves many tickets in one sitting
 - **Go-ahead** — the irreversible queue, each with what it would do and the
   exact command, awaiting an explicit yes per item
-- **Skipped** — ticket, and the claim or hold that took it since the survey
+- **Skipped** — ticket, and the claim, hold or blocker that took it since the survey
 - **Frontier now** — workable tickets the run did not reach: what the next run
   would pick up
 - **Findings** — what the run learned about its own inputs: a conflict an agent

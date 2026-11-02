@@ -31,15 +31,15 @@ only; Prove, scrap and security are ticket 05.
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] Drive's checking steps are one gate list; each gate has runner, evidence, miss and route
-- [ ] Every route names a row in ticket 01's outcome table
-- [ ] "Review-clean" is defined once, in the gate list
-- [ ] Queue and map mode contribute gates and do not restate the loop
-- [ ] It is stated whether a repair gets a fresh review, and the budget arithmetic matches
-- [ ] Gate verdicts are recorded on the ticket
-- [ ] Full suite green
+- [x] Drive's checking steps are one gate list; each gate has runner, evidence, miss and route
+- [x] Every route names a row in ticket 01's outcome table
+- [x] "Review-clean" is defined once, in the gate list
+- [x] Queue and map mode contribute gates and do not restate the loop
+- [x] It is stated whether a repair gets a fresh review, and the budget arithmetic matches
+- [x] Gate verdicts are recorded on the ticket
+- [x] Full suite green
 
 ## Comments
 
@@ -55,3 +55,12 @@ Carried from ticket 01's review (2026-11-02):
   ticket that has since become BLOCKED or LANDED. Make "still FRONTIER" a gate.
 - **"Decide writes nothing" contradicts the decide row,** which releases a held
   claim. Reword the bullet so that it means "writes no hold".
+
+autopilot verdicts (2026-11-02), first ticket recorded under its own gate list:
+- **Frontier:** pass. `FRONTIER #2` at claim.
+- **Suite:** pass against `a0579d5`: 177 passed (driver re-run).
+- **Acceptance boxes:** pass. All seven ticked by the implementer, each mapped to a file:line.
+- **Review:** miss against `a0579d5`. Five hard findings (Frontier miss writes on another's ticket; `--edit-last` overwrites the user's comment; a resumable claim hides a reopened blocker; stale pre-commit verdicts; `repair` not durable across resume), plus smells. Two confirmed by the driver: `bin/frontier` precedence and `gh issue comment --help`. One rejected: the 15 ceiling *was* approved by the user in conversation.
+- **Repair:** used. `repair: spent`.
+- **Repair re-check:** pass against `241ce44`. 177 passed. Each of the 12 claimed fixes traced in `git diff a0579d5 241ce44`.
+- **Finding for later:** a resumable claim whose blocker reopened routes to skip, which writes nothing, so the earlier run's claim stays on the ticket. That is the same stranding class as ticket 01's H1. The skip row should release a resumable claim it cannot drive.

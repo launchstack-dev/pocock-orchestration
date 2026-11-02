@@ -177,7 +177,7 @@ already names for grilling tickets, appearing in the place it actually bites.
 - **It never runs `/grilling` on the user's behalf.** A candidate that needs
   grilling is handed over, never answered.
 - **It never implements.** Its output is tickets; driving them is queue mode's
-  job, under queue mode's rules — fresh implementer, commit, fresh reviewer.
+  job, through [SKILL.md](SKILL.md)'s **The gates**.
 - **It never writes an ADR.** An ADR records a decision; a rejection reason
   belongs to the user.
 - **It never edits `CONTEXT.md`.** Step 3 does that inline during grilling, and

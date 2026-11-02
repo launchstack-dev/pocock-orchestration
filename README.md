@@ -174,18 +174,14 @@ dispatches an agent holding the Agent tool plus the same instructions, and
   instructions, and `code-review`'s sub-agent prompts don't forbid delegation.
   Every dispatch brief forbids further delegation except a skill the brief
   names (the reviewer's `code-review`, whose two agents are counted), dispatch
-  is serial, and crossing 12 agents in a run halts it.
+  is serial, and no ticket starts unless the run's agent total plus 5 is at
+  most 15: three tickets at the per-ticket ceiling of 4 plus one repair.
 - **HITL tickets are prepared, never answered.** `wayfinder` marks grilling and
   prototype tickets HITL: "the agent never stands in for the human's side of
   it." Autopilot builds a prototype's artifact and then hands it over — the
   answer is yours.
-- A subagent's claim of success is a claim; the driver re-runs typecheck and the
-  suite itself. Tickets advance on output that has been seen.
-- The agent that wrote the code never reviews it — `code-review` runs as a
-  separate fresh subagent, **after** the commit, because a three-dot diff
-  ignores uncommitted work and a pre-commit review passes vacuously.
-- Two attempts per ticket, then park with the evidence. A third variant without
-  new information is not a new attempt.
+- Every check on a ticket is a gate in SKILL.md's **The gates**, naming its
+  runner, its evidence, what a miss is and the outcome a miss routes to.
 - Three consecutive parks halts the run: something upstream is wrong and more
   agents will not find it.
 - A red baseline suite stops the run.
@@ -204,7 +200,7 @@ dispatches an agent holding the Agent tool plus the same instructions, and
 
 ```
 skills/autopilot/
-├── SKILL.md         steps, lanes, escalation triggers, outcomes, budget, breakers
+├── SKILL.md         steps, gates, lanes, escalation triggers, outcomes, budget, breakers
 ├── QUEUE-MODE.md    driving a ready-for-agent queue (build work)
 ├── MAP-MODE.md      driving a wayfinder map (decision work, HITL/AFK split)
 ├── ARCH-MODE.md     gating architecture candidates into tickets

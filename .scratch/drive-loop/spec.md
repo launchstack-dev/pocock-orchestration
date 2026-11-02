@@ -98,7 +98,7 @@ that point at them.
 24. As the user, I want the map's own Notes to stay binding as a source of escalation, so that repo policy still governs.
 25. As the user, I want one routing table naming the owning skill per job, so that gstack and Pocock skills never compete for the same job inside a run.
 26. As the user, I want each routed skill's behaviour facts recorded (spawns agents, asks the user, edits code), so that the driver budgets and briefs around them.
-27. As the user, I want `code-review`'s two agents counted in the budget, so that the 12-agent ceiling is true.
+27. As the user, I want `code-review`'s two agents counted in the budget, so that the 15-agent ceiling is true.
 28. As the user, I want the reviewer brief to pass the spec path and the fixed point, so that `code-review` never stops to ask me where the spec is.
 29. As the user, I want mode documents to name jobs rather than skills, so that swapping a pack is a one-table edit.
 30. As the user, I want the invoke-vs-read rule derived from each skill's own frontmatter, so that skill lists cannot disagree again.
@@ -145,8 +145,7 @@ Decisions the user approved on 2026-11-02 are marked **(approved)**.
 - **The status "Landed" keeps its name**, because `bin/frontier` emits it and the
   JSON is frozen. The report bucket is renamed **Closed**.
 - **Budget (approved).** `code-review`'s two agents count. The per-ticket
-  ceiling is 4 plus one repair, and the run ceiling stays 12. Already applied in
-  `e149acc`. This spec makes the routing table its source.
+  ceiling is 4 plus one repair, and the run ceiling rises to 15 (three tickets at 5; approved 2026-11-02). This spec makes the routing table its source.
 - **The routing table lives in the skill's Step 0.** The owner per job:
   implement → `implement` (read, last two steps cut) with `tdd`; review →
   `code-review`; prove → the repo's `verify-<app>` skill, else skip; security →

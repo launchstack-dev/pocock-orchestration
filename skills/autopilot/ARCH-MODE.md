@@ -12,8 +12,8 @@ gate into tickets, and hands those to queue mode.
                                     Decide batch
 ```
 
-The skill being wrapped, `improve-codebase-architecture`, does the expensive
-half well and then stops at a question: step 1 explores, step 2 renders each
+The **architecture review** job's owner (see [SKILL.md](SKILL.md)'s routing
+table) does the expensive half well and then stops at a question: step 1 explores, step 2 renders each
 candidate as a card with a `Strong` / `Worth exploring` / `Speculative` badge,
 and then asks *"Which of these would you like to explore?"* — one candidate, one
 sitting, one grilling. For a candidate whose design question reality has already
@@ -22,17 +22,15 @@ exists to take.
 
 ## The review dispatch
 
-`improve-codebase-architecture` carries `disable-model-invocation: true`, so it
-cannot be invoked. Step 0 names five gated wrappers and states the rule for
-them — a subagent **reads** the one it needs from `$SKILLS/<name>/SKILL.md` and
-follows it. This skill is a sixth of the same kind, not one of the five, and it
-is read the same way. Dispatch one fresh subagent on **Fable 5.1** (`model: fable`), the strongest
+The routing table marks that owner **read**, derived from its frontmatter, so
+a subagent reads its `SKILL.md` and follows it. Dispatch one fresh subagent on
+**Fable 5.1** (`model: fable`), the strongest
 reader for a whole-codebase pass, while the driver stays on its own model. It
 runs that skill's **steps 1 and 2 only, and stops before step 3.** Step 3 is the
 grilling loop: it puts the design question to the user and edits `CONTEXT.md`
 inline as answers crystallize, so an agent running it answers its own questions
 and writes the result into the project's domain model. Same reason queue mode
-takes `implement`'s closing two steps off its subagent, same correction: the
+takes the **implement** job's closing two steps off its subagent, same correction: the
 subagent stops, and what step 3 would have settled goes to the user.
 
 The brief carries the evidence-supremacy and delegation-budget blocks from
@@ -111,7 +109,7 @@ the review again is cheap, and a wrong approval is not.
    strong the badge.**
 
    The count is the proxy; the variance is the thing.
-   `improve-codebase-architecture` compresses this principle to "one adapter =
+   The architecture-review skill compresses this principle to "one adapter =
    hypothetical seam, two = real" and drops the sentence that carries it —
    *"Don't introduce a seam unless something actually varies across it."* Two
    adapters differing in nothing a caller can see are one adapter written
@@ -119,7 +117,7 @@ the review again is cheap, and a wrong approval is not.
 4. **No recorded decision is overturned.** *Evidence:* the reviewer's own
    `decisions_checked` — which recorded decisions touch these `files`, and
    whether the solution contradicts any. **An unflagged card is not evidence.**
-   `improve-codebase-architecture` tells its reviewer to surface a conflict
+   The architecture-review skill tells its reviewer to surface a conflict
    *"only when the friction is real enough to warrant revisiting the ADR…
    Don't list every theoretical refactor an ADR forbids"*, so silence there
    means "not worth reopening", which is a different claim from "no conflict"

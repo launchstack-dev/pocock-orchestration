@@ -67,13 +67,46 @@ for d in ~/.claude/skills ~/.agents/skills; do [ -d "$d/tdd" ] && SKILLS="$d" &&
 echo "SKILLS=$SKILLS"; "$FRONTIER" --help >/dev/null && echo "frontier ok"
 ```
 
-The workflow skills — `to-spec`, `to-tickets`, `implement`, `triage`,
-`wayfinder` — carry `disable-model-invocation` and so cannot be invoked: a
-subagent **reads** the one it needs from `$SKILLS/<name>/SKILL.md` and follows
-it. The primitives — `tdd`, `code-review`, `grilling`, `domain-modeling`,
-`codebase-design`, `research`, `prototype`, `diagnosing-bugs` — are
-model-invokable, so a subagent calls those through the Skill tool at full
-fidelity.
+A skill resolves **per name**, at the first of `~/.claude/skills/<name>` and
+`~/.agents/skills/<name>` that holds a `SKILL.md`: the Pocock skills are in
+both (symlinked), gstack's only in the first. `$SKILLS` is where the Pocock
+skills resolve; read a gstack owner from `~/.claude/skills`.
+
+### The routing table
+
+Each job a run does has one owning skill, so gstack and Pocock skills never
+compete for it. This table is the only list of them: the modes and the README
+name the **job**, and come here for the skill.
+
+**Use** is derived, never chosen: a skill whose frontmatter carries
+`disable-model-invocation: true` cannot be invoked, so a subagent **reads**
+`SKILL.md` and follows it, minus the cut steps; any other is **invoked**
+through the Skill tool at full fidelity. **Fingerprint** is the first 12 hex of
+the sha256 of the `SKILL.md` the behaviour facts were checked against. Neither
+pack is pinned — gstack updates itself, `npx skills` re-installs — so
+`tests/test_routing_table.py` resolves each owner as above and fails, naming
+the skill, when it is missing, its **Use** no longer matches its frontmatter,
+or its fingerprint changed. Then re-read that skill, re-check its row, and
+update the fingerprint. A fingerprint of `—` marks a repo-local owner, resolved
+per repo at run time and not checked.
+
+| Job | Owner | Pack | Use | Cut steps | Spawns agents | Asks the user | Edits code | Driver's adaptation | Fingerprint |
+|---|---|---|---|---|---|---|---|---|---|
+| implement | `implement` | pocock | read | the last two: "use /code-review", "Commit your work" | none itself | no | yes | the driver commits, then dispatches review — run as written the review is three-dot over uncommitted work and passes vacuously | `6d3fd9e83b8f` |
+| implement (test-first loop) | `tdd` | pocock | invoke | none | none | yes — confirms the seams before any test | yes | the brief carries the spec's pre-agreed seams, so it never asks; a spec naming none is **decide** | `5e6b9c16b547` |
+| review | `code-review` | pocock | invoke | none | 2, parallel (Standards, Spec); their prompts do not forbid delegation | yes — for a missing fixed point or spec | no | the brief passes the pre-ticket commit and the spec path, so it never asks; its 2 agents count toward the ticket's 4 | `9cf46653dd9c` |
+| prove | `verify-<app>` | repo | per repo | per repo | per repo | per repo | must not | skipped if absent: verdict `skipped: no verification skill`; gstack `verify` never stands in | — |
+| security | `cso` | gstack | invoke | none | up to 3 investigation workers and up to 3 independent challengers | no — surfaces findings, does not wait | no — proposes repair candidates, never changes the branch | the budget line denies it agents, so it runs its own "sequential challenge; independent agent unavailable" pass and counts as 1 | `ebf891082d33` |
+| research | `research` | pocock | invoke | none | 1 background agent, which holds the Agent tool and re-fires | no | no — writes one cited Markdown file | the dispatched agent does the reading itself (budget line); serial, one at a time | `af378829f015` |
+| prototype | `prototype` | pocock | invoke | the fold into real code | none | yes — which branch (logic or UI), if the user is around | yes — throwaway, on its own branch | the brief names the branch, so it never asks; nothing folds into main — the verdict is the user's (**decide**) | `2579ecf89a7f` |
+| debug | `diagnosing-bugs` | pocock | invoke | the closing hand-off to architecture review | none | yes — when no feedback loop can be built; shows hypotheses but proceeds if AFK | yes — fix and regression test | no loop is **park** with what was tried; an architecture hand-off goes to **Findings** | `b9339b09ee39` |
+| hand-over | `triage` | pocock | read | all but the disclaimer and the `ready-for-human` brief structure (`AGENT-BRIEF.md`) | none | yes — waits for direction | no — writes tracker labels and comments | read for the park comment's shape and the disclaimer, never run | `91e2817ecb68` |
+| architecture review | `improve-codebase-architecture` | pocock | read | step 2's closing question and step 3 (the grilling loop) | 1, to walk the codebase | yes — "Which of these would you like to explore?" | no; step 3 edits `CONTEXT.md` | steps 1–2 only, the reviewer walks the codebase itself; see [ARCH-MODE.md](ARCH-MODE.md) | `7b76f01b0eef` |
+| checklist | `wizard` | pocock | invoke | running it | none | yes — confirms the stages | writes one script, never runs it | the stage list goes into the **decide** item instead of a live confirm | `7fb2b4ba2387` |
+
+Plan review is a job with no owner yet; it is reserved for the `plan-mode`
+spec. Never routed inside a run: gstack `review`, `investigate`, `spec` and
+`verify` (`verify` edits code).
 
 ## Step 1 — Survey
 
@@ -174,12 +207,11 @@ turned out unreachable. So it goes in the brief as an instruction, not a hope:
 
 ## The delegation budget
 
-Two of the primitives autopilot leans on re-fire: the `research` skill dispatches
-a general-purpose agent that holds the Agent tool along with the same
-instructions, so it dispatches again (one task measured ~450k tokens across
-three overlapping runs), and `code-review`'s two sub-agent prompts do not forbid
-delegation (one report reached fifty-plus agents). Upstream's own guidance is
-"if you run this unattended, watch the agent count" — so autopilot budgets it.
+Some routed skills spawn agents, and some of those agents re-fire; the routing
+table's **Spawns agents** column says which. Unbudgeted, one task measured
+~450k tokens across three overlapping runs and one review reached fifty-plus
+agents. Upstream's own guidance is "if you run this unattended, watch the agent
+count" — so autopilot budgets it.
 
 **Every dispatch brief ends with this line, verbatim:**
 

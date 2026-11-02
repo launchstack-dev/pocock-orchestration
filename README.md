@@ -11,8 +11,11 @@ them carry `disable-model-invocation: true`, so `to-spec`, `to-tickets`,
 split is clean and worth preserving:
 
 - **Primitives** like `tdd`, `code-review` and `research` are model-invokable.
-  Agents run these; `skills/autopilot/SKILL.md` names the set it leans on.
+  Agents run these.
 - **Workflow wrappers** are gated. Humans steer these.
+
+Which skills autopilot leans on, and how, is one table: the **routing table** in
+[SKILL.md](skills/autopilot/SKILL.md)'s Step 0.
 
 Gating the wrappers is right for the **decisions** and pure overhead for the
 **dispatch**. Autopilot takes the dispatch and leaves the decisions.
@@ -100,9 +103,9 @@ it — each mode picks up where a gated wrapper left off:
 
 | Mode | Picks up after | Drives with | Hands back to |
 |---|---|---|---|
-| [ARCH-MODE](skills/autopilot/ARCH-MODE.md) † | — (it starts a pipeline) | `improve-codebase-architecture` steps 1–2 | `to-spec`, then `to-tickets` |
-| [QUEUE-MODE](skills/autopilot/QUEUE-MODE.md) | `to-tickets` | `implement` + `tdd`, then `code-review` | you, for anything it parks |
-| [MAP-MODE](skills/autopilot/MAP-MODE.md) | `wayfinder` | `research`, `prototype`, `wizard` | `to-spec` when the map clears |
+| [ARCH-MODE](skills/autopilot/ARCH-MODE.md) † | — (it starts a pipeline) | the architecture review job | `to-spec`, then `to-tickets` |
+| [QUEUE-MODE](skills/autopilot/QUEUE-MODE.md) | `to-tickets` | the implement job, then review | you, for anything it parks |
+| [MAP-MODE](skills/autopilot/MAP-MODE.md) | `wayfinder` | the research, prototype and checklist jobs | `to-spec` when the map clears |
 
 † **Arch mode is written but not yet wired.** There is no `--arch` flag: the
 document is complete and its gate has been dry-run against this repo, but the
@@ -111,34 +114,14 @@ entry point is still open work. Queue mode and map mode are reachable today.
 Map mode has also **never been executed** — every verified path is queue mode
 against a local markdown tracker. Point it at a live map and you are the first.
 
-The 26 skills split two ways, and autopilot respects the split rather than
-working around it:
-
-- **Primitives** — `tdd`, `code-review`, `grilling`, `domain-modeling`,
-  `codebase-design`, `research`, `prototype`, `diagnosing-bugs`, `wizard`,
-  `writing-for-agents`, `resolving-merge-conflicts`, `find-skills`. Model-invokable,
-  so a subagent calls these through the Skill tool.
-- **Workflow wrappers** — `to-spec`, `to-tickets`, `implement`, `triage`,
-  `wayfinder`, `grill-with-docs`, `handoff`, `improve-codebase-architecture` and
-  the rest carry `disable-model-invocation: true`. They **cannot** be invoked, so
-  a subagent **reads** the one it needs from `$SKILLS/<name>/SKILL.md` and follows
-  it. Nothing here patches a skill to remove that flag.
-
-Two wrappers get their closing steps taken off the subagent, for the same
-reason each time — the driver owns what happens after the build:
-
-- `implement` ends "review, then commit", in that order. Run as written the
-  review diffs `<fixed-point>...HEAD`, which is three-dot and so **excludes
-  uncommitted work**: the review reads an empty diff and passes vacuously. So the
-  subagent stops before those two steps, and the driver commits, *then* dispatches
-  a fresh reviewer.
-- `improve-codebase-architecture`'s step 3 is the grilling loop, which puts the
-  design question to the user and edits `CONTEXT.md` as answers crystallize. An
-  agent running it answers its own questions, so arch mode stops after step 2.
-
-Two primitives re-fire and are why the agent count is budgeted: `research`
-dispatches an agent holding the Agent tool plus the same instructions, and
-`code-review`'s sub-agent prompts do not forbid delegation.
+Each job's owning skill, its pack, whether it is invoked or read (derived from
+its `disable-model-invocation` frontmatter), the steps cut from it, and what it
+does unattended — spawns agents, asks the user, edits code — with the driver's
+adaptation, is one row of the **routing table** in
+[SKILL.md](skills/autopilot/SKILL.md). Each row carries a fingerprint of the
+skill's `SKILL.md`, and `tests/test_routing_table.py` fails, naming the skill,
+when an upgrade of either pack changes one. Nothing here patches a skill to
+remove its flag.
 
 ## Guardrails
 
@@ -169,11 +152,10 @@ dispatches an agent holding the Agent tool plus the same instructions, and
   text fails **open**, because a natively-wired repo has no section and the whole
   dependency graph silently evaporates. Both sources are unioned, and an edge
   naming an issue that can't be seen counts as unmet.
-- **The agent count is budgeted.** Two of the primitives autopilot leans on
-  re-fire — `research` dispatches an agent holding the Agent tool plus the same
-  instructions, and `code-review`'s sub-agent prompts don't forbid delegation.
+- **The agent count is budgeted.** Some routed skills spawn agents that
+  re-fire; the routing table in [SKILL.md](skills/autopilot/SKILL.md) says which.
   Every dispatch brief forbids further delegation except a skill the brief
-  names (the reviewer's `code-review`, whose two agents are counted), dispatch
+  names (the reviewer's, whose agents are counted), dispatch
   is serial, and no ticket starts unless the run's agent total plus 5 is at
   most 15: three tickets at the per-ticket ceiling of 4 plus one repair.
 - **HITL tickets are prepared, never answered.** `wayfinder` marks grilling and
@@ -200,12 +182,13 @@ dispatches an agent holding the Agent tool plus the same instructions, and
 
 ```
 skills/autopilot/
-├── SKILL.md         steps, gates, lanes, escalation triggers, outcomes, budget, breakers
+├── SKILL.md         steps, routing table, gates, lanes, escalation triggers, outcomes, budget, breakers
 ├── QUEUE-MODE.md    driving a ready-for-agent queue (build work)
 ├── MAP-MODE.md      driving a wayfinder map (decision work, HITL/AFK split)
 ├── ARCH-MODE.md     gating architecture candidates into tickets
 └── bin/frontier     deterministic frontier computation
-tests/              pytest over the status precedence and edge parsing
+tests/              pytest over the status precedence and edge parsing, and
+                    the routing table against the installed skills
 ```
 
 Run the tests with `python3 -m pytest -q` from the repo root.

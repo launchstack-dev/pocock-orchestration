@@ -24,7 +24,7 @@ Two shapes leave Drive, each to its row of [SKILL.md](SKILL.md)'s **Outcomes**:
 
 Each ticket names its spec under `## Parent`. Fetch it once per queue and hold
 it: the ticket says what to build, the spec says why and what "right" means, and
-`code-review`'s Spec axis reviews against it. Driving from the ticket alone
+the **review** job's Spec axis reviews against it. Driving from the ticket alone
 produces code that satisfies a checkbox and misses the point.
 
 ## Dispatch brief
@@ -33,23 +33,23 @@ The implementing subagent gets exactly this, and no more of your context:
 
 - The ticket body verbatim — `## What to build`, `## Acceptance criteria`
 - The spec body, or its issue reference
-- `$SKILLS`, with the instruction to **read** `$SKILLS/implement/SKILL.md` and
-  follow it **except its closing two steps** — the driver owns the review and
-  the commit (see below) — and to **invoke** the `tdd` skill for the red-green
-  loop
+- `$SKILLS`, with the **implement** job and its test-first loop as
+  [SKILL.md](SKILL.md)'s routing table gives them: each owner, read or invoked,
+  minus its cut steps — the driver owns the review and the commit (see below)
 - The two blocks from [SKILL.md](SKILL.md)'s brief section — evidence
   supremacy and the delegation budget — verbatim
 - The repo's `CONTEXT.md` and the ADRs touching this area, so test names and
   interfaces use the project's own vocabulary
-- The seams the spec pre-agreed. `tdd` writes no test at an unconfirmed seam, so
-  the brief carries them; where the spec names none, that is a **Decide**
+- The seams the spec pre-agreed. The test-first loop writes no test at an
+  unconfirmed seam, so the brief carries them; where the spec names none, that
+  is a **Decide**
 - The demand: return the commands run and their real output, plus which
   acceptance criteria are met and how each was checked
 
 ## Who commits, and when the review runs
 
-`implement` ends "use /code-review to review the work. Commit your work to the
-current branch" — in that order. Run as written, the review diffs
+The **implement** job's owner ends "use /code-review to review the work.
+Commit your work to the current branch" — in that order. Run as written, the review diffs
 `<fixed-point>...HEAD`, which is three-dot and so excludes uncommitted work:
 the review reads an **empty diff** and passes vacuously. Upstream documents this
 as unfixed.
@@ -57,8 +57,7 @@ as unfixed.
 So the driver takes both steps off the subagent: the subagent builds and stops,
 leaving the work **uncommitted**, and the driver verifies, commits, then
 dispatches the reviewer — the ordering in [SKILL.md](SKILL.md)'s **Drive**
-step. That is why the brief tells the subagent to skip `implement`'s last two
-steps: leaving them in produces a vacuous review, then a second commit of
+step. That is why the routing table cuts those two steps: leaving them in produces a vacuous review, then a second commit of
 already-committed work.
 
 ## The gate queue mode contributes

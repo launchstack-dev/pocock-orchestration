@@ -46,13 +46,31 @@ Pocock-skills upgrades.
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] One routing table with owner, pack, invoke/read, cut steps and behaviour facts per job
-- [ ] Invoke vs read is derived from frontmatter; the separate skill lists are gone
-- [ ] Mode documents name jobs, not skills
-- [ ] A test fails, naming the skill, when a routed skill disappears, flips its invocation flag, or changes its `SKILL.md` fingerprint
-- [ ] The test skips with a stated reason when the skills directory is absent
-- [ ] The test asserts gate routes resolve to outcome rows and no mode restates escalation
-- [ ] Shown failing once: change a fingerprint, watch the test name the skill, restore it
-- [ ] Full suite green, ruff clean
+- [x] One routing table with owner, pack, invoke/read, cut steps and behaviour facts per job
+- [x] Invoke vs read is derived from frontmatter; the separate skill lists are gone
+- [x] Mode documents name jobs, not skills
+- [x] A test fails, naming the skill, when a routed skill disappears, flips its invocation flag, or changes its `SKILL.md` fingerprint
+- [x] The test skips with a stated reason when the skills directory is absent
+- [x] The test asserts gate routes resolve to outcome rows and no mode restates escalation
+- [x] Shown failing once: change a fingerprint, watch the test name the skill, restore it
+- [x] Full suite green, ruff clean
+
+## Comments
+
+autopilot verdicts (2026-11-02). This is the first ticket driven under ticket 02's gate list; how each gate behaved:
+- **Frontier:** pass. `FRONTIER #3` re-read immediately before the claim, and the budget check (10 + 5 ≤ 15) passed before dispatch.
+- **Suite:** pass against the uncommitted work. 198 passed, ruff clean, run by the driver. By ticket 02's rule this verdict can't be reused on a resume, because it ran before the commit.
+- **Acceptance boxes:** pass. All 8 ticked. "Shown failing once" was reproduced by the driver: setting cso's fingerprint to `000000000000` gives `routed skill 'cso' changed … update the fingerprint`. Pointing `AUTOPILOT_SKILL_ROOTS=/nonexistent` skips with the reason stated.
+- **Review:** miss against `e14c815`. Two hard findings: a `—` fingerprint exempted any pack, a fail-open the reviewer reproduced on cso; and this record was missing. Five smells.
+- **Repair:** used. `repair: spent`. Fixed the `—` exemption, the full owner set, per-clause route checks, keyword-based escalation detection, and the re-fire prose that duplicated the table.
+- **Repair re-check:** pass against `aee1a4b`. 201 passed. The driver reproduced `—` on cso: `a fingerprint of — exempts only repo-local owners, but its Pack is 'gstack'`. Each fix was traced in `git diff e14c815 aee1a4b`.
+- **How the gates behaved:** they worked as written. The one friction point: the gates assume review means `code-review`, so a ticket's own "record in `## Comments`" criterion only surfaces at Review. Recording verdicts as each gate returns (ticket 02's rule) would have caught it at Suite.
+- **Left for later (smells not repaired):**
+  - Step 0's code picks one `$SKILLS` directory by `tdd/`, while the table and test resolve each skill by name. Ticket 04 should resolve per name.
+  - The jobs-not-skills test only sees names in backticks.
+  - ARCH-MODE miss clauses carry no per-clause route, so the per-clause check excludes that file.
+  - `triage`'s fingerprint doesn't cover `AGENT-BRIEF.md`.
+  - The architecture-review row's sub-agent conflicts with the budget line (ticket 04).
+  - cso can use up to 6 agents; ticket 05 must make it run without the Agent tool.

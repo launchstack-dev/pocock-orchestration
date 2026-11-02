@@ -52,8 +52,8 @@ Two things follow that are easy to get wrong:
   running it, checking a behaviour, moving data you have access to: drive those.
   Work needing a human's hands — clicking an unfamiliar dashboard, signing up
   for a service, a physical device, credentials only they hold — is HITL, and
-  what you produce is a **precise checklist**, not an attempt. The `wizard`
-  skill exists for exactly that hand-over and is model-invokable.
+  what you produce is a **precise checklist**, not an attempt — the
+  **checklist** job in [SKILL.md](SKILL.md)'s routing table.
 
   Escalation triggers sit on top and always win: a task you are perfectly
   capable of running still goes to **Go-ahead** when any trigger on
@@ -80,9 +80,10 @@ run recomputes the frontier against the updated map.
 
 Dispatch a fresh subagent per ticket, briefed with the map's Destination and
 Notes, the ticket body, `$SKILLS`, and the evidence-supremacy and delegation-budget blocks from the
-main skill's brief section — every brief carries both. It invokes the primitive its type names — the
-`research` skill, the `prototype` skill, or for a verification the repo's own
-test tooling — and returns the answer plus the evidence behind it.
+main skill's brief section — every brief carries both. It runs the job its type names — **research**
+or **prototype**, as [SKILL.md](SKILL.md)'s routing table owns them, or for a
+verification the repo's own test tooling — and returns the answer plus the
+evidence behind it.
 
 Each type leaves its evidence where `wayfinder` puts it, on a throwaway branch
 out of main with a context pointer from the ticket: `research/<name>` for a
@@ -110,8 +111,8 @@ task ticket goes to **advance** (below); a prototype goes to **decide**.
 Follow the map's own protocol, in this order:
 
 1. Post the answer as a resolution comment on the ticket, opening with the
-   `triage` disclaimer (`$SKILLS/triage/SKILL.md`), which every tracker
-   comment carries
+   triage disclaimer from [SKILL.md](SKILL.md)'s **Outcomes**, which every
+   tracker comment carries
 2. Close the ticket: the **advance** row of [SKILL.md](SKILL.md)'s
    **Outcomes**, which locally writes `Status: resolved`
 3. Append a **context pointer** — a one-line gist plus the link — to the map's

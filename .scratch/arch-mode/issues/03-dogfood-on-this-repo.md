@@ -100,3 +100,9 @@ applied by hand in the report's appendix, `--arch` does not exist yet (ticket
 02), and the Decide/Go-ahead batching and the hand-off to `to-spec` were never
 executed. Gate 6's Go-ahead routing in particular is brand new and has never
 run. Re-run after 02.
+
+Carried from ticket 02's review (2026-11-02):
+- **Arch-run budget.** State the count against the 15: the reviewer, plus the spec and tickets reads.
+- **A resumed `--arch` can duplicate tickets.** Before the spec job runs, check `.scratch/` for a feature already built from the same candidate.
+- **README restates the gate.** `README.md:53-59` and `SKILL.md:150-155` repeat ARCH-MODE. Keep the headline claim and the link, and cut the rest.
+- **Nothing makes a later run wait for the user to see the Approved breakdown.** It depends on report ordering alone.

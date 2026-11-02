@@ -1,7 +1,7 @@
 ---
 name: autopilot
 description: Drives the engineering pipeline unattended across every repo — runs the AFK-able tickets to green, batches the decisions, queues the irreversible ones.
-argument-hint: "repo or map to drive, or nothing to survey everything"
+argument-hint: "repo or map to drive, --arch [repo] to review its architecture into tickets, or nothing to survey everything"
 disable-model-invocation: true
 allowed-tools: [Bash, Read, Write, Edit, Glob, Grep, Agent, AskUserQuestion, Skill]
 ---
@@ -99,6 +99,8 @@ per repo at run time and not checked.
 | debug | `diagnosing-bugs` | pocock | invoke | the closing hand-off to architecture review | none | yes — when no feedback loop can be built; shows hypotheses but proceeds if AFK | yes — fix and regression test | no loop is **park** with what was tried; an architecture hand-off goes to **Findings** | `b9339b09ee39` |
 | hand-over | `triage` | pocock | read | all but the disclaimer and the `ready-for-human` brief structure (`AGENT-BRIEF.md`) | none | yes — waits for direction | no — writes tracker labels and comments | read for the park comment's shape and the disclaimer, never run | `91e2817ecb68` |
 | architecture review | `improve-codebase-architecture` | pocock | read | step 2's closing question and step 3 (the grilling loop) | 1, to walk the codebase | yes — "Which of these would you like to explore?" | no; step 3 edits `CONTEXT.md` | steps 1–2 only, the reviewer walks the codebase itself; see [ARCH-MODE.md](ARCH-MODE.md) | `7b76f01b0eef` |
+| spec | `to-spec` | pocock | read | step 2's "Check with the user that these seams match their expectations" | none | yes — confirms the seams | no — publishes one spec, labelled `ready-for-agent` | the gate's approval stands in for the seam check | `5d26479544b0` |
+| tickets | `to-tickets` | pocock | read | step 4, the quiz, through "Iterate until the user approves the breakdown" | none | yes — quizzes the breakdown until approved | no — publishes one ticket per slice, with blocking edges | the breakdown is written and listed under arch mode's **Approved** bucket; the `--arch` run that made the tickets drives none of them, so the user sees the breakdown before any later run can drive it | `5ecdf1d4df8a` |
 | checklist | `wizard` | pocock | invoke | running it | none | yes — confirms the stages | writes one script, never runs it | the stage list goes into the **decide** item instead of a live confirm | `7fb2b4ba2387` |
 
 Plan review is a job with no owner yet; it is reserved for the `plan-mode`
@@ -107,8 +109,14 @@ spec. Never routed inside a run: gstack `review`, `investigate`, `spec` and
 
 ## Step 1 — Survey
 
-Run `$FRONTIER --scan` (add `--roots` if the user's repos live elsewhere). With
-an argument naming a repo or map, scope to that instead.
+**With `--arch`, the survey is the architecture review, not `$FRONTIER --scan`.**
+Follow [ARCH-MODE.md](ARCH-MODE.md), scoped to the named repo, or this one if
+none is named. Steps 2 and 3 do not run: arch mode routes, claims and drives
+nothing — it gates candidates into tickets, reports, and stops. Everything
+ARCH-MODE.md points back to in this file still binds.
+
+Otherwise, run `$FRONTIER --scan` (add `--roots` if the user's repos live
+elsewhere). With an argument naming a repo or map, scope to that instead.
 
 Report the survey to the user before touching anything: per repo, the scope, the
 workable count, and the ticket **types**. The survey is read-only, so it always
@@ -139,6 +147,13 @@ route table for the scope you are in:
 
 - A `ready-for-agent` queue — build work from `to-tickets`: [QUEUE-MODE.md](QUEUE-MODE.md)
 - A `wayfinder:*` map — decision work: [MAP-MODE.md](MAP-MODE.md)
+
+Arch mode is **not a third row** here: this table routes tickets that exist,
+and [ARCH-MODE.md](ARCH-MODE.md) starts with none — it produces them. Its output
+*enters* this table as a `ready-for-agent` queue once the **tickets** job has run, and
+only on a later run's survey: the `--arch` run that made the tickets drives none
+of them. The review it dispatches is the **architecture review** job's row in
+Step 0's routing table, which is a different table.
 
 Both modes land every ticket in one of three lanes:
 

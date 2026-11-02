@@ -7,7 +7,7 @@ route. It runs upstream of the frontier, turns the candidates that clear its
 gate into tickets, and hands those to queue mode.
 
 ```
-  explore (Fable)  →  candidates  →  the gate  →  to-spec → to-tickets
+  explore (Fable)  →  candidates  →  the gate  →  spec → tickets
                                           ↓
                                     Decide batch
 ```
@@ -183,7 +183,7 @@ already names for grilling tickets, appearing in the place it actually bites.
 
 ## Hand-off to queue mode
 
-An approved candidate goes through `to-spec`, then `to-tickets`. From there it
+An approved candidate goes through the **spec** job, then the **tickets** job. From there it
 is an ordinary `ready-for-agent` queue and [QUEUE-MODE.md](QUEUE-MODE.md)'s
 rules apply unchanged — including its spec-as-second-source rule, which is why
 the spec is written rather than skipped past. Arch mode does not drive those
@@ -194,11 +194,14 @@ tickets: it reports them and stops, and the next run's frontier contains them.
 One report at the end, in [SKILL.md](SKILL.md) Step 4's bucket shape:
 
 - **Approved** — the candidate, all six gates with the evidence for each, and
-  the ticket numbers `to-tickets` created
+  the tickets the **tickets** job created
 - **Decide** — the candidate, the gate it failed, and a recommended answer with
   one line of reasoning, presented in a single `AskUserQuestion` round
 - **Go-ahead** — every candidate that missed gate 6, one per line with the
-  trigger it fired, each asked separately. Never folded into the Decide round
+  trigger it fired, each asked separately. Never folded into the Decide round.
+  A yes turns the candidate into tickets through the **spec** and **tickets**
+  jobs, and the Escalation triggers fire again on those tickets when a later
+  run drives them
 - **Findings** — anything the review turned up contradicting a ticket, an ADR
   or `CONTEXT.md`
 - The absolute path of the HTML report

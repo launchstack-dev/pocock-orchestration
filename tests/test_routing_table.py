@@ -97,7 +97,8 @@ def test_the_table_has_the_jobs_the_spec_names():
     owners = {unticked(r["Owner"]) for r in ROUTES}
     for owner in ("implement", "tdd", "code-review", "verify-<app>", "cso",
                   "research", "prototype", "diagnosing-bugs", "triage",
-                  "improve-codebase-architecture", "wizard"):
+                  "improve-codebase-architecture", "wizard", "to-spec",
+                  "to-tickets"):
         assert owner in owners, f"routing table has no row owned by {owner!r}"
     for r in ROUTES:
         if r["Fingerprint"] == "—":

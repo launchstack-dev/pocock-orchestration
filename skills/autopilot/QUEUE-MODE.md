@@ -1,6 +1,6 @@
 # Queue mode — driving build work
 
-A `ready-for-agent` queue is `to-tickets` output: tracer-bullet vertical slices,
+A `ready-for-agent` queue is the **tickets** job's output: tracer-bullet vertical slices,
 each sized for one fresh window, each with acceptance criteria and blocking
 edges. It is the purest dispatch case in the pipeline — the judgement was spent
 upstream, in the grilling and the spec.
@@ -75,7 +75,7 @@ in the same files — a merge conflict costs more than the wall-clock saved.
 Run tickets in parallel only when the user asks for it, and only for tickets
 whose blast radius provably does not overlap.
 
-`to-tickets` puts prefactoring first — "make the change easy, then make the easy
+The **tickets** job puts prefactoring first — "make the change easy, then make the easy
 change" — but a blocking edge means "cannot start until", and prefactoring makes
 a change *easy*, not possible. A prefactor ticket sharing the frontier with the
 slices it eases is therefore legitimate, not a missing edge. Drive the frontier

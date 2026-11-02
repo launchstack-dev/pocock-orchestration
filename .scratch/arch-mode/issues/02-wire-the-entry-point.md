@@ -36,12 +36,23 @@ whether an agent could take it as licence.
 
 **Blocked by:** 01
 
-**Status:** open
+**Status:** resolved
 
-- [ ] `--arch` appears in the frontmatter `argument-hint`
-- [ ] Step 1 branches to `ARCH-MODE.md` for `--arch`
-- [ ] Step 2 says arch mode's output enters the route table, and is not a row in it
-- [ ] `README.md` shows the invocation, the headline gate claim, and the file in
+- [x] `--arch` appears in the frontmatter `argument-hint`
+- [x] Step 1 branches to `ARCH-MODE.md` for `--arch`
+- [x] Step 2 says arch mode's output enters the route table, and is not a row in it
+- [x] `README.md` shows the invocation, the headline gate claim, and the file in
       the layout tree
-- [ ] No claim in either file contradicts `ARCH-MODE.md`; quote-check the gate
+- [x] No claim in either file contradicts `ARCH-MODE.md`; quote-check the gate
       wording across all three
+
+## Comments
+
+autopilot verdicts (2026-11-02). This is the first live ticket under drive-loop's loop:
+- **Frontier:** pass. `FRONTIER #2` in `--local arch-mode`, budget 0 + 5 ≤ 15.
+- **Suite:** pass, against uncommitted work, so it is not reusable on resume. 209 passed and ruff is clean; the driver re-ran both.
+- **Prove:** `skipped: no verification skill`.
+- **Acceptance boxes:** pass. All 5 are ticked. The layout part of box 4 was already met before this ticket (`README.md:200`), which the implementer reported as a conflict.
+- **Review:** miss against `7dbd87d`. One hard finding (H1): with `--arch` live, it reaches `to-spec`/`to-tickets`, which have no routing rows and would quiz the user, so an unattended run stalls or auto-answers. Smells S2 (arch-run budget), S4/S6 (README and Step 2 restate the gate) and S7 (a resumed `--arch` can create duplicate tickets) are carried to ticket 03.
+- **Repair:** used. `repair: spent`. It added the spec and tickets rows (with fingerprints and the owner set). Its own suite was red because QUEUE-MODE named `to-tickets`, outside its files; the driver changed those two phrases to the **tickets** job.
+- **Repair re-check:** pass. Suite 211 passed, ruff clean, H1 traced at `SKILL.md:102-103`. The repair showed the failing-once result (`no row owned by 'to-tickets'`). No scrap evidence in the repaired diff.

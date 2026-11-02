@@ -26,6 +26,7 @@ Gating the wrappers is right for the **decisions** and pure overhead for the
 /autopilot                # survey every configured repo, then drive
 /autopilot yard-crm       # scope to one repo
 /autopilot --map 79       # scope to one wayfinder map
+/autopilot --arch [repo]  # review a repo's architecture, gate the candidates into tickets
 ```
 
 Every workable ticket lands in exactly one lane:
@@ -47,6 +48,16 @@ it by hand. `ready-for-human` is the escalation sink — it already means
 "requires human implementation", so parking a ticket there needs no new
 concepts.
 
+### Arch mode
+
+`--arch` runs the architecture review unattended and gates every candidate it
+finds. A candidate becomes tickets only when it passes **all six** gates in
+[ARCH-MODE.md](skills/autopilot/ARCH-MODE.md); a single miss sends it to you
+with the failing gate named — as a Decide, or a per-item Go-ahead when it hits
+an escalation trigger. **A candidate proposing a new seam never auto-approves,
+"however strong the badge"**: a new seam is a design question, and those are
+yours. Arch mode never implements; the tickets it creates wait for a later run.
+
 ## Commands
 
 `/autopilot` is the only thing you type. It runs `bin/frontier` to decide what
@@ -57,6 +68,7 @@ is workable, then drives.
 | `/autopilot` | every repo under the scan roots | survey, then drive repo by repo |
 | `/autopilot <repo>` | one repo | queue or map, whichever that repo has |
 | `/autopilot --map <N>` | one wayfinder map | [MAP-MODE.md](skills/autopilot/MAP-MODE.md) |
+| `/autopilot --arch [repo]` | one repo, this one if none is named | [ARCH-MODE.md](skills/autopilot/ARCH-MODE.md) — produces tickets, drives none |
 
 `bin/frontier` is also useful on its own — it is read-only and answers "what
 could be worked right now" without starting anything:
@@ -107,9 +119,9 @@ it — each mode picks up where a gated wrapper left off:
 | [QUEUE-MODE](skills/autopilot/QUEUE-MODE.md) | `to-tickets` | the implement job, then review | you, for anything it parks |
 | [MAP-MODE](skills/autopilot/MAP-MODE.md) | `wayfinder` | the research, prototype and checklist jobs | `to-spec` when the map clears |
 
-† **Arch mode is written but not yet wired.** There is no `--arch` flag: the
-document is complete and its gate has been dry-run against this repo, but the
-entry point is still open work. Queue mode and map mode are reachable today.
+† **Arch mode has never run end to end.** `--arch` reaches it and its gate has
+been dry-run against this repo, but a full run — review, gate, the spec and
+tickets jobs — is still open work.
 
 Map mode has also **never been executed** — every verified path is queue mode
 against a local markdown tracker. Point it at a live map and you are the first.

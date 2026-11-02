@@ -52,7 +52,7 @@ that point at them.
 1. **The verdict module (gate list).** The per-ticket checks become a list
    shaped like arch mode's gates. Each gate states who runs it (driver or a
    fresh agent), what counts as evidence, what a miss is, and the outcome a miss
-   routes to. One attempt rule and the scrap rule sit over the whole list. Modes
+   routes to. One attempt rule, covering every miss that routes to repair, and the scrap rule sit over the whole list. Modes
    contribute gates; they do not restate the loop. Prove, scrap and security are
    rows, not new steps.
 2. **The outcome table.** Every outcome (advance, repair, park, decide,
@@ -88,7 +88,7 @@ that point at them.
 14. As the user, I want a security gate running `/cso` on tickets touching auth, payments, secrets or tenancy, so that risky diffs get a specialist review.
 15. As the user, I want Go-ahead tickets to be drivable after my explicit yes, so that approval leads to work rather than a dead end.
 16. As the user, I want a Go-ahead ticket driven after my yes to pass the security gate before it closes, so that approval of intent is not approval of an unreviewed diff.
-17. As the user, I want one attempt rule over all gates (two attempts, then park), so that repair counting does not differ per gate.
+17. As the user, I want one attempt rule over every gate miss that routes to repair (two attempts, then park), so that repair counting does not differ per gate.
 18. As the user, I want it stated whether a repaired commit gets a fresh review, so that the per-ticket agent ceiling is arithmetic I can check.
 19. As the user, I want one outcome table naming each outcome's tracker write, so that a close on a local tracker always writes `Status: resolved` and a ticket like arch-mode #1 cannot stay claimed after landing.
 20. As the user, I want each outcome to name its report bucket, so that Parked, Decide and Go-ahead never blur.
@@ -116,7 +116,7 @@ Decisions the user approved on 2026-11-02 are marked **(approved)**.
 - **The verdict module is a gate list in the Drive section.** A gate is a row
   with: name, runner (driver / fresh agent / skip), evidence, miss, routes to
   (an outcome-table row). Order: suite + typecheck (driver) → acceptance boxes
-  (driver) → Prove (fresh agent, conditional) → review (fresh agent,
+  (driver) → Prove (driver, or one fresh agent if the skill spawns agents; conditional) → review (fresh agent,
   `code-review`) → security (fresh agent, conditional). The review gate also
   reports scrap-rule evidence.
 - **Arch mode's gates are the template, not adapters of this list.** They judge
@@ -144,8 +144,8 @@ Decisions the user approved on 2026-11-02 are marked **(approved)**.
   ceiling, a red baseline.
 - **The status "Landed" keeps its name**, because `bin/frontier` emits it and the
   JSON is frozen. The report bucket is renamed **Closed**.
-- **Budget (approved).** `code-review`'s two agents count. The per-ticket
-  ceiling is 4 plus one repair, and the run ceiling rises to 15 (three tickets at 5; approved 2026-11-02). This spec makes the routing table its source.
+- **Budget (approved).** `code-review`'s two agents count. The ceilings
+  are per-ticket 5, or 6–7 when a gate runs its own agent — **pending the user's approval**, ticket 05 — and a run ceiling that rises to 15 (three tickets at 5; approved 2026-11-02). This spec makes the routing table its source.
 - **The routing table lives in the skill's Step 0.** The owner per job:
   implement → `implement` (read, last two steps cut) with `tdd`; review →
   `code-review`; prove → the repo's `verify-<app>` skill, else skip; security →

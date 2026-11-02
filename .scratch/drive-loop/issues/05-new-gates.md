@@ -26,13 +26,13 @@ security gate runs on Go-ahead tickets driven after the user's yes.
 
 **Blocked by:** 02, 04
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] Prove is a gate row with its skip verdict and its baseline
-- [ ] The scrap rule is a gate row routing to Decide
-- [ ] Security is a gate row bound to Go-ahead's after-yes path
-- [ ] Each new gate has a routing-table row and the consistency test covers it
-- [ ] Full suite green
+- [x] Prove is a gate row with its skip verdict and its baseline
+- [x] The scrap rule is a gate row routing to Decide
+- [x] Security is a gate row bound to Go-ahead's after-yes path
+- [x] Each new gate has a routing-table row and the consistency test covers it
+- [x] Full suite green
 
 ## Comments
 
@@ -43,3 +43,15 @@ breaker** line routing to **decide**, beside "two attempts → park". Ticket 01
 left it out because it belongs here.
 
 Carried from ticket 03 (2026-11-02): `cso` can spawn up to 3 workers plus 3 challengers, which is more than the per-ticket ceiling. Its brief must run it without the Agent tool, using its own "sequential challenge" fallback, so that it counts as 1.
+
+autopilot verdicts (2026-11-02, run 2):
+- **Frontier:** pass. `FRONTIER #5`, budget 5 + 5 ≤ 15.
+- **Suite:** pass on the uncommitted work: 205 passed, ruff clean.
+- **Prove:** `skipped: no verification skill` (this repo has none).
+- **Acceptance boxes:** pass, all five ticked. The implementer showed each of the three new tests failing once.
+- **Review:** miss against `36a812f`. Two hard findings:
+  - **H1:** a decide after the ticket's commit read as LANDED, because `landed()` scans HEAD's log and LANDED outranks HELD. The reviewer reproduced it against the real `bin/frontier`.
+  - **H2:** a resumed after-yes ticket skipped Security.
+  - The reviewer also flagged that the 5/6/7 per-ticket ceiling departs from the approved 4+1. It is filed as a **Decide** item for the user, and the spec marks it pending.
+- **Repair:** used. `repair: spent`.
+- **Repair re-check:** pass against `cc9f5ad`. 209 passed, the tree is clean, H1/H2 traced at SKILL.md decide row, held-branch bullet, Security condition, and Resuming line. The scrap scan of the repaired diff found no casts and no repeated departures.

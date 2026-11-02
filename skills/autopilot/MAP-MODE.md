@@ -96,9 +96,9 @@ run, the files read, the primary sources cited — on its branch, with the
 context pointer on the ticket. *Miss:* an answer that is reasoning alone, or
 evidence with no branch or pointer → **repair**.
 
-A gather ticket runs **Frontier** and this gate, and neither **Suite** nor
-**Review**: a `research/<name>` or `prototype/<name>` branch is throwaway and
-never merges, so there is no diff to main for either to judge. That holds only
+A gather ticket runs **Frontier** and this gate, and none of **Suite**,
+**Prove** or **Review**: a `research/<name>` or `prototype/<name>` branch is throwaway and
+never merges, so there is no diff to main for any to judge. That holds only
 while `git status` is clean on main and main has no commit since the
 pre-ticket commit; otherwise the ticket runs the whole list. A verification's
 test output is this gate's evidence. A `task` whose work lands on main is a

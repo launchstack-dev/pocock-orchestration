@@ -155,9 +155,8 @@ remove its flag.
 - **The agent count is budgeted.** Some routed skills spawn agents that
   re-fire; the routing table in [SKILL.md](skills/autopilot/SKILL.md) says which.
   Every dispatch brief forbids further delegation except a skill the brief
-  names (the reviewer's, whose agents are counted), dispatch
-  is serial, and no ticket starts unless the run's agent total plus 5 is at
-  most 15: three tickets at the per-ticket ceiling of 4 plus one repair.
+  names (the reviewer's, whose agents are counted), and dispatch is serial.
+  The per-ticket and run ceilings: [SKILL.md's delegation budget](skills/autopilot/SKILL.md#the-delegation-budget).
 - **HITL tickets are prepared, never answered.** `wayfinder` marks grilling and
   prototype tickets HITL: "the agent never stands in for the human's side of
   it." Autopilot builds a prototype's artifact and then hands it over — the
@@ -166,7 +165,8 @@ remove its flag.
   runner, its evidence, what a miss is and the outcome a miss routes to.
 - Three consecutive parks halts the run: something upstream is wrong and more
   agents will not find it.
-- A red baseline suite stops the run.
+- A red baseline — the suite, or the running-app proof where the repo has one —
+  stops the run.
 - Anything on the **Escalation triggers** list in
   [SKILL.md](skills/autopilot/SKILL.md) goes to you as a per-item Go-ahead. That
   list is the only copy; this line points at it rather than repeating it. A

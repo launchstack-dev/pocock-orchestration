@@ -251,3 +251,111 @@ def test_no_mode_restates_the_escalation_list(mode):
     assert not restates_escalation(MODES[mode]), (
         f"{mode} carries its own escalation list; point at SKILL.md's instead"
     )
+
+
+# Each numbered gate in The gates, by its bold name.
+GATES = {
+    m.group(1): " ".join(m.group(2).split())
+    for m in re.finditer(r"^\d+\. \*\*([^*]+?)\.\*\*(.*?)(?=^\d+\. |\Z)",
+                         GATE_SECTIONS["SKILL.md"], re.M | re.S)
+}
+
+
+def routes_in(text, word):
+    """The bold routes of each sentence in `text` that mentions `word`."""
+    flat = " ".join(text.split())
+    return [ROUTE.findall(s) for s in re.split(r"(?<=\.)\s+", flat)
+            if word in s.lower()]
+
+
+def test_gated_jobs_have_a_gate_and_a_routing_row():
+    rows = {r["Job"]: r for r in ROUTES}
+    for job in ("prove", "review", "security"):
+        assert job in rows, f"routing table has no {job!r} row"
+        assert job.capitalize() in GATES, f"The gates has no {job} gate"
+    verdict = re.search(r"`skipped: [^`]+`", rows["prove"]["Driver's adaptation"])
+    assert verdict and verdict.group(0) in GATES["Prove"], (
+        "the Prove gate must carry the prove row's skip verdict"
+    )
+
+
+def test_scrap_routes_to_decide_in_the_gate_and_the_breakers():
+    breakers = section(SKILL, "## Circuit breakers").split("**Run halts**")[0]
+    for where, text in (("Review gate", GATES["Review"]), ("breakers", breakers)):
+        hits = [r for rs in routes_in(text, "scrap") for r in rs]
+        assert hits and {h.lower() for h in hits} == {"decide"}, (
+            f"{where}: the scrap rule routes to {hits}, not only to decide"
+        )
+
+
+def test_prove_routes_a_failed_check_to_repair_and_a_budget_overrun_to_decide():
+    (miss,) = MISS.findall(GATES["Prove"])
+    flat = " ".join(miss.split())
+    assert re.search(r"failed check.*?→ \*\*repair\*\*", flat), flat
+    assert re.search(r"within the budget.*?→ \*\*decide\*\*", flat), flat
+
+
+def test_repair_recheck_scans_for_scrap_and_routes_it_to_decide():
+    gate = GATES["Repair re-check"]
+    assert "scanned for scrap evidence" in gate, "the re-check must scan for scrap"
+    assert "scrap evidence → **decide**" in gate, gate
+
+
+def test_security_is_bound_to_after_yes_and_never_repaired():
+    gate = GATES["Security"]
+    assert "**go-ahead, after yes**" in gate, "Security must run only after a yes"
+    assert "claim comment (local: `## Comments`) quotes a yes" in gate, (
+        "Security's condition must be the quoted yes, which a resumed run can read"
+    )
+    resuming = " ".join(section(SKILL, "## Resuming").split())
+    assert re.search(r"quoted yes.*\*\*Security\*\* runs", resuming), (
+        "Resuming must check for the quoted yes and run Security on it"
+    )
+    (miss,) = MISS.findall(gate)
+    assert [w.lower() for w in BOLD.findall(miss)] == ["decide"], (
+        f"a Security miss must route to decide alone: {miss!r}"
+    )
+
+
+HELD_BRANCH = ("git branch autopilot/held/<n> HEAD",
+               "git reset --keep <pre-ticket commit>",
+               "`ready-for-human` on GitHub", "`Status: ready-for-human` locally")
+
+
+def test_decide_after_the_commit_takes_the_commit_off_the_branch():
+    outcomes = section(SKILL, "## Outcomes")
+    (row,) = [r for r in table_rows(outcomes) if r["Outcome"] == "**decide**"]
+    for col in ("GitHub write", "Local write"):
+        assert "After it: the held-branch hold below" in row[col], (col, row[col])
+    bullets = " ".join(outcomes.split())
+    assert "**Decide writes no hold** — before the ticket's commit." in bullets
+    hold = re.search(
+        r"\*\*The one exception is the held-branch hold\*\*(.*?)(?= - \*\*)", bullets
+    )
+    assert hold, "Outcomes must name the held-branch hold as decide's one exception"
+    for step in HELD_BRANCH + ("autopilot/held/<n>", "**Decide**"):
+        assert step in hold.group(1), f"the held-branch hold omits {step!r}"
+
+
+def test_budget_figures_agree_with_the_breaker():
+    budget = " ".join(section(SKILL, "## The delegation budget").split())
+    breakers = " ".join(section(SKILL, "## Circuit breakers").split())
+    base = int(re.search(r"A ticket's base is (\d+) agents", budget).group(1))
+    figs = re.search(r"\*\*The per-ticket ceiling\*\* is the base, .*?: "
+                     r"(\d+); (\d+) with one gate agent; (\d+) with both", budget)
+    assert figs, "the budget no longer states the per-ticket ceiling's figures"
+    assert [int(f) for f in figs.groups()] == [base + 1, base + 2, base + 3], (
+        f"per-ticket ceiling {figs.groups()} is not base {base} + repair + gates"
+    )
+    run = int(re.search(r"The run ceiling is \*\*(\d+) agents\*\*", budget).group(1))
+    three = re.search(r"three tickets at (\d+)", budget)
+    assert three and int(three.group(1)) == base + 1 and 3 * (base + 1) == run, (
+        f"run ceiling {run} is not three tickets at {base + 1}"
+    )
+    check = re.compile(r"plus that ticket's ([\w -]+?) is at most (\d+)")
+    for where, text in (("budget", budget), ("breaker", breakers)):
+        m = check.search(text)
+        assert m, f"{where}: no run-start check"
+        assert (m.group(1), int(m.group(2))) == ("per-ticket ceiling", run), (
+            f"{where}: the run-start check reads {m.group(0)!r}"
+        )

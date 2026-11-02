@@ -25,4 +25,21 @@
 
 **Blocked by:** none
 
-**Status:** claimed (autopilot)
+**Status:** ready-for-human
+
+## Comments
+
+autopilot verdicts (2026-11-02). This ticket was driven under the rule it introduces:
+- **Frontier:** pass. **Suite:** pass at 210, ruff clean. **Prove:** `skipped: no verification skill`. **Acceptance boxes:** pass, 7/7.
+- **cycle 0, Review** against `e7ec256`: miss, **2 hard**:
+  - (a) a fresh reviewer never re-checks earlier findings;
+  - (b) Prove's route names the deleted budget.
+  - Incident: a `code-review` axis agent ran `git checkout` in the repo and returned on its own. The brief now forbids moving HEAD.
+- **cycle 1, Review** against `79ac870`: (a) and (b) confirmed fixed. Miss, **1 hard**:
+  - (c) after a switch between gates, the reviewer gets only the previous miss's list. Fewer than 2 with no recurrence, so the ticket kept cycling.
+- **cycle 2, Review** against `b18cc5d`: (c) confirmed fixed. Miss, **2 hard**:
+  - (d) on GitHub, a ticket whose commit already exists comes back as LANDED on resume ("close it?") instead of continuing its cycles. Cause: `bin/frontier` ranks LANDED above CLAIMED. Reproduced against a copy of `frontier`.
+  - (e) a run that dies between a miss and its repair re-runs the gate on resume, finds the carried findings unfixed, and parks with no repair spent.
+- **Outcome: park.** The count rose from 1 to 2, so the cycle rule stops the ticket.
+
+**Why parked, and what it needs:** (d) and (e) are both about resuming. (d) needs a `bin/frontier` change: an `autopilot`-marked ticket whose verdict record ends in a miss should read as CLAIMED, not LANDED. That change is outside this ticket's files. It is better as its own ticket than as cycle 3 here.

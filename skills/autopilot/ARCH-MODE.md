@@ -33,11 +33,11 @@ and writes the result into the project's domain model. Same reason queue mode
 takes the **implement** job's closing two steps off its subagent, same correction: the
 subagent stops, and what step 3 would have settled goes to the user.
 
-The brief carries the evidence-supremacy and delegation-budget blocks from
-[SKILL.md](SKILL.md)'s brief section, as every autopilot brief does, plus the
-repo's `CONTEXT.md` and `docs/adr/`. The HTML report stays: written to the temp
-directory exactly as step 2 specifies, its absolute path reported, so the user
-can read the same candidates the gate read.
+The brief is [SKILL.md](SKILL.md)'s brief core plus the repo's `CONTEXT.md`
+and `docs/adr/`, and it says the reviewer **walks the codebase itself**: step 1
+hands that walk to a subagent, which the budget line forbids. The HTML report
+stays: written to the temp directory exactly as step 2 specifies, its absolute
+path reported, so the user can read the same candidates the gate read.
 
 ## The candidate schema
 

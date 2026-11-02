@@ -58,19 +58,16 @@ working directory. `--scan` handles that itself.
 
 ## Step 0 — Locate the tools
 
-Resolve both paths once and reuse them; every later step and every subagent
-brief needs them:
+A skill resolves **per name**, at the first of `~/.claude/skills/<name>` and
+`~/.agents/skills/<name>` that holds a `SKILL.md`: the Pocock skills are in
+both (symlinked), gstack's only in the first. Every later step and every brief
+passes resolved paths, never a guessed directory:
 
 ```bash
 FRONTIER=~/.claude/skills/autopilot/bin/frontier
-for d in ~/.claude/skills ~/.agents/skills; do [ -d "$d/tdd" ] && SKILLS="$d" && break; done
-echo "SKILLS=$SKILLS"; "$FRONTIER" --help >/dev/null && echo "frontier ok"
+skill() { for d in ~/.claude/skills ~/.agents/skills; do [ -f "$d/$1/SKILL.md" ] && echo "$d/$1" && return; done; return 1; }
+skill code-review && skill triage && "$FRONTIER" --help >/dev/null && echo "tools ok"
 ```
-
-A skill resolves **per name**, at the first of `~/.claude/skills/<name>` and
-`~/.agents/skills/<name>` that holds a `SKILL.md`: the Pocock skills are in
-both (symlinked), gstack's only in the first. `$SKILLS` is where the Pocock
-skills resolve; read a gstack owner from `~/.claude/skills`.
 
 ### The routing table
 
@@ -177,8 +174,15 @@ a shorter copy elsewhere gets read as the whole rule.
 
 ## Writing a dispatch brief
 
-Every brief — implement, review, repair — carries the two blocks below and
-passes the rubric before it is sent.
+Every brief carries **the brief core**, and each brief below lists only what it
+adds:
+
+- **Evidence supremacy**, the block below, verbatim.
+- **The budget line** from **The delegation budget**, verbatim, last.
+- **The evidence demand**: return the commands run and their real output.
+- Each skill it names, as its Step 0 path.
+
+Every brief passes the rubric before it is sent.
 
 **Evidence supremacy.** The ticket is a hypothesis, and a wrong one often
 enough that an agent must expect it. Of the tickets closed in this repo so far,
@@ -204,6 +208,41 @@ turned out unreachable. So it goes in the brief as an instruction, not a hope:
   spent the fresh window on nothing.
 - **Traps named.** `CLAUDE.md` records what has already fooled someone here.
   A brief that omits the relevant ones re-buys a lesson already paid for.
+
+**The mode's brief** — [QUEUE-MODE.md](QUEUE-MODE.md)'s implementer,
+[MAP-MODE.md](MAP-MODE.md)'s gather agent, [ARCH-MODE.md](ARCH-MODE.md)'s
+reviewer — adds what that mode lists.
+
+**The reviewer brief** adds:
+
+- "You did not write this code."
+- `code-review`, named as the skill the budget line allows.
+- "Invoke `code-review` with fixed point `<pre-ticket commit>`; the spec is
+  `<ticket path>` with parent `<spec path>`; do not ask the user anything."
+  Without the spec path `code-review` asks the user, and an unattended run
+  stalls.
+- Checks beyond its two axes: paths that fail open; every route, link and
+  reference resolves; the arithmetic adds up; state survives a resumed run;
+  and scrap-rule evidence — type casts needed to compile, or two departures of
+  the same kind from the design.
+- Append the budget line to each `code-review` axis prompt: those prompts do
+  not forbid delegation.
+- It edits nothing; experiments run in scratch copies only.
+- The report: review-clean yes or no, then each finding as hard or smell, with
+  file:line, the failure scenario and a one-line fix, and `code-review`'s
+  verdict lines pasted as evidence.
+
+**The repair brief** adds:
+
+- "Fix exactly these", then the numbered misses: the review findings, or the
+  missed gate's evidence.
+- The files it may edit.
+- Each new check shown failing once, in a scratch copy of the unrepaired work.
+- Run the suite and lint, then, if the ticket has a commit,
+  `git add <the files it may edit> && git commit --amend --no-edit` — an
+  amend, never a new commit.
+- The report: per fix, file:line and the failure lines; the suite tail; the
+  new commit hash.
 
 ## The delegation budget
 
@@ -261,12 +300,9 @@ unblocked tickets appear. Per ticket:
    Every outcome that ends the ticket removes it, and every release removes
    the assignee with it (see **Outcomes**).
 2. **Dispatch a fresh subagent.** The fresh window *is* the `/clear` between
-   tickets that the pipeline expects, and each ticket is sized to fit one. The
-   brief carries: the ticket body, `$SKILLS`, the skills to read, the repo's
-   `CONTEXT.md` and relevant ADRs, the **delegation budget** line, and the
-   demand to return **evidence** — the commands run and their real output. It
-   builds and stops, leaving the work uncommitted; the driver owns the commit
-   and the review.
+   tickets that the pipeline expects, and each ticket is sized to fit one. It
+   gets the mode's brief (**Writing a dispatch brief**), builds and stops,
+   leaving the work uncommitted; the driver owns the commit and the review.
 3. **Run the gates.** Every gate below passed: **advance**. A miss routes as
    its gate says.
 
@@ -278,11 +314,10 @@ Run in order; each states who runs it, what counts as evidence, what a miss is,
 and the **Outcomes** row a miss routes to.
 
 **The attempt rule** sits over the whole list: a ticket's first miss on any
-gate routes to **repair** — one fresh agent, briefed with the miss, fixes the
-work and amends the ticket's commit if it has one — and any miss after that
-repair routes to **park**. There is never a second repair. Once used, the
-verdict record carries `repair: spent`; a resumed run reads it, and any miss
-after routes to park.
+gate routes to **repair** — one fresh agent on the repair brief — and any
+miss after that repair routes to **park**. There is never a second repair.
+Once used, the verdict record carries `repair: spent`; a resumed run reads it,
+and any miss after routes to park.
 
 1. **Frontier.** *Runner:* driver, immediately before the claim — and for a
    **go-ahead, after yes**, in whatever session the yes arrives. *Evidence:*
@@ -306,14 +341,14 @@ after routes to park.
 
    Then, for a ticket that runs **Review**, **commit** the work as one commit
    naming the ticket, so `landed` detection can see it later.
-4. **Review.** *Runner:* a second fresh subagent — never the one that wrote
-   the code — invoking `code-review` with the pre-ticket commit as the fixed
-   point. Committing first is what gives it a real diff: `code-review` is
-   three-dot and ignores uncommitted work, so a pre-commit review passes
-   vacuously. *Evidence:* the report. **Review-clean** means no hard Standards
-   violation and no missing Spec requirement; judgement-call smells go to
-   **Findings** and do not block. *Miss:* anything short of review-clean →
-   **repair**.
+4. **Review.** *Runner:* a second fresh subagent on the reviewer brief —
+   never the one that wrote the code. Committing first is what gives it a
+   real diff: `code-review` is three-dot and ignores uncommitted work, so a
+   pre-commit review passes vacuously. *Evidence:* the report.
+   **Review-clean** means no hard Standards violation, no missing Spec
+   requirement and no hard finding from the reviewer brief's extra checks;
+   judgement-call smells go to **Findings** and do not block. *Miss:*
+   anything short of review-clean → **repair**.
 5. **Repair re-check.** Runs only after a repair, in place of a second review.
    *Runner:* driver. *Evidence:* the missed gate and every gate before it, as
    far as the ticket runs them, re-run on the repaired work — a missed
@@ -325,9 +360,9 @@ after routes to park.
 **Record each verdict on the ticket** as its gate returns it — the gate, pass
 or miss, the commit it ran against, and the evidence or a pointer to it. A
 **Frontier** miss comes before this run's claim, so it writes nothing to the
-ticket; it goes in the report only. On GitHub, post one verdict comment right
-after the claim, first line `autopilot verdicts`, keep its id, and edit it by
-id as each gate returns (`gh api -X PATCH
+ticket; it goes in the report only. On GitHub, post one verdict
+comment right after the claim, first line `autopilot verdicts`, keep its id,
+and edit it by id as each gate returns (`gh api -X PATCH
 repos/{owner}/{repo}/issues/comments/<id> -f body=...`); a resumed run finds
 it by that first line. Locally, record under `## Comments`. A resumed run
 skips a gate that passed against the ticket's own commit, still at its head; a
@@ -365,7 +400,11 @@ two write columns are all a later run will know of what this one did.
   it — the claim went onto an unassigned ticket, so `@me` was ours. If no new login
   appeared (a held label took it, or the other session is the same account),
   leave the assignee: it may now be the user's hold, and leaving it errs toward
-  never taking someone else's work.
+  never taking someone else's work. An earlier run's resumable claim with an
+  open blocker is not this run's: `bin/frontier` cannot tell a live claim from
+  an abandoned one, and the idle check sees only this checkout. Skip leaves it
+  and reports it under **Skipped** as a stale claim for the user —
+  **Resuming**'s "unsure whether it is idle? Report it".
 - **The local close is `Status: resolved`**, the frontier's done state.
   Arch-mode #1 landed on 2026-09-19 and sat `Status: claimed` until 2026-11-02,
   blocking #2 and #3, because nothing named that write.
@@ -374,9 +413,9 @@ two write columns are all a later run will know of what this one did.
   Park is the opposite: `ready-for-human` holds the ticket, and the frontier
   stops offering it.
 - **The park comment** uses the **same structure as** an agent brief
-  (`$SKILLS/triage/AGENT-BRIEF.md`), carries the evidence, and notes why this
-  one can't be delegated — judgment calls, external access, design decisions,
-  manual testing.
+  (`AGENT-BRIEF.md` in the `triage` path resolved in Step 0), carries the
+  evidence, and notes why this one can't be delegated — judgment calls,
+  external access, design decisions, manual testing.
 - **Go-ahead, after yes** needs an explicit yes for that item — never a batch
   answer, never inferred from silence. It is still never autonomous: the yes
   moves the ticket into Step 3 at its **Frontier** gate, under the same budget
@@ -385,7 +424,7 @@ two write columns are all a later run will know of what this one did.
 **The triage disclaimer opens every comment autopilot posts to a tracker**, on
 a claim, a close and a park alike — a park applies a triage state role, so
 autopilot's tracker writes are triage writes. Verbatim, per
-`$SKILLS/triage/SKILL.md`:
+`SKILL.md` in the `triage` path resolved in Step 0:
 
 ```
 > *This was generated by AI during triage.*

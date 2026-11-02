@@ -78,9 +78,8 @@ run recomputes the frontier against the updated map.
 
 ## Driving a gather ticket
 
-Dispatch a fresh subagent per ticket, briefed with the map's Destination and
-Notes, the ticket body, `$SKILLS`, and the evidence-supremacy and delegation-budget blocks from the
-main skill's brief section — every brief carries both. It runs the job its type names — **research**
+Dispatch a fresh subagent per ticket on [SKILL.md](SKILL.md)'s brief core plus
+the map's Destination and Notes and the ticket body. It runs the job its type names — **research**
 or **prototype**, as [SKILL.md](SKILL.md)'s routing table owns them, or for a
 verification the repo's own test tooling — and returns the answer plus the
 evidence behind it.

@@ -131,6 +131,18 @@ def test_routed_skill_matches_its_row(row, skill_roots):
     )
 
 
+def test_step_0_resolves_per_name_in_the_tests_order():
+    step0 = section(SKILL, "## Step 0 — Locate the tools")
+    code = re.search(r"```bash\n(.*?)```", step0, re.S).group(1)
+    loop = re.search(r"for d in ([^;]+);", code).group(1).split()
+    assert tuple(loop) == DEFAULT_ROOTS, (
+        f"Step 0 resolves {loop}, the test {DEFAULT_ROOTS}"
+    )
+    assert '"$d/$1/SKILL.md"' in code, "Step 0 must resolve each skill by name"
+    for doc, text in {"SKILL.md": SKILL, **MODES}.items():
+        assert "$SKILLS" not in text, f"{doc} uses one $SKILLS dir; resolve per name"
+
+
 def test_frontmatter_parse(tmp_path):
     for body, want in (("disable-model-invocation: true", True),
                        ("disable-model-invocation: false", False),

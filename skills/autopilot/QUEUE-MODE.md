@@ -29,22 +29,20 @@ produces code that satisfies a checkbox and misses the point.
 
 ## Dispatch brief
 
-The implementing subagent gets exactly this, and no more of your context:
+The implementing subagent gets [SKILL.md](SKILL.md)'s brief core plus exactly
+this, and no more of your context:
 
 - The ticket body verbatim — `## What to build`, `## Acceptance criteria`
 - The spec body, or its issue reference
-- `$SKILLS`, with the **implement** job and its test-first loop as
-  [SKILL.md](SKILL.md)'s routing table gives them: each owner, read or invoked,
-  minus its cut steps — the driver owns the review and the commit (see below)
-- The two blocks from [SKILL.md](SKILL.md)'s brief section — evidence
-  supremacy and the delegation budget — verbatim
+- The **implement** job and its test-first loop as [SKILL.md](SKILL.md)'s
+  routing table gives them: each owner, read or invoked, minus its cut steps —
+  the driver owns the review and the commit (see below)
 - The repo's `CONTEXT.md` and the ADRs touching this area, so test names and
   interfaces use the project's own vocabulary
 - The seams the spec pre-agreed. The test-first loop writes no test at an
   unconfirmed seam, so the brief carries them; where the spec names none, that
   is a **Decide**
-- The demand: return the commands run and their real output, plus which
-  acceptance criteria are met and how each was checked
+- Which acceptance criteria are met, and how each was checked, in the report
 
 ## Who commits, and when the review runs
 

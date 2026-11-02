@@ -172,8 +172,9 @@ dispatches an agent holding the Agent tool plus the same instructions, and
 - **The agent count is budgeted.** Two of the primitives autopilot leans on
   re-fire — `research` dispatches an agent holding the Agent tool plus the same
   instructions, and `code-review`'s sub-agent prompts don't forbid delegation.
-  Every dispatch brief forbids further delegation, dispatch is serial, and
-  crossing 12 agents in a run halts it.
+  Every dispatch brief forbids further delegation except a skill the brief
+  names (the reviewer's `code-review`, whose two agents are counted), dispatch
+  is serial, and crossing 12 agents in a run halts it.
 - **HITL tickets are prepared, never answered.** `wayfinder` marks grilling and
   prototype tickets HITL: "the agent never stands in for the human's side of
   it." Autopilot builds a prototype's artifact and then hands it over — the

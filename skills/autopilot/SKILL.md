@@ -179,20 +179,22 @@ delegation (one report reached fifty-plus agents). Upstream's own guidance is
 
 **Every dispatch brief ends with this line, verbatim:**
 
-> Perform this work directly. Do not spawn additional agents or invoke any skill
-> that dispatches its own sub-agents; if a step seems to need that, report back
-> instead.
+> Perform this work directly. Do not spawn additional agents, and do not invoke
+> any skill that dispatches its own sub-agents unless this brief names it; if a
+> step seems to need that, report back instead.
 
 Then hold the budget:
 
 - **One agent in flight per ticket.** The implementer, then the reviewer, one
   ticket at a time. Serial dispatch is what makes the count knowable.
-- **A run's ceiling is 2 agents per ticket** (implement, review) plus at most
-  one repair agent. A ticket that wants more has found something the driver
-  should report, not route around.
-- **Count them.** Keep a running total in the report. Crossing **12 agents** in
-  one run halts it: that is roughly six tickets' worth, and beyond it the
-  arithmetic has stopped being arithmetic.
+- **A ticket's ceiling is 4 agents** — the implementer, the reviewer, and the
+  two axis agents `code-review` dispatches — plus at most one repair agent. The
+  brief line above names `code-review` as the reviewer's allowed exception, so
+  its agents are budgeted rather than forbidden. A ticket that wants more has
+  found something the driver should report, not route around.
+- **Count them, sub-agents included.** Keep a running total in the report.
+  Crossing **12 agents** in one run halts it: that is roughly three tickets'
+  worth, and beyond it the arithmetic has stopped being arithmetic.
 
 Research tickets are the one type `wayfinder` lets run outside one-per-session,
 and they are also the type that re-fires — so drive them **serially**, one

@@ -15,13 +15,13 @@
 
 ## Acceptance
 
-- [ ] No agent-count ceiling, ledger or run-start check remains in `skills/` or `README.md`; the brief line remains
-- [ ] Each repair is followed by a fresh review; the Repair re-check gate is gone
-- [ ] The convergence rule and the 5-cycle default are stated once, in **The gates**, with `--cycles N` in the frontmatter `argument-hint` and in the README
-- [ ] The verdict record carries cycles and finding lists; Resuming continues the count
-- [ ] Outcomes, the breakers and the per-ticket rules route a non-converging or capped ticket to **park**
-- [ ] Tests: the budget-figures test is replaced by one that checks the cap and the convergence rule appear consistently, shown failing once
-- [ ] Full suite green, ruff clean
+- [x] No agent-count ceiling, ledger or run-start check remains in `skills/` or `README.md`; the brief line remains
+- [x] Each repair is followed by a fresh review; the Repair re-check gate is gone
+- [x] The convergence rule and the 5-cycle default are stated once, in **The gates**, with `--cycles N` in the frontmatter `argument-hint` and in the README
+- [x] The verdict record carries cycles and finding lists; Resuming continues the count
+- [x] Outcomes, the breakers and the per-ticket rules route a non-converging or capped ticket to **park**
+- [x] Tests: the budget-figures test is replaced by one that checks the cap and the convergence rule appear consistently, shown failing once
+- [x] Full suite green, ruff clean
 
 **Blocked by:** none
 

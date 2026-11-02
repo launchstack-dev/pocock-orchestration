@@ -1,7 +1,7 @@
 ---
 name: autopilot
 description: Drives the engineering pipeline unattended across every repo — runs the AFK-able tickets to green, batches the decisions, queues the irreversible ones.
-argument-hint: "repo or map to drive, --arch [repo] to review its architecture into tickets, or nothing to survey everything"
+argument-hint: "repo or map to drive, --arch [repo] to review its architecture into tickets, or nothing to survey everything; --cycles N caps each ticket's repair cycles"
 disable-model-invocation: true
 allowed-tools: [Bash, Read, Write, Edit, Glob, Grep, Agent, AskUserQuestion, Skill]
 ---
@@ -91,9 +91,9 @@ per repo at run time and not checked.
 |---|---|---|---|---|---|---|---|---|---|
 | implement | `implement` | pocock | read | the last two: "use /code-review", "Commit your work" | none itself | no | yes | the driver commits, then dispatches review — run as written the review is three-dot over uncommitted work and passes vacuously | `6d3fd9e83b8f` |
 | implement (test-first loop) | `tdd` | pocock | invoke | none | none | yes — confirms the seams before any test | yes | the brief carries the spec's pre-agreed seams, so it never asks; a spec naming none is **decide** | `5e6b9c16b547` |
-| review | `code-review` | pocock | invoke | none | 2, parallel (Standards, Spec); their prompts do not forbid delegation | yes — for a missing fixed point or spec | no | the brief passes the pre-ticket commit and the spec path, so it never asks; its 2 agents count toward the ticket's base of 4 | `9cf46653dd9c` |
+| review | `code-review` | pocock | invoke | none | 2, parallel (Standards, Spec); their prompts do not forbid delegation | yes — for a missing fixed point or spec | no | the brief passes the pre-ticket commit and the spec path, so it never asks | `9cf46653dd9c` |
 | prove | `verify-<app>` | repo | per repo | per repo | per repo | per repo | must not | skipped if absent: verdict `skipped: no verification skill`; gstack `verify` never stands in | — |
-| security | `cso` | gstack | invoke | none | up to 3 investigation workers and up to 3 independent challengers | no — surfaces findings, does not wait | no — proposes repair candidates, never changes the branch | the security brief denies it agents, so it runs its own "sequential challenge; independent agent unavailable" pass and counts as 1 | `ebf891082d33` |
+| security | `cso` | gstack | invoke | none | up to 3 investigation workers and up to 3 independent challengers | no — surfaces findings, does not wait | no — proposes repair candidates, never changes the branch | the security brief denies it agents, so it runs its own "sequential challenge; independent agent unavailable" pass | `ebf891082d33` |
 | research | `research` | pocock | invoke | none | 1 background agent, which holds the Agent tool and re-fires | no | no — writes one cited Markdown file | the dispatched agent does the reading itself (budget line); serial, one at a time | `af378829f015` |
 | prototype | `prototype` | pocock | invoke | the fold into real code | none | yes — which branch (logic or UI), if the user is around | yes — throwaway, on its own branch | the brief names the branch, so it never asks; nothing folds into main — the verdict is the user's (**decide**) | `2579ecf89a7f` |
 | debug | `diagnosing-bugs` | pocock | invoke | the closing hand-off to architecture review | none | yes — when no feedback loop can be built; shows hypotheses but proceeds if AFK | yes — fix and regression test | no loop is **park** with what was tried; an architecture hand-off goes to **Findings** | `b9339b09ee39` |
@@ -117,6 +117,9 @@ ARCH-MODE.md points back to in this file still binds.
 
 Otherwise, run `$FRONTIER --scan` (add `--roots` if the user's repos live
 elsewhere). With an argument naming a repo or map, scope to that instead.
+
+**`--cycles` takes an integer ≥ 1.** Anything other than an integer ≥ 1 after
+`--cycles` stops the run before the first claim and reports the flag.
 
 Report the survey to the user before touching anything: per repo, the scope, the
 workable count, and the ticket **types**. The survey is read-only, so it always
@@ -193,7 +196,7 @@ Every brief carries **the brief core**, and each brief below lists only what it
 adds:
 
 - **Evidence supremacy**, the block below, verbatim.
-- **The budget line** from **The delegation budget**, verbatim, last.
+- **The budget line** from **Delegation**, verbatim, last.
 - **The evidence demand**: return the commands run and their real output.
 - Each skill it names, as its Step 0 path.
 
@@ -241,8 +244,12 @@ reviewer — adds what that mode lists.
   and scrap-rule evidence — type casts needed to compile, or two departures of
   the same kind from the design.
 - Append the budget line to each `code-review` axis prompt: those prompts do
-  not forbid delegation.
+  not forbid delegation. Each axis prompt also carries: "edit nothing and run
+  no git command that moves HEAD in the repo; experiments go in scratch copies
+  only." An axis agent once ran `git checkout` in the real repo.
 - It edits nothing; experiments run in scratch copies only.
+- On a cycle, every hard finding an earlier miss listed and no review has yet
+  confirmed fixed, with: "confirm each is fixed; an unfixed one is a hard finding and counts as recurring."
 - The report: review-clean yes or no, then each finding as hard or smell, with
   file:line, the failure scenario and a one-line fix, scrap evidence listed
   apart, and `code-review`'s verdict lines pasted as evidence.
@@ -254,7 +261,7 @@ reviewer — adds what that mode lists.
   `--diff --base <pre-ticket commit>`.
 - "Use no Agent tool, directly or through `cso`: run its investigation
   yourself and its **sequential challenge; independent agent unavailable**
-  pass in place of challengers." That is what makes it count as 1.
+  pass in place of challengers."
 - It edits nothing; repair candidates are reported, never applied.
 - The report: `cso`'s opening status line and each supported finding with
   file:line, pasted.
@@ -276,13 +283,14 @@ problem.
 - The report: per fix, file:line and the failure lines; the suite tail; the
   new commit hash.
 
-## The delegation budget
+## Delegation
 
 Some routed skills spawn agents, and some of those agents re-fire; the routing
-table's **Spawns agents** column says which. Unbudgeted, one task measured
+table's **Spawns agents** column says which. Unchecked, one task measured
 ~450k tokens across three overlapping runs and one review reached fifty-plus
 agents. Upstream's own guidance is "if you run this unattended, watch the agent
-count" — so autopilot budgets it.
+count" — so no agent autopilot dispatches spawns another unless its brief names
+the skill that does.
 
 **Every dispatch brief ends with this line, verbatim:**
 
@@ -290,24 +298,9 @@ count" — so autopilot budgets it.
 > any skill that dispatches its own sub-agents unless this brief names it; if a
 > step seems to need that, report back instead.
 
-Then hold the budget:
-
-- **One agent in flight per ticket.** The implementer, then the reviewer, one
-  ticket at a time. Serial dispatch is what makes the count knowable.
-- **A ticket's base is 4 agents** — the implementer, the reviewer, and the
-  two axis agents `code-review` dispatches. The brief line above names
-  `code-review` as the reviewer's allowed exception, so its agents are
-  budgeted rather than forbidden.
-- **The per-ticket ceiling** is the base, plus 1 for each gate run on its own
-  agent (**Security** after a yes; **Prove** when its skill spawns agents),
-  plus at most one repair agent: 5; 6 with one gate agent; 7 with both. The
-  repair is not re-reviewed; the driver's **Repair re-check** gate stands in
-  for that review. A ticket that wants more has found something the driver
-  should report, not route around.
-- **Count them, sub-agents included.** Keep a running total in the report.
-  The run ceiling is **15 agents**: start no ticket unless the running total
-  plus that ticket's per-ticket ceiling is at most 15 — three tickets at 5 —
-  and beyond it the arithmetic has stopped being arithmetic.
+**One agent in flight per ticket**: the implementer, then the reviewer, one
+ticket at a time. How many repairs a ticket gets is the cycle rule in **The
+gates**.
 
 Research tickets are the one type `wayfinder` lets run outside one-per-session,
 and they are also the type that re-fires — so drive them **serially**, one
@@ -348,11 +341,28 @@ Each dispatch starts clean, working from the ticket alone.
 Run in order; each states who runs it, what counts as evidence, what a miss is,
 and the **Outcomes** row a miss routes to.
 
-**The attempt rule** sits over every miss that routes to **repair**: the first
-sends one fresh agent on the repair brief, and any such miss after that repair
-routes to **park**. There is never a second repair.
-Once used, the verdict record carries `repair: spent`; a resumed run reads it,
-and any miss after routes to park.
+**The cycle rule** sits over every miss that routes to **repair**. A cycle is
+one fresh agent on the repair brief; then **Suite**, the mode's gate and
+**Prove**, as far as the ticket runs them, re-run on the repaired work; then,
+for a ticket that runs **Review**, a **fresh Review** — a new agent on the
+reviewer brief, never an earlier one, carrying every hard finding an earlier
+miss listed and no review has yet confirmed fixed, to confirm each fixed.
+A miss before **Review** is a cycle too.
+Each miss has a count: a review's hard findings, or a pre-review miss's failing
+checks. Counts compare only within one gate: a ticket that now passes a gate it
+missed has made progress there, and the next gate's count is still compared
+with its own last miss, if that gate has one. A finding recurs when an earlier
+miss listed it: an unfixed one, or a failing check that was fixed and fails
+again counts as recurring. Two findings are the same when they share a failure
+scenario; the file is supporting detail, not part of the match. The ticket
+keeps cycling
+only while each gate's count is strictly fewer than its last miss and no hard
+finding from an earlier miss comes back; a count that stalls or rises, or a
+finding that recurs, is no new information → **park**,
+the findings history as its evidence. The cap is **5 cycles** per ticket, or N
+under `/autopilot --cycles N` (N ≥ 1) for that run; a miss once the cap is
+spent → **park**. The verdict record carries the cycle number and each miss's
+hard-finding list, so a resumed run continues the count instead of restarting it.
 
 1. **Frontier.** *Runner:* driver, immediately before the claim — and for a
    **go-ahead, after yes**, in whatever session the yes arrives. *Evidence:*
@@ -364,7 +374,7 @@ and any miss after routes to park.
    yes given in a later session can find the ticket blocked or landed since.
    *Miss:* `CLAIMED`, a held label, `BLOCKED`, a resumable claim with an open
    blocker, or a `"$FRONTIER"` that cannot run → **skip**; `LANDED` →
-   **decide**, the close question. Neither counts as an attempt.
+   **decide**, the close question. Neither counts as a cycle.
 2. **Suite.** *Runner:* driver, never the subagent. *Evidence:* typecheck and
    the full suite, re-run in the repo, with the output seen. A subagent's
    claim of success is a claim; the run is the fact. *Miss:* any red, or a
@@ -377,11 +387,11 @@ and any miss after routes to park.
    routing table); a skill that edits code counts as none. Without one the
    verdict is `skipped: no verification skill`, recorded and reported as that,
    never as a pass. *Runner:* driver — or, if the skill spawns agents, one fresh
-   agent on the prove brief, counted toward the ticket. *Evidence:* the skill's
-   report from the running app. *Miss:* a failed check, or a skill that could
-   not run for any reason but the budget → **repair**; a skill that cannot run
-   within the budget, because it needs agents beyond its one → **decide**, a
-   tooling problem no repair of the ticket's code can fix.
+   agent on the prove brief. *Evidence:* the skill's
+   report from the running app. *Miss:* a skill that needs agents the prove
+   brief does not allow → **decide**, a tooling problem no repair of the
+   ticket's code can fix; any other failure, a failed check included, →
+   **repair**.
 
    Then, for a ticket that runs **Review**, **commit** the work as one commit
    naming the ticket, so `landed` detection can see it later.
@@ -404,18 +414,12 @@ and any miss after routes to park.
    report that is partial or not assessed → **decide**, the findings as
    evidence; never repair, since the yes approved the intent and a security fix
    needs the user too.
-7. **Repair re-check.** Runs only after a repair, in place of a second review.
-   *Runner:* driver. *Evidence:* the missed gate and every gate before it, as
-   far as the ticket runs them, re-run on the repaired work — a missed
-   **Review** is re-checked by the trace, not re-run — and every miss the
-   repair claims to fix traced to the repaired diff by file and line; and the
-   repaired diff scanned for scrap evidence — type casts needed to compile, or
-   two departures of the same kind from the design. *Miss:* any red, or a claimed fix the
-   diff does not show → **park**; scrap evidence → **decide**. On a pass, the
-   gates after the missed one continue in order.
 
 **Record each verdict on the ticket** as its gate returns it — the gate, pass
-or miss, the commit it ran against, and the evidence or a pointer to it. A
+or miss, the commit it ran against, the evidence or a pointer to it,
+`cycle: k/N`, and an append-only list of misses: each miss's gate, count and
+hard-finding list. That history is never stale and is never dropped by a
+whole-body PATCH: rewrite the body with the full history each time. A
 **Frontier** miss comes before this run's claim, so it writes nothing to the
 ticket; it goes in the report only. On GitHub, post one verdict
 comment right after the claim, first line `autopilot verdicts`, keep its id,
@@ -470,7 +474,7 @@ two write columns are all a later run will know of what this one did.
   routes it again until answered. Park is the opposite: `ready-for-human` holds
   the ticket, and the frontier stops offering it.
 - **The one exception is the held-branch hold**, for a decide after the
-  ticket's commit (the scrap rule, **Security**, the **Repair re-check**).
+  ticket's commit (the scrap rule, **Security**).
   `bin/frontier` reads `landed` from HEAD's log and ranks LANDED above held,
   so an unheld ticket with its commit on the branch would read as landed, and
   a restored `Status:` would re-drive it on top of its own commit. So the
@@ -481,12 +485,13 @@ two write columns are all a later run will know of what this one did.
   the claim; and reports the ticket under **Decide**.
 - **The park comment** uses the **same structure as** an agent brief
   (`AGENT-BRIEF.md` in the `triage` path resolved in Step 0), carries the
-  evidence, and notes why this one can't be delegated — judgment calls,
+  evidence — for a ticket the cycle rule parked, its findings history — and
+  notes why this one can't be delegated — judgment calls,
   external access, design decisions, manual testing.
 - **Go-ahead, after yes** needs an explicit yes for that item — never a batch
   answer, never inferred from silence. It is still never autonomous: the yes
-  moves the ticket into Step 3 at its **Frontier** gate, under the same budget
-  and breakers.
+  moves the ticket into Step 3 at its **Frontier** gate, under the same cycle
+  rule and breakers.
 
 **The triage disclaimer opens every comment autopilot posts to a tracker**, on
 a claim, a close and a park alike — a park applies a triage state role, so
@@ -501,10 +506,10 @@ autopilot's tracker writes are triage writes. Verbatim, per
 
 **Per-ticket rules** end one ticket; the run goes on:
 
-- **Two attempts, one ticket** → **park** — the attempt rule over **The
-  gates**.
+- **A ticket that stops converging or reaches its cycle cap** → **park** — the
+  cycle rule over **The gates**.
 - **Scrap evidence** → **decide**, even after a repair — the scrap rule in
-  **Review** and the **Repair re-check**.
+  **Review**.
 - **A ticket off the frontier since the survey** → **skip**, or **decide** if
   it has landed — the **Frontier** gate.
 
@@ -513,16 +518,14 @@ autopilot's tracker writes are triage writes. Verbatim, per
 - **Three consecutive parks.** Something upstream is wrong (a stale spec, a
   broken suite, a bad assumption) and more agents will not find it. Re-read the
   goal and report.
-- **The run ceiling.** Start no ticket unless the running total plus that
-  ticket's per-ticket ceiling is at most 15; otherwise the delegation budget is spent.
-  Report the count alongside what closed.
 - **A red baseline before you start**: the suite, and **Prove** where the repo
   has its skill, both run by the driver at run start, before the first claim.
   The baseline must be green, or "green" means nothing afterwards.
 
 ## Step 4 — Report and batch
 
-One report, at the end. A run that halted opens with the breaker that tripped.
+One report, at the end. A run that halted opens with the breaker that tripped;
+a run under `--cycles N` states the cap in force.
 The first five buckets are the **Outcomes** table's:
 
 - **Closed** — ticket, commit, the gate verdicts
@@ -560,6 +563,10 @@ kind of claim you may take back, and even then not silently:
 - **Before resuming, check the claim comment (local: `## Comments`) for a
   quoted yes.** If one is there, the ticket came through **go-ahead, after
   yes**, and **Security** runs on it.
+- **Continue the cycle count** from the verdict record's `cycle: k/N` and its
+  history of misses, per the cycle rule in **The gates**; never restart it.
+  The current run's cap applies to the recorded `k`, so a recorded `k` at or
+  above the cap means the next miss parks.
 - **A claim without the marker is the user's.** Leave it, whatever the assignee
   says.
 - **Unsure whether it is idle? Report it instead.** A stale claim left alone

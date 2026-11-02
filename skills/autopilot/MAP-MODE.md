@@ -72,7 +72,7 @@ that has already moved.
 
 Autopilot honours it by **resolving one non-research ticket per run**. Research
 tickets are the stated exception and may be resolved in the same run, but
-serially (see the delegation budget in the main skill — parallel research
+serially (see **Delegation** in the main skill — parallel research
 multiplies agents). After a non-research resolution, report and stop: the next
 run recomputes the frontier against the updated map.
 

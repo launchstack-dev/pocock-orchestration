@@ -289,17 +289,13 @@ def test_scrap_routes_to_decide_in_the_gate_and_the_breakers():
         )
 
 
-def test_prove_routes_a_failed_check_to_repair_and_a_budget_overrun_to_decide():
+def test_prove_routes_an_agent_need_to_decide_and_any_other_failure_to_repair():
     (miss,) = MISS.findall(GATES["Prove"])
     flat = " ".join(miss.split())
-    assert re.search(r"failed check.*?→ \*\*repair\*\*", flat), flat
-    assert re.search(r"within the budget.*?→ \*\*decide\*\*", flat), flat
-
-
-def test_repair_recheck_scans_for_scrap_and_routes_it_to_decide():
-    gate = GATES["Repair re-check"]
-    assert "scanned for scrap evidence" in gate, "the re-check must scan for scrap"
-    assert "scrap evidence → **decide**" in gate, gate
+    assert re.search(
+        r"needs agents the prove brief does not allow.*?→ \*\*decide\*\*", flat
+    ), flat
+    assert re.search(r"[Aa]ny other failure.*?→ \*\*repair\*\*", flat), flat
 
 
 def test_security_is_bound_to_after_yes_and_never_repaired():
@@ -338,25 +334,88 @@ def test_decide_after_the_commit_takes_the_commit_off_the_branch():
         assert step in hold.group(1), f"the held-branch hold omits {step!r}"
 
 
-def test_budget_figures_agree_with_the_breaker():
-    budget = " ".join(section(SKILL, "## The delegation budget").split())
-    breakers = " ".join(section(SKILL, "## Circuit breakers").split())
-    base = int(re.search(r"A ticket's base is (\d+) agents", budget).group(1))
-    figs = re.search(r"\*\*The per-ticket ceiling\*\* is the base, .*?: "
-                     r"(\d+); (\d+) with one gate agent; (\d+) with both", budget)
-    assert figs, "the budget no longer states the per-ticket ceiling's figures"
-    assert [int(f) for f in figs.groups()] == [base + 1, base + 2, base + 3], (
-        f"per-ticket ceiling {figs.groups()} is not base {base} + repair + gates"
-    )
-    run = int(re.search(r"The run ceiling is \*\*(\d+) agents\*\*", budget).group(1))
-    three = re.search(r"three tickets at (\d+)", budget)
-    assert three and int(three.group(1)) == base + 1 and 3 * (base + 1) == run, (
-        f"run ceiling {run} is not three tickets at {base + 1}"
-    )
-    check = re.compile(r"plus that ticket's ([\w -]+?) is at most (\d+)")
-    for where, text in (("budget", budget), ("breaker", breakers)):
-        m = check.search(text)
-        assert m, f"{where}: no run-start check"
-        assert (m.group(1), int(m.group(2))) == ("per-ticket ceiling", run), (
-            f"{where}: the run-start check reads {m.group(0)!r}"
+README = (SKILL_DIR.parents[1] / "README.md").read_text()
+
+
+def flat_section(text, heading):
+    return " ".join(section(text, heading).split())
+
+
+def test_the_cycle_rule_is_stated_once_and_pointed_at_everywhere():
+    gates = GATE_SECTIONS["SKILL.md"]
+    rule = re.search(r"\*\*The cycle rule\*\*(.*?)\n\n", gates, re.S)
+    assert rule, "The gates no longer opens with the cycle rule"
+    flat = " ".join(rule.group(1).split())
+    for clause in ("a **fresh Review**",
+                   "every hard finding an earlier miss listed and no review "
+                   "has yet confirmed fixed",
+                   "strictly fewer", "comes back",
+                   "still compared with its own last miss",
+                   "fixed and fails again counts as recurring",
+                   "share a failure scenario; the file is supporting detail",
+                   "→ **park**, the findings history",
+                   "The cap is **5 cycles** per ticket",
+                   "`/autopilot --cycles N` (N ≥ 1)",
+                   "a miss once the cap is spent → **park**",
+                   "carries the cycle number", "continues the count"):
+        assert clause in flat, f"the cycle rule omits {clause!r}"
+    frontmatter = SKILL[4 : SKILL.index("\n---", 4)]
+    hint = re.search(r"^argument-hint:.*$", frontmatter, re.M)
+    assert hint, "the frontmatter has no argument-hint line"
+    assert "--cycles N" in hint.group(0), "argument-hint must show --cycles N"
+    assert "--cycles N" in README, "the README must show --cycles N"
+    survey = flat_section(SKILL, "## Step 1 — Survey")
+    assert re.search(r"anything other than an integer ≥ 1 after `--cycles` stops "
+                     r"the run before the first claim and reports the flag",
+                     survey, re.I), "Step 1 must reject a bad --cycles value"
+    breakers = flat_section(SKILL, "## Circuit breakers")
+    assert "reaches its cycle cap** → **park**" in breakers, breakers
+    resuming = flat_section(SKILL, "## Resuming")
+    assert "cycle count" in resuming and "history" in resuming, resuming
+    record = " ".join(gates[gates.index("**Record each verdict"):].split())
+    for clause in ("`cycle: k/N`", "append-only list of misses", "never stale",
+                   "whole-body PATCH", "full history each time"):
+        assert clause in record, f"the verdict record omits {clause!r}"
+    others = {"SKILL.md": SKILL.replace(rule.group(0), ""), "README.md": README,
+              **MODES}
+    for doc, text in others.items():
+        flat = " ".join(text.split())
+        for old_term in ("ceiling", "Repair re-check", "repair: spent",
+                         "attempt rule", "within the budget"):
+            assert old_term not in flat, (
+                f"{doc} still carries the old budget: {old_term!r}"
+            )
+        # "the budget line" is the brief line's name and stays.
+        assert not re.search(r"\bbudget\b(?! line)", flat, re.I), (
+            f"{doc} still names the deleted budget"
         )
+        assert not re.search(r"base of \d", flat), (
+            f"{doc} still names the old budget's base"
+        )
+        assert not re.search(r"\d+ cycles|strictly fewer", flat), (
+            f"{doc} restates the cycle rule; point at The gates instead"
+        )
+
+
+def test_the_delegation_section_is_renamed_and_every_pointer_follows():
+    assert "\n## Delegation\n" in SKILL, "SKILL.md has no ## Delegation section"
+    for doc, text in {"SKILL.md": SKILL, "README.md": README, **MODES}.items():
+        assert not re.search(r"delegation[ -]budget", text, re.I), (
+            f"{doc} still points at the old delegation budget heading"
+        )
+
+
+def test_every_brief_keeps_the_brief_line():
+    assert "Perform this work directly. Do not spawn additional agents" in SKILL
+
+
+def test_the_reviewer_brief_rechecks_findings_and_forbids_moving_head():
+    brief = " ".join(SKILL[SKILL.index("**The reviewer brief** adds:"):
+                          SKILL.index("**The security brief** adds:")].split())
+    for clause in ("every hard finding an earlier miss listed and no review "
+                   "has yet confirmed fixed",
+                   "confirm each is fixed; an unfixed one is a hard finding and "
+                   "counts as recurring",
+                   "edit nothing and run no git command that moves HEAD in the "
+                   "repo; experiments go in scratch copies only"):
+        assert clause in brief, f"the reviewer brief omits {clause!r}"

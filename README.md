@@ -27,6 +27,7 @@ Gating the wrappers is right for the **decisions** and pure overhead for the
 /autopilot yard-crm       # scope to one repo
 /autopilot --map 79       # scope to one wayfinder map
 /autopilot --arch [repo]  # review a repo's architecture, gate the candidates into tickets
+/autopilot --cycles N     # with any of the above: cap each ticket's repair cycles at N for this run
 ```
 
 Every workable ticket lands in exactly one lane:
@@ -164,11 +165,13 @@ remove its flag.
   text fails **open**, because a natively-wired repo has no section and the whole
   dependency graph silently evaporates. Both sources are unioned, and an edge
   naming an issue that can't be seen counts as unmet.
-- **The agent count is budgeted.** Some routed skills spawn agents that
+- **Delegation is bounded by the brief.** Some routed skills spawn agents that
   re-fire; the routing table in [SKILL.md](skills/autopilot/SKILL.md) says which.
   Every dispatch brief forbids further delegation except a skill the brief
-  names (the reviewer's, whose agents are counted), and dispatch is serial.
-  The per-ticket and run ceilings: [SKILL.md's delegation budget](skills/autopilot/SKILL.md#the-delegation-budget).
+  names (the reviewer's), and dispatch is serial.
+- **A ticket repairs only while it converges.** Each repair is followed by a
+  fresh review, up to a cycle cap that `--cycles N` overrides; the rule and the
+  default are the cycle rule in SKILL.md's **The gates**.
 - **HITL tickets are prepared, never answered.** `wayfinder` marks grilling and
   prototype tickets HITL: "the agent never stands in for the human's side of
   it." Autopilot builds a prototype's artifact and then hands it over — the
@@ -194,7 +197,7 @@ remove its flag.
 
 ```
 skills/autopilot/
-├── SKILL.md         steps, routing table, gates, lanes, escalation triggers, outcomes, budget, breakers
+├── SKILL.md         steps, routing table, gates, lanes, escalation triggers, outcomes, delegation, breakers
 ├── QUEUE-MODE.md    driving a ready-for-agent queue (build work)
 ├── MAP-MODE.md      driving a wayfinder map (decision work, HITL/AFK split)
 ├── ARCH-MODE.md     gating architecture candidates into tickets

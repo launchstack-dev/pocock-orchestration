@@ -28,3 +28,10 @@ reviewer and repair briefs get written.
 - [ ] The reviewer brief exists and passes the fixed point and the spec path
 - [ ] The repair brief exists
 - [ ] Full suite green, including ticket 03's consistency test
+
+## Comments
+
+Carried from tickets 02 and 03 (2026-11-02):
+- Step 0 code picks one `$SKILLS` dir by `tdd/`; the routing table and its test resolve each skill by name. Make the briefs resolve per name.
+- The architecture-review row spawns a sub-agent, which the brief line forbids. ARCH-MODE's dispatch brief must say the reviewer walks the codebase itself.
+- A resumable claim whose blocker reopened goes to skip, which writes nothing, so the stale claim stays. The skip row should release a resumable claim it can't drive.

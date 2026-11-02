@@ -41,3 +41,5 @@ security gate runs on Go-ahead tickets driven after the user's yes.
 Carried from ticket 01 (2026-11-02): the scrap rule also needs a **per-ticket
 breaker** line routing to **decide**, beside "two attempts → park". Ticket 01
 left it out because it belongs here.
+
+Carried from ticket 03 (2026-11-02): `cso` can spawn up to 3 workers plus 3 challengers, which is more than the per-ticket ceiling. Its brief must run it without the Agent tool, using its own "sequential challenge" fallback, so that it counts as 1.

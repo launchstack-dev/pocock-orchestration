@@ -145,7 +145,7 @@ Decisions the user approved on 2026-11-02 are marked **(approved)**.
 - **The status "Landed" keeps its name**, because `bin/frontier` emits it and the
   JSON is frozen. The report bucket is renamed **Closed**.
 - **Budget (approved).** `code-review`'s two agents count. The ceilings
-  are per-ticket 5, or 6–7 when a gate runs its own agent — **pending the user's approval**, ticket 05 — and a run ceiling that rises to 15 (three tickets at 5; approved 2026-11-02). This spec makes the routing table its source.
+  are per-ticket 5, or 6–7 when a gate runs its own agent (approved 2026-11-02, ticket 05) — and a run ceiling that rises to 15 (three tickets at 5; approved 2026-11-02). This spec makes the routing table its source.
 - **The routing table lives in the skill's Step 0.** The owner per job:
   implement → `implement` (read, last two steps cut) with `tdd`; review →
   `code-review`; prove → the repo's `verify-<app>` skill, else skip; security →

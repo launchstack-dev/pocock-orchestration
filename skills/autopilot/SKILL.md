@@ -31,7 +31,8 @@ The tracker is already a state machine, so autopilot adds no vocabulary:
   over. Held tickets are reported and left.
 - **Landed** — a commit names the ticket (`(ticket #16)`, `closes #16`) while the
   issue is still open: the work is done and the ticket was never closed. That is
-  a **Decide** — close it? — never a Drive.
+  a **Decide** — close it? — never a Drive. LANDED is a status of an open
+  ticket; work closed this run is reported as **Closed**.
 - **Parents are containers** — a spec or a map has children and is never itself
   implemented. `bin/frontier` excludes them.
 - **`ready-for-human`** — the escalation sink that already means "requires human
@@ -138,6 +139,9 @@ ticket body and the diff it would touch:
 When in doubt, escalate. The cost of a needless question is one line in a batch;
 the cost of a wrong autonomous action is a production incident.
 
+This is the only copy of the list. The modes and the README point here, because
+a shorter copy elsewhere gets read as the whole rule.
+
 ## Writing a dispatch brief
 
 Every brief — implement, review, repair — carries the two blocks below and
@@ -206,8 +210,8 @@ Work one ticket at a time, recomputing the frontier after each so newly
 unblocked tickets appear. Per ticket:
 
 1. **Claim, with your name on it.** Re-read the ticket first: if it gained an
-   assignee or a held label since the survey, someone beat you to it — leave it
-   and take the next one. Then claim it before any work:
+   assignee or a held label since the survey, someone beat you to it — **skip**
+   it. Then claim it before any work:
 
    ```bash
    gh issue edit <n> --add-assignee @me --add-label autopilot
@@ -221,7 +225,8 @@ unblocked tickets appear. Per ticket:
    label is what lets a later run tell its own abandoned claim from work the
    user is holding.
 
-   Remove it when you let go: on close, on park, and before reporting.
+   Every outcome that ends the ticket removes it, and every release removes
+   the assignee with it (see **Outcomes**).
 2. **Dispatch a fresh subagent.** The fresh window *is* the `/clear` between
    tickets that the pipeline expects, and each ticket is sized to fit one. The
    brief carries: the ticket body, `$SKILLS`, the skills to read, the repo's
@@ -238,15 +243,57 @@ unblocked tickets appear. Per ticket:
    pre-ticket commit as the fixed point. Committing first is what gives that
    review a real diff: `code-review` is three-dot and so ignores uncommitted
    work, which is why a pre-commit review passes vacuously.
-5. **Close or park.** Review-clean: close the ticket and note it. Otherwise one
-   repair attempt by a fresh agent, amending the commit; still not green,
-   **park** as `ready-for-human` and stop working that ticket. The park comment
-   uses the **same structure as** an agent brief
-   (`$SKILLS/triage/AGENT-BRIEF.md`), carries the evidence, and notes why this
-   one can't be delegated — judgment calls, external access, design decisions,
-   manual testing.
+5. **Advance, repair or park.** Review-clean: **advance**. Otherwise **repair**
+   once, by a fresh agent amending the commit; still not green, **park**.
 
 Each dispatch starts clean, working from the ticket alone.
+
+## Outcomes
+
+Every ticket a run touches ends in exactly one row, and every rule, breaker and
+miss elsewhere names one. State lives in the tracker (see **Resuming**), so the
+two write columns are all a later run will know of what this one did.
+
+| Outcome | GitHub write | Local write | Report bucket | Ends |
+|---|---|---|---|---|
+| **advance** | `gh issue close <n>` with the evidence as its comment; remove `autopilot` | `Status: resolved`; the evidence under `## Comments` | **Closed** | the ticket |
+| **repair** | none — the claim stays | none | — | nothing; the ticket ends in another row |
+| **park** | add `ready-for-human`; the park comment; release the claim | `Status: ready-for-human`; the park comment under `## Comments` | **Parked** | the ticket |
+| **decide** | none; a claim it holds is released | none; a claim it holds is released (restore the pre-claim `Status:`) | **Decide** | the ticket, for this run |
+| **go-ahead** | none | none | **Go-ahead** | the ticket, for this run |
+| **go-ahead, after yes** | the Step 3 claim, its comment quoting the yes | the Step 3 claim, the yes quoted under `## Comments` | whichever row Drive ends it in | nothing; it enters Drive |
+| **halt** | none; a ticket in flight keeps its claim (see **Resuming**) | none | the report opens with the breaker that tripped | the run |
+| **skip** | before this run's claim, none; after it, remove `autopilot`, and remove `@me` only if another login is now assigned | none — the other holder's rewrite of the `Status:` line already replaced the marker | **Skipped** | the ticket, for this run |
+
+- **Every row that ends the ticket drops autopilot's marker** — the `autopilot`
+  label, or the `(autopilot)` on the `Status:` line, which a rewrite of that
+  line removes. A marker left on a closed or handed-back ticket is a claim
+  nobody holds.
+- **Releasing the claim undoes both halves of it**:
+  `gh issue edit <n> --remove-assignee @me --remove-label autopilot`. An
+  assignee left without the label reads as the user's claim, which no run may
+  take, so the ticket would never be routed again. Advance keeps the assignee:
+  a closed ticket is never a candidate, and the name records who closed it.
+- **Skip removes only what is provably this run's.** The label is always
+  autopilot's. `@me` is this run's only when another login has appeared beside
+  it — the claim went onto an unassigned ticket, so `@me` was ours. If no new login
+  appeared (a held label took it, or the other session is the same account),
+  leave the assignee: it may now be the user's hold, and leaving it errs toward
+  never taking someone else's work.
+- **The local close is `Status: resolved`**, the frontier's done state.
+  Arch-mode #1 landed on 2026-09-19 and sat `Status: claimed` until 2026-11-02,
+  blocking #2 and #3, because nothing named that write.
+- **Decide writes nothing.** It is a question, batched in the report; the
+  ticket stays open and unheld, so the next run routes it again until answered.
+  Park is the opposite: `ready-for-human` holds the ticket, and the frontier
+  stops offering it.
+- **The park comment** uses the **same structure as** an agent brief
+  (`$SKILLS/triage/AGENT-BRIEF.md`), carries the evidence, and notes why this
+  one can't be delegated — judgment calls, external access, design decisions,
+  manual testing.
+- **Go-ahead, after yes** needs an explicit yes for that item — never a batch
+  answer, never inferred from silence. It is still never autonomous: the yes
+  moves the ticket into Step 3, under the same budget and breakers.
 
 **The triage disclaimer opens every comment autopilot posts to a tracker**, on
 a claim, a close and a park alike — a park applies a triage state role, so
@@ -259,46 +306,52 @@ autopilot's tracker writes are triage writes. Verbatim, per
 
 ## Circuit breakers
 
-Halt the run and report when any trips:
+**Per-ticket rules** end one ticket; the run goes on:
 
-- **Two attempts, one ticket** — park it and move on; a third variant without
-  new information is not a new attempt.
-- **Three consecutive parks** — stop dispatching. Something upstream is wrong
-  (a stale spec, a broken suite, a bad assumption) and more agents will not
-  find it. Re-read the goal and report.
-- **Twelve agents in one run** — the delegation budget is spent. Halt and report
-  the count alongside what landed.
-- **A red suite before you start** — the baseline must be green, or "green"
-  means nothing afterwards. Report and stop.
-- **A ticket claimed out from under you** — re-read before each dispatch; a new
-  assignee means another session owns it now.
+- **Two attempts, one ticket** → **park**. A third variant without new
+  information is not a new attempt.
+- **A ticket claimed or held out from under you** → **skip**. Re-read before
+  each dispatch; a new assignee means another session owns it now.
+
+**Run halts** stop dispatching and go straight to the report → **halt**:
+
+- **Three consecutive parks.** Something upstream is wrong (a stale spec, a
+  broken suite, a bad assumption) and more agents will not find it. Re-read the
+  goal and report.
+- **Twelve agents in one run.** The delegation budget is spent. Report the count
+  alongside what closed.
+- **A red suite before you start.** The baseline must be green, or "green"
+  means nothing afterwards.
 
 ## Step 4 — Report and batch
 
-One report, at the end:
+One report, at the end. A run that halted opens with the breaker that tripped.
+The first five buckets are the **Outcomes** table's:
 
-- **Landed** — ticket, commit, the test evidence
+- **Closed** — ticket, commit, the test evidence
 - **Parked** — ticket, what failed, the evidence, what you tried
 - **Decide** — every decision ticket, as one batched `AskUserQuestion` set, each
   with your recommended answer and its one-line reasoning, so a round of
   answers resolves many tickets in one sitting
 - **Go-ahead** — the irreversible queue, each with what it would do and the
   exact command, awaiting an explicit yes per item
-- **Frontier now** — what the next run would pick up
+- **Skipped** — ticket, and the claim or hold that took it since the survey
+- **Frontier now** — workable tickets the run did not reach: what the next run
+  would pick up
 - **Findings** — what the run learned about its own inputs: a conflict an agent
   reported under evidence supremacy, a ticket that stated something false, a
   missing edge an implementer hit, a judgement-call smell `code-review` raised.
   A parked ticket is work waiting for a human; a finding is an observation
   waiting for nobody — it is recorded, not assigned.
 
-A run is complete when every workable ticket sits in exactly one of the five
+A run is complete when every workable ticket sits in exactly one of the six
 ticket buckets; findings are not tickets and sit outside that count.
 
 ## Resuming
 
 State lives in the tracker, not in context, so autopilot is resumable by
 construction: re-running recomputes the frontier and continues. A long run that
-exhausts its window is expected — report what landed and the user re-invokes.
+exhausts its window is expected — report what closed and the user re-invokes.
 
 A run that ends mid-ticket leaves a claim behind. `bin/frontier` marks those
 `CLAIMED … claimed by an earlier autopilot run — resumable`, which is the only

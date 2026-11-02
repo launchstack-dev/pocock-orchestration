@@ -146,9 +146,8 @@ the review again is cheap, and a wrong approval is not.
    is exactly what a deepening candidate moves. Counting by file alone passes
    such a candidate for a reason unrelated to whether it is safe.
 6. **No escalation trigger fires.** *Evidence:* the problem and the solution
-   checked against the **Escalation triggers** list in [SKILL.md](SKILL.md) —
-   schema, auth, payments, published contracts, deploys, spend, a repo-stated
-   policy. That list governs, not this pointer to it. The check reads `files`
+   checked against the **Escalation triggers** list in [SKILL.md](SKILL.md).
+   That list governs, not this pointer to it. The check reads `files`
    as well as `problem` and `solution`, because `SKILL.md` says to check *"the
    ticket body **and the diff it would touch**"* and the file list is the only
    proxy for that diff. *Miss:* any trigger — and the candidate goes to

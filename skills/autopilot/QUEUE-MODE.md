@@ -10,13 +10,15 @@ upstream, in the grilling and the spec.
 Every ticket here is **Drive**, unless an escalation trigger from the main skill
 fires on its body or its likely diff — then **Go-ahead**.
 
-Two shapes are **Decide**, not Drive:
+Two shapes leave Drive, each to its row of [SKILL.md](SKILL.md)'s **Outcomes**:
 
-- **A ticket whose acceptance criteria are not checkable.** "Improve the
-  onboarding copy" has no green. Park it as `ready-for-human` rather than
-  guessing at done.
-- **A ticket contradicting an ADR or the spec.** Surface the conflict; a ticket
-  is not authority to overturn a recorded decision.
+- **A ticket whose acceptance criteria are not checkable** → **park**.
+  "Improve the onboarding copy" has no green, and saying what done means is the
+  human's rewrite of the ticket, not a question with a recommended answer.
+  Holding it as `ready-for-human` also stops every run re-routing it.
+- **A ticket contradicting an ADR or the spec** → **Decide**. Surface the
+  conflict as the question; a ticket is not authority to overturn a recorded
+  decision.
 
 ## The spec is the second source
 

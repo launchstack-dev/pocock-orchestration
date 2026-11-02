@@ -189,15 +189,22 @@ dispatches an agent holding the Agent tool plus the same instructions, and
 - Three consecutive parks halts the run: something upstream is wrong and more
   agents will not find it.
 - A red baseline suite stops the run.
-- Schema, auth, payments, public API, deploys, releases and spend always
-  escalate. A map's `## Notes` can add a go-ahead requirement but never remove
-  one — the Notes are agent-written, so they are not a licence to act.
+- Anything on the **Escalation triggers** list in
+  [SKILL.md](skills/autopilot/SKILL.md) goes to you as a per-item Go-ahead. That
+  list is the only copy; this line points at it rather than repeating it. A
+  map's `## Notes` can add a go-ahead requirement but never remove one — the
+  Notes are agent-written, so they are not a licence to act.
+- Every outcome — advance (close), repair, park, decide, go-ahead, halt, skip —
+  has one row in SKILL.md's **Outcomes** table naming its tracker write, its
+  report bucket and what it ends. A local close writes `Status: resolved`, and
+  every row that ends a ticket drops the `autopilot` marker; a release removes
+  the `@me` assignee too.
 
 ## Layout
 
 ```
 skills/autopilot/
-├── SKILL.md         steps, lanes, escalation triggers, delegation budget, breakers
+├── SKILL.md         steps, lanes, escalation triggers, outcomes, budget, breakers
 ├── QUEUE-MODE.md    driving a ready-for-agent queue (build work)
 ├── MAP-MODE.md      driving a wayfinder map (decision work, HITL/AFK split)
 ├── ARCH-MODE.md     gating architecture candidates into tickets

@@ -56,8 +56,8 @@ Two things follow that are easy to get wrong:
   skill exists for exactly that hand-over and is model-invokable.
 
   Escalation triggers sit on top and always win: a task you are perfectly
-  capable of running still goes to **Go-ahead** when it deploys, spends, or
-  touches production.
+  capable of running still goes to **Go-ahead** when any trigger on
+  [SKILL.md](SKILL.md)'s list fires. That list governs, not this pointer to it.
 - **Preparing is not resolving.** Driving a prototype's build is preparation;
   writing the answer it was asked for is standing in for the user. The map's own
   `## Notes` shows the shape of the rule — merging a fix is never authorization
@@ -99,7 +99,8 @@ Follow the map's own protocol, in this order:
 1. Post the answer as a resolution comment on the ticket, opening with the
    `triage` disclaimer (`$SKILLS/triage/SKILL.md`), which every tracker
    comment carries
-2. Close the ticket
+2. Close the ticket: the **advance** row of [SKILL.md](SKILL.md)'s
+   **Outcomes**, which locally writes `Status: resolved`
 3. Append a **context pointer** — a one-line gist plus the link — to the map's
    `## Decisions so far`
 4. Graduate any fog the answer made specifiable: create the newly writable
@@ -116,7 +117,8 @@ immediately before appending.
 A **prototype** ticket posts no resolution comment and records nothing: the
 artifact and its branch are the deliverable, and the answer is the user's to
 give. Report the branch and what to look at, and leave the ticket open in the
-**Decide** batch.
+**Decide** batch: the **decide** row, which releases the claim — label and
+assignee both.
 
 ## Creating tickets is not deciding
 

@@ -117,6 +117,16 @@ If the skill exists, check whether it is stale. Find the last commit that touche
   - **Build with the current map.**
 - If there is no answer, build with the current map and note it in the report.
 
+**Then the ticket-graph check.** `implement-spec` runs every ticket on its frontier at once. A ticket with no blocking edges is on the frontier, so a backlog without edges gets built all in parallel, in no order.
+1. **Find the work.** Use the spec and tickets from `/autopilot plan`, or the spec the user named. With neither, stop and ask which spec to build. Never build a raw issue backlog.
+2. **Check the edges.**
+   - Every ticket must declare its blockers: a `Blocked by:` line locally, or native blocking links on GitHub. `to-tickets` always writes one, and "None — can start immediately" counts.
+   - Tickets that arrived raw (bug reports, requests) go through Pocock `triage` first.
+3. **Show the order** before any work. Print the graph as waves: wave 1 is the tickets with no blockers, wave 2 is those unblocked by wave 1, and so on. Put it in the report.
+4. **If edges are missing or form a cycle,** ask once with AskUserQuestion. Recommend the first option, since order is a planning decision:
+   - **Re-slice first:** run `to-tickets` on the spec, so every ticket gets its edges, then continue.
+   - **Build them as independent:** only if the user is sure no ticket depends on another.
+
 6. **Build.** Run Pocock `implement-spec`: each ticket goes through `tdd` in its own worktree, lands on one integration branch, gets `code-review` and one fixer pass, and ends up in a PR.
 7. **Design review** (UI tickets only). Run gstack `/design-review` in the gstack browser. Its fixes are committed, so it runs before Prove and before the independent review.
 8. **Prove.** Both halves always run; Prove is never skipped.

@@ -123,3 +123,11 @@ def test_routing_separates_ship_from_deploy():
 def test_setup_check_catches_legacy_glossary_name():
     build = section("build").split("6. **Build.**")[0]
     assert "CONTEXT.md" in build and "GLOSSARY.md" in build
+
+
+def test_build_checks_ticket_graph_before_implement_spec():
+    pre = section("build").split("6. **Build.**")[0]
+    graph = pre.find("ticket-graph check")
+    assert graph > pre.find("verify-skill check") >= 0, "graph check runs last"
+    assert "Blocked by:" in pre and "waves" in pre
+    assert "Never build a raw issue backlog" in pre

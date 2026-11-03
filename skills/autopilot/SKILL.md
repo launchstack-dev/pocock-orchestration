@@ -1,255 +1,95 @@
 ---
 name: autopilot
-description: Drive the engineering pipeline unattended across every repo — survey each tracker's frontier, run the AFK-able tickets to green in fresh subagents, batch the decisions that need you into one sitting, and queue the irreversible ones for go-ahead. Use for "autopilot", "drive the queue", "work the map", "what's workable", or to clear a ready-for-agent backlog.
-argument-hint: "repo or map to drive, or nothing to survey everything"
+description: Sequences gstack, Matt Pocock and pstack skills through plan → build → harden. Plan is mostly attended; build runs unattended to a merged PR when proof and an independent review pass.
+argument-hint: "plan | build | harden  [repo]  [--auto-grill]  [--effort lite|standard|heavy]"
 disable-model-invocation: true
-allowed-tools: [Bash, Read, Write, Edit, Glob, Grep, Agent, AskUserQuestion, Skill]
 ---
 
 # Autopilot
 
-The engineering skills are deliberately human-driven: `to-spec`, `to-tickets`,
-`implement`, `triage` and `wayfinder` all carry `disable-model-invocation`, so
-they run only when a human types them. That is right for the **decisions** and
-pure overhead for the **dispatch** — claiming the next unblocked ticket, giving
-it a fresh window, running the tests, closing it, and doing it again.
+A thin sequencer. Each step calls one skill from a pack. Every rule here belongs to a pack except two, which are autopilot's own: the **arbiter** and the **merge gate**.
 
-Autopilot takes the dispatch and leaves the decisions. It **never** invents an
-answer a ticket exists to ask.
-
-## The substrate
-
-The tracker is already a state machine, so autopilot adds no vocabulary:
-
-- **Frontier** — every open ticket whose blocking edges are all closed, that
-  nobody has claimed, and whose work has not already landed. Computed by
-  `bin/frontier`, never by reading issues and reasoning about order.
-- **Claimed** — the ticket has an **assignee**, or locally a
-  `Status: claimed` line. That is the tracker's native claim, and `wayfinder`
-  uses it ("assign it to yourself before any work"), so a claimed ticket belongs
-  to whoever took it. Autopilot leaves it alone unless the claim is marked as
-  its own (see Step 3).
-- **Held** — the ticket carries `ready-for-human`, `needs-info`,
-  `needs-triage` or `wontfix`. Autopilot writes `ready-for-human` itself when it
-  parks, so treating held as workable would loop it onto work it already handed
-  over. Held tickets are reported and left.
-- **Landed** — a commit names the ticket (`(ticket #16)`, `closes #16`) while the
-  issue is still open: the work is done and the ticket was never closed. That is
-  a **Decide** — close it? — never a Drive.
-- **Parents are containers** — a spec or a map has children and is never itself
-  implemented. `bin/frontier` excludes them.
-- **`ready-for-human`** — the escalation sink that already means "requires human
-  implementation". Parking a ticket here is how autopilot hands work back.
-- **Closed** — done.
-
-`bin/frontier` is the single source of truth for what is workable:
+**Calling skills.** gstack skills run through the Skill tool. Pocock and pstack skills are user-only (`disable-model-invocation`), so read their `SKILL.md` and follow it. That is Pocock's `chief-of-staff` pattern, and it is what pstack's Claude Code adapter prescribes.
 
 ```bash
-F=~/.claude/skills/autopilot/bin/frontier
-"$F" --scan                 # every configured repo under ~/Projects
-"$F"                        # this repo's ready-for-agent queue
-"$F" --map 79               # one wayfinder map
-"$F" --local <feature>      # .scratch/<feature> markdown tracker
-"$F" --scan --json          # structured, for driving the loop
+skill() { for d in ~/.claude/skills ~/.agents/skills ~/.claude/plugins/cache/*/pstack/*/skills; do [ -f "$d/$1/SKILL.md" ] && echo "$d/$1/SKILL.md" && return; done; echo "missing: $1" >&2; return 1; }
 ```
 
-Run it from inside the repo it should read: `gh` resolves the repo from the
-working directory. `--scan` handles that itself.
+**Human only, never called by autopilot:** `/office-hours` and `/autoplan`.
 
-## Step 0 — Locate the tools
+## `/autopilot plan`
 
-Resolve both paths once and reuse them; every later step and every subagent
-brief needs them:
+Run it in one context. Don't compact before `to-tickets`, because `to-spec` builds the spec from this conversation.
 
-```bash
-FRONTIER=~/.claude/skills/autopilot/bin/frontier
-for d in ~/.claude/skills ~/.agents/skills; do [ -d "$d/tdd" ] && SKILLS="$d" && break; done
-echo "SKILLS=$SKILLS"; "$FRONTIER" --help >/dev/null && echo "frontier ok"
-```
+1. **Decide.** Run Pocock `grill-with-docs`, which writes `GLOSSARY.md` and ADRs. If you ran `/office-hours` first, start from its design doc.
+   - **Attended** (the default): you answer each question.
+   - **`--auto-grill`**: the agent drafts each question's recommended answer, and the **arbiter** reviews the drafts. Any decision the arbiter won't approve goes on your decision list. Reusing an existing seam can be approved this way. A **new** seam always goes to you.
+2. **UX** (UI features only):
+   - Run gstack `/plan-design-review` with you there. It covers information architecture, the empty, error and loading states, user journeys and responsive layout.
+   - For a new app, run `/design-consultation` once to produce `DESIGN.md`.
+   - For a new screen, use `/design-shotgun`. For a screen in an existing app, use Pocock `prototype` in UI mode. You pick the result.
+3. **Architecture.** Use Pocock `codebase-design` as the bench, with pstack's design red flags as the checklist (`architect/references/design-red-flags.md`). Heavy tickets also get `codebase-design`'s DESIGN-IT-TWICE. Never run `/architect`: its implement phase writes code with no checkpoint.
+4. **Eng review.** Run gstack `/plan-eng-review` last, so it reviews every amendment made before it.
+5. **Spec and slice.** Run Pocock `to-spec`, then `to-tickets`.
+   - The spec links the approved mockup as the UI contract.
+   - The seams agreed here are the ones `tdd` builds against.
+   - Tag each ticket Lite, Standard or Heavy. Heavy means money, auth or the data model.
 
-The gated skills cannot be invoked, so a subagent **reads** the one it needs
-from `$SKILLS/<name>/SKILL.md` and follows it. The primitives — `tdd`,
-`code-review`, `grilling`, `domain-modeling`, `codebase-design`, `research`,
-`prototype`, `diagnosing-bugs` — are model-invokable, so a subagent calls those
-through the Skill tool at full fidelity.
+## `/autopilot build` — unattended
 
-## Step 1 — Survey
+Set `GSTACK_SESSION_KIND=spawned`. Keep a decision trail with `/pstack:show-me-your-work`.
 
-Run `$FRONTIER --scan` (add `--roots` if the user's repos live elsewhere). With
-an argument naming a repo or map, scope to that instead.
+6. **Build.** Run Pocock `implement-spec`: each ticket goes through `tdd` in its own worktree, lands on one integration branch, gets `code-review` and one fixer pass, and ends up in a PR.
+7. **Design review** (UI tickets only). Run gstack `/design-review` in the gstack browser. Its fixes are committed, so it runs before Prove and before the independent review.
+8. **Prove.**
+   - Run the repo's `verify-<app>` against the running app, checking it against the approved mockup. That skill comes from `/pstack:create-verification-skill`, made once per app; refresh it with `maintain-verification-skill`.
+   - Then run `/pstack:blast-radius` on the diff.
+   - If the repo has no `verify-<app>`, Prove is **skipped**. Say so, and leave the PR for the user.
+   - Never use gstack `/verify` here; it edits code.
+9. **Independent review.** Start a **separate session**, fresh with `claude -p` and carrying no context from this run.
+   - It runs Pocock `code-review` on the PR against its base and posts the result with `gh pr review`.
+   - For Heavy tickets it also runs `/pstack:interrogate`, which reports and never fixes.
+10. **Security.** Run gstack `/cso --diff` when the diff touches auth, payments, email or secrets. Its findings go to the user and are never fixed automatically.
 
-Report the survey to the user before touching anything: per repo, the scope, the
-workable count, and the ticket **types**. The survey is read-only, so it always
-runs — even when the rest of the run stops at a gate.
+**The arbiter** (autopilot's own). After any failed Prove, review or security check, a fresh agent gets the spec, the tickets and every round's findings, then chooses one of:
+- **continue**: run one fresh fixer, then steps 7–10 again;
+- **park**: the PR waits for the user, along with the findings;
+- **scrap**: go back to plan step 3. This is `/architect`'s scrap rule: two departures of the same kind, or casts needed to compile.
 
-Account for every ticket. A ticket that is claimed, landed or blocked is
-reported as such, never quietly dropped: a frontier that hides why something is
-missing is worse than no frontier.
+There are at most **5** fixer runs per PR; the next failure parks it.
 
-**Skip a repo whose tree is dirty.** `bin/frontier` reports the uncommitted
-count, and uncommitted work means a session is mid-ticket there. Driving into it
-races a human. Say which repo you skipped and why, and carry on with the rest —
-one busy repo does not stop the run.
+**The merge gate** (autopilot's own). Merge only when every one of these holds on the PR's current head:
+- Prove passed;
+- the independent review is clean;
+- `/cso` is clean, if it ran;
+- the repo's CI entry point is green locally.
 
-## Step 2 — Route the frontier
+Then run `gh pr merge <n> --squash --match-head-commit <sha>`. Deploys stay with the user: `/land-and-deploy`, then `/canary`.
 
-Every workable ticket gets exactly one route, by type and by risk. Read the
-route table for the scope you are in:
+**Hard stops.** These wait for the user and never merge unattended:
+- database migrations;
+- anything that emails real customers;
+- production config;
+- secrets;
+- any irreversible action.
 
-- A `ready-for-agent` queue — build work from `to-tickets`: [QUEUE-MODE.md](QUEUE-MODE.md)
-- A `wayfinder:*` map — decision work: [MAP-MODE.md](MAP-MODE.md)
+**Report** with `/pstack:ketchup`:
+- PRs merged;
+- PRs parked, with the arbiter's reason;
+- proofs skipped;
+- decisions waiting on the user;
+- hard stops hit.
 
-Both modes land every ticket in one of three lanes:
+## `/autopilot harden` — attended
 
-| Lane | Meaning | Who acts |
-|---|---|---|
-| **Drive** | AFK-able: reversible, verifiable, no judgement left open | autopilot, now |
-| **Decide** | the ticket exists to settle a question | the user, batched at Step 4 |
-| **Go-ahead** | irreversible or spend-bearing | the user, explicitly, per ticket |
+11. Run `/pstack:reflect`, which waits for your approval. Then run `/pstack:correct`, which turns repeated mistakes into types, lint or tests. Any workflow change goes through the `github-actions-budget` skill.
 
-State the lane assignment for the whole frontier, with a one-line reason each,
-**before** driving anything. A ticket you cannot confidently place goes to
-**Decide** — the frontier is cheap to re-run, and a wrong Drive is not.
+## Effort
 
-## Escalation triggers
+| Level | Runs |
+|---|---|
+| Lite | 5 → 6 → 8 → merge gate |
+| Standard | everything for the ticket's scope |
+| Heavy | everything, plus DESIGN-IT-TWICE and `/pstack:interrogate` |
 
-Any of these puts a ticket in **Go-ahead**, whatever its type says. Check the
-ticket body and the diff it would touch:
-
-- Schema migrations, data deletion or backfills; anything a rerun corrupts
-- Auth, permissions, tenancy or secrets
-- Payments, billing, live keys, or real money
-- Public API or published contract changes
-- Production deploys, releases, store submissions, infrastructure provisioning
-- Spend — builds, paid API calls, anything metered
-- A repo-stated policy demanding it. The map's own `## Notes` is binding: when
-  it says a class of action comes to the user each time, that governs.
-
-When in doubt, escalate. The cost of a needless question is one line in a batch;
-the cost of a wrong autonomous action is a production incident.
-
-## The delegation budget
-
-Two of the primitives autopilot leans on re-fire: the `research` skill dispatches
-a general-purpose agent that holds the Agent tool along with the same
-instructions, so it dispatches again (one task measured ~450k tokens across
-three overlapping runs), and `code-review`'s two sub-agent prompts do not forbid
-delegation (one report reached fifty-plus agents). Upstream's own guidance is
-"if you run this unattended, watch the agent count" — so autopilot budgets it.
-
-**Every dispatch brief ends with this line, verbatim:**
-
-> Perform this work directly. Do not spawn additional agents or invoke any skill
-> that dispatches its own sub-agents; if a step seems to need that, report back
-> instead.
-
-Then hold the budget:
-
-- **One agent in flight per ticket.** The implementer, then the reviewer — never
-  both at once, never a fan of tickets at once. Serial dispatch is what makes
-  the count knowable.
-- **A run's ceiling is 2 agents per ticket** (implement, review) plus at most
-  one repair agent. A ticket that wants more has found something the driver
-  should report, not route around.
-- **Count them.** Keep a running total in the report. Crossing **12 agents** in
-  one run halts it: that is roughly six tickets' worth, and beyond it the
-  arithmetic has stopped being arithmetic.
-
-Research tickets are the one type `wayfinder` lets run outside one-per-session,
-and they are also the type that re-fires — so drive them **serially**, one
-agent at a time, never as a parallel fan.
-
-## Step 3 — Drive
-
-Work one ticket at a time, recomputing the frontier after each so newly
-unblocked tickets appear. Per ticket:
-
-1. **Claim, with your name on it.** Re-read the ticket first: if it gained an
-   assignee or a held label since the survey, someone beat you to it — leave it
-   and take the next one. Then claim it before any work:
-
-   ```bash
-   gh issue edit <n> --add-assignee @me --add-label autopilot
-   ```
-
-   Locally, write `Status: claimed (autopilot)`.
-
-   The **`autopilot` label is the load-bearing half**. You assign the same
-   account the user does, so an assignee alone cannot say who holds a ticket —
-   and a claim nobody can attribute is a claim nobody can safely release. The
-   label is what lets a later run tell its own abandoned claim from work the
-   user is holding.
-
-   Remove it when you let go: on close, on park, and before reporting.
-2. **Dispatch a fresh subagent.** The fresh window *is* the `/clear` between
-   tickets that the pipeline expects, and each ticket is sized to fit one. The
-   brief carries: the ticket body, `$SKILLS`, the skills to read, the repo's
-   `CONTEXT.md` and relevant ADRs, the **delegation budget** line, and the
-   demand to return **evidence** — the commands run and their real output. It
-   builds and stops, leaving the work uncommitted; the driver owns the commit
-   and the review.
-3. **Verify the evidence yourself.** Re-run typecheck and the test suite in the
-   repo. A subagent's claim of success is a claim; the run is the fact. A ticket
-   advances on output you have seen.
-4. **Commit, then review.** Commit the work as one commit naming the ticket, so
-   `landed` detection can see it later. Then dispatch a second, fresh subagent —
-   never the one that wrote the code — to invoke `code-review` against the
-   pre-ticket commit as the fixed point. Committing first is what gives that
-   review a real diff: `code-review` is three-dot and so ignores uncommitted
-   work, which is why a pre-commit review passes vacuously.
-5. **Close or park.** Review-clean: close the ticket and note it. Otherwise one
-   repair attempt by a fresh agent, amending the commit; still not green,
-   **park** as `ready-for-human` with the evidence and stop working that ticket.
-
-**Never** let one ticket's context leak into the next. Each dispatch starts
-clean, working from the ticket.
-
-## Circuit breakers
-
-Halt the run and report when any trips:
-
-- **Two attempts, one ticket** — park it and move on; a third variant without
-  new information is not a new attempt.
-- **Three consecutive parks** — stop dispatching. Something upstream is wrong
-  (a stale spec, a broken suite, a bad assumption) and more agents will not
-  find it. Re-read the goal and report.
-- **Twelve agents in one run** — the delegation budget is spent. Halt and report
-  the count alongside what landed.
-- **A red suite before you start** — the baseline must be green, or "green"
-  means nothing afterwards. Report and stop.
-- **A ticket claimed out from under you** — re-read before each dispatch; a new
-  assignee means another session owns it now.
-
-## Step 4 — Report and batch
-
-One report, at the end:
-
-- **Landed** — ticket, commit, the test evidence
-- **Parked** — ticket, what failed, the evidence, what you tried
-- **Decide** — every decision ticket, as one batched `AskUserQuestion` set, each
-  with your recommended answer and its one-line reasoning, so a round of
-  answers resolves many tickets in one sitting
-- **Go-ahead** — the irreversible queue, each with what it would do and the
-  exact command, awaiting an explicit yes per item
-- **Frontier now** — what the next run would pick up
-
-A run is complete when every workable ticket sits in exactly one of those five
-buckets. Nothing is silently skipped.
-
-## Resuming
-
-State lives in the tracker, not in context, so autopilot is resumable by
-construction: re-running recomputes the frontier and continues. A long run that
-exhausts its window is expected — report what landed and the user re-invokes.
-
-A run that ends mid-ticket leaves a claim behind. `bin/frontier` marks those
-`CLAIMED … claimed by an earlier autopilot run — resumable`, which is the only
-kind of claim you may take back, and even then not silently:
-
-- **Resume it** only after checking the ticket is genuinely idle — no
-  uncommitted work in the tree, nothing landed for it. Say in the report that
-  you resumed an earlier claim and on what evidence.
-- **A claim without the marker is the user's.** Leave it, whatever the assignee
-  says.
-- **When unsure, report rather than reclaim.** A stale claim costs one line in
-  the report; stealing a live one costs a collision.
+**Simplicity wins.** pstack's "smallest change that fixes it" overrides gstack's "build the complete version".

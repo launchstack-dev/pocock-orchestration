@@ -1,23 +1,20 @@
 # pocock-orchestration
 
-A global `/autopilot` skill that drives Matt Pocock's engineering skills. See
-[README.md](README.md) for what it does and why.
+A global `/autopilot` skill: a thin sequencer over gstack, Matt Pocock's skills
+and pstack. See [README.md](README.md).
 
-`skills/autopilot/` is symlinked into `~/.claude/skills/autopilot`, so edits here
-are live immediately — there is no build or install step.
+`skills/autopilot/` is symlinked into `~/.claude/skills/autopilot`, so edits on
+the checked-out branch are live immediately.
 
 ## Working in this repo
 
-- `python3 -m pytest -q` runs the tests. They pin the frontier's status
-  precedence and edge parsing, which is the safety story of the whole skill.
-- `ruff check skills/autopilot/bin/frontier` — 9 known findings are being worked
-  through as the tickets in `.scratch/review-debt/`.
-- `bin/frontier` is extensionless so it can run as `frontier`. Avoid
-  `py_compile` on it: it leaves a `frontiercpython-*.pyc` that shadows the
-  source and can make tests pass or fail against stale bytecode.
-- When changing the frontier's behaviour, add the test first. Every regression
-  found so far has been a fail-open one, where a blocked or claimed ticket
-  reported as workable.
+- `python3 -m pytest -q` checks that every skill `SKILL.md` names is still
+  installed. Run it after upgrading any pack. pstack checks skip until its
+  plugin is installed; set `AUTOPILOT_REQUIRE_PSTACK=1` to make them fail.
+- Add a rule to `SKILL.md` only when no pack skill does the job, and say so in
+  the line. Today that is only the arbiter (build fix loop and `--auto-grill`) and the merge gate.
+- The previous engine (frontier script, modes, gates) is in git history before
+  the `autopilot/thin` branch.
 
 ## Agent skills
 

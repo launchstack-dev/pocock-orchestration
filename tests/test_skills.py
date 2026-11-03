@@ -1,0 +1,47 @@
+"""Every skill SKILL.md sequences still exists after a pack upgrade."""
+
+import glob
+import os
+import re
+from pathlib import Path
+
+import pytest
+
+SKILL = Path(__file__).resolve().parents[1] / "skills" / "autopilot" / "SKILL.md"
+HOME = Path.home()
+ROOTS = [HOME / ".claude/skills", HOME / ".agents/skills"]
+# The installed plugin, not the marketplace clone (Cursor-flavoured source).
+PSTACK = sorted(glob.glob(str(HOME / ".claude/plugins/cache/*/pstack/*/skills")))
+
+GSTACK = ["plan-design-review", "plan-eng-review", "design-consultation",
+          "design-shotgun", "design-review", "cso", "land-and-deploy", "canary"]
+POCOCK = ["grill-with-docs", "prototype", "codebase-design", "to-spec",
+          "to-tickets", "implement-spec", "tdd", "code-review"]
+PSTACK_SKILLS = ["create-verification-skill", "maintain-verification-skill",
+                 "blast-radius", "interrogate", "show-me-your-work", "ketchup",
+                 "reflect", "correct", "architect"]
+
+
+def found(name, roots):
+    return any((Path(r) / name / "SKILL.md").is_file() for r in roots)
+
+
+def test_skill_md_names_every_routed_skill():
+    text = SKILL.read_text()
+    for name in GSTACK + POCOCK + PSTACK_SKILLS:
+        named = re.search(rf"\b{re.escape(name)}\b", text)
+        assert named, f"SKILL.md never names {name}"
+
+
+@pytest.mark.parametrize("name", GSTACK + POCOCK)
+def test_gstack_and_pocock_skills_installed(name):
+    if not any(r.is_dir() for r in ROOTS):
+        pytest.skip("no skills directory on this machine")
+    assert found(name, ROOTS), f"{name} is missing: an upgrade removed or renamed it"
+
+
+@pytest.mark.parametrize("name", PSTACK_SKILLS)
+def test_pstack_skills_installed(name):
+    if os.environ.get("AUTOPILOT_REQUIRE_PSTACK") != "1" and not PSTACK:
+        pytest.skip("pstack not installed: /plugin install pstack@cursor-plugins")
+    assert found(name, PSTACK), f"pstack {name} is missing from {PSTACK}"

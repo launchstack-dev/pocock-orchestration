@@ -51,3 +51,11 @@ def test_build_announces_a_missing_verify_skill_first():
     build = SKILL.read_text().split("## `/autopilot build`")[1]
     check = build.find("verify-skill check")
     assert 0 <= check < build.find("6. **Build.**"), "verify check must come first"
+
+
+def test_verify_map_is_maintained_in_harden_not_mid_build():
+    text = SKILL.read_text()
+    build = text.split("## `/autopilot build`")[1].split("## `/autopilot harden`")[0]
+    harden = text.split("## `/autopilot harden`")[1]
+    assert "maintain-verification-skill" not in build, "maintain runs mid-build"
+    assert "maintain-verification-skill" in harden

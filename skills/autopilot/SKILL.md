@@ -40,7 +40,7 @@ Run it in one context. Don't compact before `to-tickets`, because `to-spec` buil
 Set `GSTACK_SESSION_KIND=spawned`. Keep a decision trail with `/pstack:show-me-your-work`.
 
 **First, before any other work: the verify-skill check.** Building the verify skill starts and stops the app's dev processes, so it happens here, before any build work is running. It must never happen part-way through a run.
-1. Look for a `verify-*` skill under the repo's `.claude/skills/`.
+1. Look for a `verify-*` skill under the repo's `.claude/skills/` or `.cursor/skills/`. A skill pstack made under Cursor counts.
 2. If there is none:
    - Make this the first thing the user sees: "**`<repo>` has no verification skill. Building `verify-<app>` now with `/pstack:create-verification-skill` (local dev only), before the build starts.**"
    - Also send it as a push notification when the session can.
@@ -52,7 +52,7 @@ Set `GSTACK_SESSION_KIND=spawned`. Keep a decision trail with `/pstack:show-me-y
 7. **Design review** (UI tickets only). Run gstack `/design-review` in the gstack browser. Its fixes are committed, so it runs before Prove and before the independent review.
 8. **Prove.** Both halves always run; Prove is never skipped.
    - **Runtime proof.** Run the repo's `verify-<app>` against the running app, checking it against the approved mockup.
-     - **Stale after UI changes?** Refresh it with `/pstack:maintain-verification-skill`.
+     - Never refresh it here. The feature map is updated in `harden`.
      - Local dev only, never against production.
    - **Blast radius.** Run `/pstack:blast-radius` on the diff, every time. It needs no verify skill.
    - **Cannot run it?** Report that as a Prove miss. The arbiter decides what happens next, and nothing merges.
@@ -93,7 +93,8 @@ Then run `gh pr merge <n> --squash --match-head-commit <sha>`. Deploys stay with
 
 ## `/autopilot harden` — attended
 
-11. Run `/pstack:reflect`, which waits for your approval. Then run `/pstack:correct`, which turns repeated mistakes into types, lint or tests. Any workflow change goes through the `github-actions-budget` skill.
+11. Run `/pstack:maintain-verification-skill` first. It drives every feature in the map and ends as clean, changed (one PR of corrections to the skill only) or blocked, so the next build proves against a map that still matches the app. A product regression it finds is reported to the user and never patched in the skill.
+12. Run `/pstack:reflect`, which waits for your approval. Then run `/pstack:correct`, which turns repeated mistakes into types, lint or tests. Any workflow change goes through the `github-actions-budget` skill.
 
 ## Effort
 

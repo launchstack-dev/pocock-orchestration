@@ -109,3 +109,17 @@ def test_verify_subcommand_creates_or_refreshes():
     verify = section("verify")
     assert "create-verification-skill" in verify
     assert "maintain-verification-skill" in verify
+
+
+def test_routing_separates_ship_from_deploy():
+    setup = SKILL.read_text().split("## `/autopilot setup`")[1]
+    block = setup.split("```markdown")[1].split("```")[0]
+    ship = next(x for x in block.splitlines() if x.startswith("- Ship"))
+    deploy = next(x for x in block.splitlines() if x.startswith("- Deploy"))
+    assert "/ship" in ship and "never merges" in ship
+    assert "/land-and-deploy" in deploy and "/ship" not in deploy
+
+
+def test_setup_check_catches_legacy_glossary_name():
+    build = section("build").split("6. **Build.**")[0]
+    assert "CONTEXT.md" in build and "GLOSSARY.md" in build

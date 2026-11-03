@@ -31,7 +31,8 @@ This is the stack's `ask-matt`. Read the user's situation, then name the one sub
 | After a few builds, or the same mistakes keep coming back | `/autopilot harden` |
 | A bug | Pocock `diagnosing-bugs` |
 | Review a branch or PR by hand | Pocock `code-review` |
-| Deploy a merged PR | `/land-and-deploy`, then `/canary` |
+| Open a PR from a branch you built by hand ("ship it") | `/ship` |
+| Merge and deploy to production ("deploy", "land", "go live") | `/land-and-deploy`, then `/canary` |
 | Codebase upkeep, not a feature | Pocock `improve-codebase-architecture` |
 | Which skill owns a job | the `## Skill routing` block in the repo's CLAUDE.md |
 
@@ -44,9 +45,10 @@ Each pack writes its own config into a repo. gstack's write collides with autopi
      - **gstack:** `git clone --single-branch --depth 1 https://github.com/garrytan/gstack.git ~/.claude/skills/gstack && cd ~/.claude/skills/gstack && ./setup`, then `gstack-config set update_check false` and `gstack-config set auto_upgrade false`.
      - **Pocock:** `npx skills@latest add mattpocock/skills -g -y`, plus `-s implement-spec`.
      - **pstack:** `claude plugin marketplace add cursor/plugins && claude plugin install pstack@cursor-plugins`.
-   - **If `~/.claude/rules/pstack-models.md` is missing,** follow `setup-pstack`'s steps 1–6, which choose a model and budget per role. Skip its step 7 (step 3 below builds the verify skill) and its step 8 (formal verification is not part of this flow).
+   - **If `~/.claude/rules/pstack-models.md` is missing,** follow `setup-pstack`'s steps 1–6, which choose a model and budget per role. Recommend the `medium — high reasoning` budget. The default, `large`, runs every pstack judge at xhigh, which makes Prove's `blast-radius` slow and costly for little gain. Skip its step 7 (step 3 below builds the verify skill) and its step 8 (formal verification is not part of this flow).
    - Re-check with `skill` before going on.
-1. **Pocock.** Follow `setup-matt-pocock-skills`; the user answers its questions. It writes the `## Agent skills` block and `docs/agents/*`, creates the tracker labels, and renames `CONTEXT.md` to `GLOSSARY.md`.
+1. **Pocock.** Follow `setup-matt-pocock-skills`; the user answers its questions. It writes the `## Agent skills` block and `docs/agents/*`, and creates the tracker labels.
+   - **Glossary name.** Pocock now calls the glossary `GLOSSARY.md`, not `CONTEXT.md`. When setup offers to `git mv` a legacy `CONTEXT.md` (or `CONTEXT-MAP.md`) to its `GLOSSARY` name, answer yes. A repo with both names makes skills disagree about which one to read.
 2. **Routing.** Write the block below into the same `CLAUDE.md` or `AGENTS.md`.
    - gstack offers its own routing block only when no `## Skill routing` heading exists. With this one in place it never offers, and no global setting changes.
    - If gstack's block is already there, replace it, and show the user the diff first.
@@ -64,7 +66,9 @@ Use only the owner listed for a job:
 - Build → implement-spec (implement for one ticket), with tdd
 - Code review → code-review · bugs → diagnosing-bugs · visual polish → /design-review
 - Proof → the repo's verify-* skill and /pstack:blast-radius · security → /cso
-- Deploy → /land-and-deploy, then /canary
+- Ship (open or update a PR from a branch) → /ship. It bumps VERSION and CHANGELOG, opens the PR, and never merges.
+- Deploy (merge and release to production) → /land-and-deploy, which runs the repo's deploy script, then /canary
+- Inside /autopilot build, PRs come from implement-spec and merge through the merge gate. /ship is not called there.
 - Human only: /office-hours, /autoplan
 - Not used here: /review, /investigate, /spec, /verify
 ```
@@ -93,7 +97,8 @@ Set `GSTACK_SESSION_KIND=spawned`. Keep a decision trail with `/pstack:show-me-y
 
 **First, before any other work: the setup check.** Look in `CLAUDE.md` or `AGENTS.md` for both:
 - an `## Agent skills` block;
-- an `## Skill routing` block carrying the `<!-- autopilot` marker.
+- an `## Skill routing` block carrying the `<!-- autopilot` marker;
+- no legacy `CONTEXT.md` still in place of `GLOSSARY.md`.
 
 If either is missing, ask once with AskUserQuestion before any work: "**`<repo>` isn't set up for autopilot. Run setup now, then continue the build?**" Recommend yes. On yes, run every **`/autopilot setup`** step yourself, then go on with this build. On no, stop.
 

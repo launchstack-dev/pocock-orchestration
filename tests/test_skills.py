@@ -16,7 +16,8 @@ PSTACK = sorted(glob.glob(str(HOME / ".claude/plugins/cache/*/pstack/*/skills"))
 GSTACK = ["plan-design-review", "plan-eng-review", "design-consultation",
           "design-shotgun", "design-review", "cso", "land-and-deploy", "canary"]
 POCOCK = ["setup-matt-pocock-skills", "grill-with-docs", "prototype",
-          "codebase-design", "to-spec", "to-tickets", "implement-spec", "tdd", "code-review"]
+          "codebase-design", "to-spec", "to-tickets", "implement-spec", "tdd",
+          "code-review"]
 PSTACK_SKILLS = ["create-verification-skill", "maintain-verification-skill",
                  "blast-radius", "interrogate", "show-me-your-work", "ketchup",
                  "reflect", "correct", "architect"]

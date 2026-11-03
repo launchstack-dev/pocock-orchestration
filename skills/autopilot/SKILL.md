@@ -1,7 +1,7 @@
 ---
 name: autopilot
 description: Sequences gstack, Matt Pocock and pstack skills through plan → build → harden. Plan is mostly attended; build runs unattended to a merged PR when proof and an independent review pass.
-argument-hint: "plan | build | harden  [repo]  [--auto-grill]  [--effort lite|standard|heavy]"
+argument-hint: "setup | plan | build | harden  [repo]  [--auto-grill]  [--effort lite|standard|heavy]"
 disable-model-invocation: true
 ---
 
@@ -16,6 +16,33 @@ skill() { for d in ~/.claude/skills ~/.agents/skills ~/.claude/plugins/cache/*/p
 ```
 
 **Human only, never called by autopilot:** `/office-hours` and `/autoplan`.
+
+## `/autopilot setup` — attended, once per repo
+
+Each pack writes its own config into a repo. gstack's write collides with autopilot, because it offers its own `## Skill routing` block, which routes to `/review`, `/investigate`, `/spec` and `/autoplan`. Setup configures every pack in one pass, with one owner per job.
+
+1. **Pocock.** Follow `setup-matt-pocock-skills`; the user answers its questions. It writes the `## Agent skills` block and `docs/agents/*`, creates the tracker labels, and renames `CONTEXT.md` to `GLOSSARY.md`.
+2. **Routing.** Write the block below into the same `CLAUDE.md` or `AGENTS.md`.
+   - gstack offers its own routing block only when no `## Skill routing` heading exists. With this one in place it never offers, and no global setting changes.
+   - If gstack's block is already there, replace it, and show the user the diff first.
+3. **Verify skill.** Unless a `verify-*` skill exists under `.claude/skills/` or `.cursor/skills/`, build one with `/pstack:create-verification-skill`.
+4. **Commit and push.** Commit it all as `chore: autopilot setup` on a branch, and push it as a draft PR.
+
+```markdown
+## Skill routing
+<!-- autopilot: one owner per job; run /autopilot setup to regenerate -->
+Use only the owner listed for a job:
+- Decisions, glossary, ADRs → grill-with-docs
+- UX plan review → /plan-design-review · design system → /design-consultation · visual options → /design-shotgun or prototype
+- Architecture → codebase-design, then /plan-eng-review
+- Spec and tickets → to-spec, then to-tickets
+- Build → implement-spec (implement for one ticket), with tdd
+- Code review → code-review · bugs → diagnosing-bugs · visual polish → /design-review
+- Proof → the repo's verify-* skill and /pstack:blast-radius · security → /cso
+- Deploy → /land-and-deploy, then /canary
+- Human only: /office-hours, /autoplan
+- Not used here: /review, /investigate, /spec, /verify
+```
 
 ## `/autopilot plan`
 
@@ -39,7 +66,13 @@ Run it in one context. Don't compact before `to-tickets`, because `to-spec` buil
 
 Set `GSTACK_SESSION_KIND=spawned`. Keep a decision trail with `/pstack:show-me-your-work`.
 
-**First, before any other work: the verify-skill check.** Building the verify skill starts and stops the app's dev processes, so it happens here, before any build work is running. It must never happen part-way through a run.
+**First, before any other work: the setup check.** Look in `CLAUDE.md` or `AGENTS.md` for both:
+- an `## Agent skills` block;
+- an `## Skill routing` block carrying the `<!-- autopilot` marker.
+
+If either is missing, stop before any work and tell the user to run `/autopilot setup`.
+
+**Then the verify-skill check.** Building the verify skill starts and stops the app's dev processes, so it happens here, before any build work is running. It must never happen part-way through a run.
 1. Look for a `verify-*` skill under the repo's `.claude/skills/` or `.cursor/skills/`. A skill pstack made under Cursor counts.
 2. If there is none:
    - Make this the first thing the user sees: "**`<repo>` has no verification skill. Building `verify-<app>` now with `/pstack:create-verification-skill` (local dev only), before the build starts.**"
@@ -47,6 +80,12 @@ Set `GSTACK_SESSION_KIND=spawned`. Keep a decision trail with `/pstack:show-me-y
 3. Build it against the base branch with `/pstack:create-verification-skill`. That skill proves itself end to end once and cleans up only what it started.
 4. Create the integration branch now, and commit the skill there as its first commit, so the independent review sees it. `implement-spec` then uses that branch instead of creating its own.
 5. If it cannot be built (no dev environment, a missing secret), stop the run before any build work, and tell the user what is missing.
+
+If the skill exists, check whether it is stale. Find the last commit that touched it (`git log -1 --format='%h %cr' -- '<skill dir>'`), then count the commits since (`git rev-list --count <that>..HEAD`).
+- **Stale** means 3 or more days old, or 10 or more commits behind. When it is stale, ask the user once, before the build goes unattended. Recommend the refresh, because a stale map proves against screens that may have changed:
+  - **Refresh first.** Run `/pstack:maintain-verification-skill` now. Instead of its own PR, its corrections go in as the first commit of the integration branch.
+  - **Build with the current map.**
+- If there is no answer, build with the current map and note it in the report.
 
 6. **Build.** Run Pocock `implement-spec`: each ticket goes through `tdd` in its own worktree, lands on one integration branch, gets `code-review` and one fixer pass, and ends up in a PR.
 7. **Design review** (UI tickets only). Run gstack `/design-review` in the gstack browser. Its fixes are committed, so it runs before Prove and before the independent review.

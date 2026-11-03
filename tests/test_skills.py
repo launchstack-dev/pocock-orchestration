@@ -10,10 +10,8 @@ import pytest
 SKILL = Path(__file__).resolve().parents[1] / "skills" / "autopilot" / "SKILL.md"
 HOME = Path.home()
 ROOTS = [HOME / ".claude/skills", HOME / ".agents/skills"]
-PSTACK = sorted(
-    glob.glob(str(HOME / ".claude/plugins/*/*/pstack*/skills"))
-    + glob.glob(str(HOME / ".claude/plugins/cache/*/pstack*/*/skills"))
-)
+# The installed plugin, not the marketplace clone (Cursor-flavoured source).
+PSTACK = sorted(glob.glob(str(HOME / ".claude/plugins/cache/*/pstack/*/skills")))
 
 GSTACK = ["office-hours", "plan-eng-review", "design-consultation",
           "design-shotgun", "cso", "land-and-deploy", "canary"]

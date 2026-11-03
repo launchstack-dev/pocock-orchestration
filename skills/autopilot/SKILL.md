@@ -12,7 +12,7 @@ A thin sequencer. Each phase calls one pack skill. Every rule below belongs to o
 **Calling skills.** gstack skills go through the Skill tool. Pocock and pstack skills are user-only (`disable-model-invocation`), so read their `SKILL.md` and follow it. That is Pocock's `chief-of-staff` pattern, and it is what pstack's Claude Code adapter prescribes.
 
 ```bash
-skill() { for d in ~/.claude/skills ~/.agents/skills ~/.claude/plugins/*/*/pstack*/skills ~/.claude/plugins/cache/*/pstack*/*/skills; do [ -f "$d/$1/SKILL.md" ] && echo "$d/$1/SKILL.md" && return; done; echo "missing: $1" >&2; return 1; }
+skill() { for d in ~/.claude/skills ~/.agents/skills ~/.claude/plugins/cache/*/pstack/*/skills; do [ -f "$d/$1/SKILL.md" ] && echo "$d/$1/SKILL.md" && return; done; echo "missing: $1" >&2; return 1; }
 ```
 
 ## `/autopilot plan` — attended, one context

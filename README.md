@@ -26,7 +26,7 @@ Autopilot adds only two rules of its own:
   `/plugin install pstack@cursor-plugins`. Map its Grok seats to `opus` or
   `sonnet` in `~/.claude/rules/pstack-models.md`.
 - **gstack:** keep `update_check` and `auto_upgrade` off, and upgrade by hand.
-- **Per app:** `/pstack:create-verification-skill` once, to create its
-  `verify-<app>` skill.
+- **Per app:** nothing. The first `build` in a repo without a `verify-<app>`
+  skill creates one with `/pstack:create-verification-skill`.
 
 After any upgrade, run `python3 -m pytest -q`.

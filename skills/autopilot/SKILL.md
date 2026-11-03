@@ -41,10 +41,13 @@ Set `GSTACK_SESSION_KIND=spawned`. Keep a decision trail with `/pstack:show-me-y
 
 6. **Build.** Run Pocock `implement-spec`: each ticket goes through `tdd` in its own worktree, lands on one integration branch, gets `code-review` and one fixer pass, and ends up in a PR.
 7. **Design review** (UI tickets only). Run gstack `/design-review` in the gstack browser. Its fixes are committed, so it runs before Prove and before the independent review.
-8. **Prove.**
-   - Run the repo's `verify-<app>` against the running app, checking it against the approved mockup. That skill comes from `/pstack:create-verification-skill`, made once per app; refresh it with `maintain-verification-skill`.
-   - Then run `/pstack:blast-radius` on the diff.
-   - If the repo has no `verify-<app>`, Prove is **skipped**. Say so, and leave the PR for the user.
+8. **Prove.** Both halves always run; Prove is never skipped.
+   - **Runtime proof.** Run the repo's `verify-<app>` against the running app, checking it against the approved mockup.
+     - **No `verify-<app>` yet?** Build it now with `/pstack:create-verification-skill`, which proves it end to end once. Commit it to the PR as its own commit, so the independent review sees it. Then run it.
+     - **Stale after UI changes?** Refresh it with `/pstack:maintain-verification-skill`.
+     - Local dev only, never against production.
+   - **Blast radius.** Run `/pstack:blast-radius` on the diff, every time. It needs no verify skill.
+   - **Cannot build or run it** (no dev environment, a missing secret)? Report that as a Prove miss. The arbiter decides what happens next, and nothing merges.
    - Never use gstack `/verify` here; it edits code.
 9. **Independent review.** Start a **separate session**, fresh with `claude -p` and carrying no context from this run.
    - It runs Pocock `code-review` on the PR against its base and posts the result with `gh pr review`.

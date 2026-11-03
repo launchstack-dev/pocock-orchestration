@@ -48,6 +48,12 @@ Set `GSTACK_SESSION_KIND=spawned`. Keep a decision trail with `/pstack:show-me-y
 4. Create the integration branch now, and commit the skill there as its first commit, so the independent review sees it. `implement-spec` then uses that branch instead of creating its own.
 5. If it cannot be built (no dev environment, a missing secret), stop the run before any build work, and tell the user what is missing.
 
+If the skill exists, check whether it is stale. Find the last commit that touched it (`git log -1 --format='%h %cr' -- '<skill dir>'`), then count the commits since (`git rev-list --count <that>..HEAD`).
+- **Stale** means 3 or more days old, or 10 or more commits behind. When it is stale, ask the user once, before the build goes unattended. Recommend the refresh, because a stale map proves against screens that may have changed:
+  - **Refresh first.** Run `/pstack:maintain-verification-skill` now. Instead of its own PR, its corrections go in as the first commit of the integration branch.
+  - **Build with the current map.**
+- If there is no answer, build with the current map and note it in the report.
+
 6. **Build.** Run Pocock `implement-spec`: each ticket goes through `tdd` in its own worktree, lands on one integration branch, gets `code-review` and one fixer pass, and ends up in a PR.
 7. **Design review** (UI tickets only). Run gstack `/design-review` in the gstack browser. Its fixes are committed, so it runs before Prove and before the independent review.
 8. **Prove.** Both halves always run; Prove is never skipped.

@@ -1,83 +1,95 @@
 ---
 name: autopilot
-description: Sequences gstack, Matt Pocock and pstack skills through plan → build → harden. Plan and harden are attended; build runs unattended to a merged PR when proof and an independent review pass.
-argument-hint: "plan | build | harden  [repo]  [--effort lite|standard|heavy]"
+description: Sequences gstack, Matt Pocock and pstack skills through plan → build → harden. Plan is mostly attended; build runs unattended to a merged PR when proof and an independent review pass.
+argument-hint: "plan | build | harden  [repo]  [--auto-grill]  [--effort lite|standard|heavy]"
 disable-model-invocation: true
 ---
 
 # Autopilot
 
-A thin sequencer. Each phase calls one pack skill. Every rule below belongs to one of the packs, except the **arbiter** and the **merge gate**, which are autopilot's own.
+A thin sequencer. Each step calls one skill from a pack. Every rule here belongs to a pack except two, which are autopilot's own: the **arbiter** and the **merge gate**.
 
-**Calling skills.** gstack skills go through the Skill tool. Pocock and pstack skills are user-only (`disable-model-invocation`), so read their `SKILL.md` and follow it. That is Pocock's `chief-of-staff` pattern, and it is what pstack's Claude Code adapter prescribes.
+**Calling skills.** gstack skills run through the Skill tool. Pocock and pstack skills are user-only (`disable-model-invocation`), so read their `SKILL.md` and follow it. That is Pocock's `chief-of-staff` pattern, and it is what pstack's Claude Code adapter prescribes.
 
 ```bash
 skill() { for d in ~/.claude/skills ~/.agents/skills ~/.claude/plugins/cache/*/pstack/*/skills; do [ -f "$d/$1/SKILL.md" ] && echo "$d/$1/SKILL.md" && return; done; echo "missing: $1" >&2; return 1; }
 ```
 
-## `/autopilot plan` — attended, one context
+**Human only, never called by autopilot:** `/office-hours` and `/autoplan`.
 
-Phases 1–3 share one conversation, because `to-spec` builds the spec from the conversation itself.
+## `/autopilot plan`
 
-1. **Scope.** Run gstack `/office-hours`. It hands off to `/plan-eng-review` itself, so don't call that again. Then run Pocock `grill-with-docs`, which writes `GLOSSARY.md` and ADRs.
-2. **Design.** Use Pocock `codebase-design` as the vocabulary.
-   - For UI, use gstack `/design-consultation`, or `/design-shotgun` if you are at the browser board.
-   - Check the shape against pstack's design red flags (`architect/references/design-red-flags.md`).
-   - Never run `/architect` itself. Its implement phase writes code with no checkpoint.
-3. **Spec and slice.** Run Pocock `to-spec`, then `to-tickets`.
-   - The seams agreed in `to-spec` are the seams `tdd` uses later. That is what lets build run unattended.
-   - Tag each ticket's effort as Lite, Standard or Heavy. Heavy means money, auth or the data model.
+Run it in one context. Don't compact before `to-tickets`, because `to-spec` builds the spec from this conversation.
+
+1. **Decide.** Run Pocock `grill-with-docs`, which writes `GLOSSARY.md` and ADRs. If you ran `/office-hours` first, start from its design doc.
+   - **Attended** (the default): you answer each question.
+   - **`--auto-grill`**: the agent drafts each question's recommended answer, and the **arbiter** reviews the drafts. Any decision the arbiter won't approve goes on your decision list. Reusing an existing seam can be approved this way. A **new** seam always goes to you.
+2. **UX** (UI features only):
+   - Run gstack `/plan-design-review` with you there. It covers information architecture, the empty, error and loading states, user journeys and responsive layout.
+   - For a new app, run `/design-consultation` once to produce `DESIGN.md`.
+   - For a new screen, use `/design-shotgun`. For a screen in an existing app, use Pocock `prototype` in UI mode. You pick the result.
+3. **Architecture.** Use Pocock `codebase-design` as the bench, with pstack's design red flags as the checklist (`architect/references/design-red-flags.md`). Heavy tickets also get `codebase-design`'s DESIGN-IT-TWICE. Never run `/architect`: its implement phase writes code with no checkpoint.
+4. **Eng review.** Run gstack `/plan-eng-review` last, so it reviews every amendment made before it.
+5. **Spec and slice.** Run Pocock `to-spec`, then `to-tickets`.
+   - The spec links the approved mockup as the UI contract.
+   - The seams agreed here are the ones `tdd` builds against.
+   - Tag each ticket Lite, Standard or Heavy. Heavy means money, auth or the data model.
 
 ## `/autopilot build` — unattended
 
-Set `GSTACK_SESSION_KIND=spawned`.
+Set `GSTACK_SESSION_KIND=spawned`. Keep a decision trail with `/pstack:show-me-your-work`.
 
-4. **Build.** Run Pocock `implement-spec`. It works through every ticket using `tdd` in a worktree, merges each onto one integration branch, runs `code-review`, applies one fixer and opens the PR.
-5. **Prove.** Run the repo's `verify-<app>` skill against the running app. The skill comes from `/pstack:create-verification-skill`, and its evidence is screenshots or a trace. Then run `/pstack:blast-radius` on the diff.
-   - If the repo has no `verify-<app>`, Prove is **skipped**. Say so, and leave the PR waiting for the user.
-   - Never substitute gstack `/verify`, which edits code.
-6. **Independent review.** A **separate session** reviews the PR. Start it fresh with `claude -p`, carrying no context from this run.
-   - It runs Pocock `code-review` on the PR against its base.
-   - It posts the result as a PR review (`gh pr review`).
-   - On Heavy tickets it also runs `/pstack:interrogate`, which reports problems and never fixes them.
-7. **Security.** Run gstack `/cso --diff` when the diff touches auth, payments, email or secrets. Any finding goes to the user, never to an automatic fix.
+6. **Build.** Run Pocock `implement-spec`: each ticket goes through `tdd` in its own worktree, lands on one integration branch, gets `code-review` and one fixer pass, and ends up in a PR.
+7. **Design review** (UI tickets only). Run gstack `/design-review` in the gstack browser. Its fixes are committed, so it runs before Prove and before the independent review.
+8. **Prove.**
+   - Run the repo's `verify-<app>` against the running app, checking it against the approved mockup. That skill comes from `/pstack:create-verification-skill`, made once per app; refresh it with `maintain-verification-skill`.
+   - Then run `/pstack:blast-radius` on the diff.
+   - If the repo has no `verify-<app>`, Prove is **skipped**. Say so, and leave the PR for the user.
+   - Never use gstack `/verify` here; it edits code.
+9. **Independent review.** Start a **separate session**, fresh with `claude -p` and carrying no context from this run.
+   - It runs Pocock `code-review` on the PR against its base and posts the result with `gh pr review`.
+   - For Heavy tickets it also runs `/pstack:interrogate`, which reports and never fixes.
+10. **Security.** Run gstack `/cso --diff` when the diff touches auth, payments, email or secrets. Its findings go to the user and are never fixed automatically.
 
-**The arbiter** (autopilot's own). After any failed Prove, review or security check, a fresh agent decides what happens next. It receives the spec, the tickets and the findings from every round so far, and picks one of:
-- **continue** — one fresh fixer, then phases 5–7 again;
-- **park** — the PR waits for the user, with the findings;
-- **scrap** — back to plan phase 2. This is `/architect`'s scrap rule: two departures of the same kind, or casts needed to compile.
+**The arbiter** (autopilot's own). After any failed Prove, review or security check, a fresh agent gets the spec, the tickets and every round's findings, then chooses one of:
+- **continue**: run one fresh fixer, then steps 7–10 again;
+- **park**: the PR waits for the user, along with the findings;
+- **scrap**: go back to plan step 3. This is `/architect`'s scrap rule: two departures of the same kind, or casts needed to compile.
 
-The hard cap is **5** fixer runs per PR. The failure after that parks it.
+There are at most **5** fixer runs per PR; the next failure parks it.
 
-**The merge gate** (autopilot's own). Merge only when all of these hold on the PR's current head:
+**The merge gate** (autopilot's own). Merge only when every one of these holds on the PR's current head:
 - Prove passed;
 - the independent review is clean;
 - `/cso` is clean, if it ran;
 - the repo's CI entry point is green locally.
 
-Then run `gh pr merge <n> --squash --match-head-commit <sha>`. Deploys stay with the user, through `/land-and-deploy` and `/canary`.
+Then run `gh pr merge <n> --squash --match-head-commit <sha>`. Deploys stay with the user: `/land-and-deploy`, then `/canary`.
 
-**Hard stops, which wait for the user:** database migrations, anything that emails real customers, production config, secrets, and any irreversible action. None of these merge unattended.
+**Hard stops.** These wait for the user and never merge unattended:
+- database migrations;
+- anything that emails real customers;
+- production config;
+- secrets;
+- any irreversible action.
+
+**Report** with `/pstack:ketchup`:
+- PRs merged;
+- PRs parked, with the arbiter's reason;
+- proofs skipped;
+- decisions waiting on the user;
+- hard stops hit.
 
 ## `/autopilot harden` — attended
 
-8. **Harden.** Run `/pstack:reflect`, which waits for your approval. Then run `/pstack:correct`, which turns repeat mistakes into types, lint or tests. Workflow changes go through the `github-actions-budget` skill.
+11. Run `/pstack:reflect`, which waits for your approval. Then run `/pstack:correct`, which turns repeated mistakes into types, lint or tests. Any workflow change goes through the `github-actions-budget` skill.
 
 ## Effort
 
 | Level | Runs |
 |---|---|
-| Lite | 3 → 4 → 5 → merge gate |
-| Standard | everything |
-| Heavy | everything, plus `/pstack:interrogate` and design-it-twice (`codebase-design`'s DESIGN-IT-TWICE.md) |
-
-## Report
-
-At the end of a run, report:
-- merged PRs;
-- parked PRs, with the arbiter's reason;
-- skipped proofs;
-- decisions waiting on the user;
-- hard stops hit.
+| Lite | 5 → 6 → 8 → merge gate |
+| Standard | everything for the ticket's scope |
+| Heavy | everything, plus DESIGN-IT-TWICE and `/pstack:interrogate` |
 
 **Simplicity wins.** pstack's "smallest change that fixes it" overrides gstack's "build the complete version".

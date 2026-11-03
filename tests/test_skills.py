@@ -13,11 +13,12 @@ ROOTS = [HOME / ".claude/skills", HOME / ".agents/skills"]
 # The installed plugin, not the marketplace clone (Cursor-flavoured source).
 PSTACK = sorted(glob.glob(str(HOME / ".claude/plugins/cache/*/pstack/*/skills")))
 
-GSTACK = ["office-hours", "plan-eng-review", "design-consultation",
-          "design-shotgun", "cso", "land-and-deploy", "canary"]
-POCOCK = ["grill-with-docs", "codebase-design", "to-spec", "to-tickets",
-          "implement-spec", "tdd", "code-review"]
-PSTACK_SKILLS = ["create-verification-skill", "blast-radius", "interrogate",
+GSTACK = ["plan-design-review", "plan-eng-review", "design-consultation",
+          "design-shotgun", "design-review", "cso", "land-and-deploy", "canary"]
+POCOCK = ["grill-with-docs", "prototype", "codebase-design", "to-spec",
+          "to-tickets", "implement-spec", "tdd", "code-review"]
+PSTACK_SKILLS = ["create-verification-skill", "maintain-verification-skill",
+                 "blast-radius", "interrogate", "show-me-your-work", "ketchup",
                  "reflect", "correct", "architect"]
 
 

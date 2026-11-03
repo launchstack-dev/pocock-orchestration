@@ -77,3 +77,11 @@ def test_build_requires_setup_and_routing_names_one_owner_per_job():
     assert build.find("setup check") < build.find("verify-skill check") < build.find(
         "6. **Build.**"
     ), "build must check setup, then the verify skill, before any work"
+
+
+def test_missing_setup_asks_then_runs_it():
+    text = SKILL.read_text()
+    build = text.split("## `/autopilot build`")[1].split("6. **Build.**")[0]
+    assert "AskUserQuestion" in build
+    assert "run every **`/autopilot setup`** step" in build
+    assert "tell the user to run" not in build, "must ask and execute, not instruct"

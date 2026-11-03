@@ -70,7 +70,7 @@ Set `GSTACK_SESSION_KIND=spawned`. Keep a decision trail with `/pstack:show-me-y
 - an `## Agent skills` block;
 - an `## Skill routing` block carrying the `<!-- autopilot` marker.
 
-If either is missing, stop before any work and tell the user to run `/autopilot setup`.
+If either is missing, ask once with AskUserQuestion before any work: "**`<repo>` isn't set up for autopilot. Run setup now, then continue the build?**" Recommend yes. On yes, run every **`/autopilot setup`** step yourself, then go on with this build. On no, stop.
 
 **Then the verify-skill check.** Building the verify skill starts and stops the app's dev processes, so it happens here, before any build work is running. It must never happen part-way through a run.
 1. Look for a `verify-*` skill under the repo's `.claude/skills/` or `.cursor/skills/`. A skill pstack made under Cursor counts.

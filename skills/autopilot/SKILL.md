@@ -1,7 +1,7 @@
 ---
 name: autopilot
 description: Sequences gstack, Matt Pocock and pstack skills through plan → build → harden. Plan is mostly attended; build runs unattended to a merged PR when proof and an independent review pass.
-argument-hint: "setup | plan | build | harden  [repo]  [--auto-grill]  [--effort lite|standard|heavy]"
+argument-hint: "help | setup | plan | build | verify | harden  [repo]  [--auto-grill]  [--effort lite|standard|heavy]"
 disable-model-invocation: true
 ---
 
@@ -17,10 +17,35 @@ skill() { for d in ~/.claude/skills ~/.agents/skills ~/.claude/plugins/cache/*/p
 
 **Human only, never called by autopilot:** `/office-hours` and `/autoplan`.
 
+## `/autopilot help [question]` — which command or skill fits
+
+This is the stack's `ask-matt`. Read the user's situation, then name the one subcommand or pack skill that fits, and what comes after it. Before you recommend a pack skill, read its `SKILL.md`. Without a question, print this table.
+
+| Situation | Run |
+|---|---|
+| First time in this repo, or on this machine | `/autopilot setup` |
+| An idea, and you're not sure what to build | `/office-hours` (you run it), then `/autopilot plan` |
+| A feature to design and turn into tickets | `/autopilot plan` |
+| Tickets are ready | `/autopilot build` |
+| The app changed and the proof map may be out of date | `/autopilot verify` |
+| After a few builds, or the same mistakes keep coming back | `/autopilot harden` |
+| A bug | Pocock `diagnosing-bugs` |
+| Review a branch or PR by hand | Pocock `code-review` |
+| Deploy a merged PR | `/land-and-deploy`, then `/canary` |
+| Codebase upkeep, not a feature | Pocock `improve-codebase-architecture` |
+| Which skill owns a job | the `## Skill routing` block in the repo's CLAUDE.md |
+
 ## `/autopilot setup` — attended, once per repo
 
 Each pack writes its own config into a repo. gstack's write collides with autopilot, because it offers its own `## Skill routing` block, which routes to `/review`, `/investigate`, `/spec` and `/autoplan`. Setup configures every pack in one pass, with one owner per job.
 
+0. **Packs, once per machine.** Check that the packs resolve, using `skill`: gstack `office-hours`, Pocock `grill-with-docs` and `implement-spec`, and pstack `blast-radius`.
+   - **If any are missing,** list them and ask once with AskUserQuestion before installing (recommend yes). gstack's `./setup` needs Bun 1.3.3 or newer and registers hooks in `settings.json`, and pstack adds about 4.8k tokens to every session. On yes, install the missing ones yourself:
+     - **gstack:** `git clone --single-branch --depth 1 https://github.com/garrytan/gstack.git ~/.claude/skills/gstack && cd ~/.claude/skills/gstack && ./setup`, then `gstack-config set update_check false` and `gstack-config set auto_upgrade false`.
+     - **Pocock:** `npx skills@latest add mattpocock/skills -g -y`, plus `-s implement-spec`.
+     - **pstack:** `claude plugin marketplace add cursor/plugins && claude plugin install pstack@cursor-plugins`.
+   - **If `~/.claude/rules/pstack-models.md` is missing,** follow `setup-pstack`'s steps 1–6, which choose a model and budget per role. Skip its step 7 (step 3 below builds the verify skill) and its step 8 (formal verification is not part of this flow).
+   - Re-check with `skill` before going on.
 1. **Pocock.** Follow `setup-matt-pocock-skills`; the user answers its questions. It writes the `## Agent skills` block and `docs/agents/*`, creates the tracker labels, and renames `CONTEXT.md` to `GLOSSARY.md`.
 2. **Routing.** Write the block below into the same `CLAUDE.md` or `AGENTS.md`.
    - gstack offers its own routing block only when no `## Skill routing` heading exists. With this one in place it never offers, and no global setting changes.
@@ -129,6 +154,10 @@ Then run `gh pr merge <n> --squash --match-head-commit <sha>`. Deploys stay with
 - verify skills built this run, and proofs that could not run;
 - decisions waiting on the user;
 - hard stops hit.
+
+## `/autopilot verify` — attended
+
+Run the verify-skill work on its own, between builds. If there is no `verify-*` skill under `.claude/skills/` or `.cursor/skills/`, build one with `/pstack:create-verification-skill`. Otherwise refresh it with `/pstack:maintain-verification-skill`. Either way, commit the result on a branch and push it as a draft PR.
 
 ## `/autopilot harden` — attended
 

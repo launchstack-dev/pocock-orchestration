@@ -20,7 +20,7 @@ POCOCK = ["setup-matt-pocock-skills", "grill-with-docs", "prototype",
           "code-review"]
 PSTACK_SKILLS = ["create-verification-skill", "maintain-verification-skill",
                  "blast-radius", "interrogate", "show-me-your-work", "ketchup",
-                 "reflect", "correct", "architect"]
+                 "reflect", "correct", "architect", "setup-pstack"]
 
 
 def found(name, roots):
@@ -56,7 +56,7 @@ def test_build_announces_a_missing_verify_skill_first():
 
 def test_verify_map_refresh_only_up_front_or_in_harden():
     text = SKILL.read_text()
-    build = text.split("## `/autopilot build`")[1].split("## `/autopilot harden`")[0]
+    build = text.split("## `/autopilot build`")[1].split("\n## ")[0]
     preflight, after_start = build.split("6. **Build.**")
     harden = text.split("## `/autopilot harden`")[1]
     assert "maintain-verification-skill" not in after_start, "maintain runs mid-build"
@@ -85,3 +85,27 @@ def test_missing_setup_asks_then_runs_it():
     assert "AskUserQuestion" in build
     assert "run every **`/autopilot setup`** step" in build
     assert "tell the user to run" not in build, "must ask and execute, not instruct"
+
+
+def section(name):
+    text = SKILL.read_text()
+    return text.split(f"## `/autopilot {name}")[1].split("\n## ")[0]
+
+
+def test_help_routes_every_subcommand():
+    table = section("help")
+    for cmd in ("setup", "plan", "build", "verify", "harden"):
+        assert f"`/autopilot {cmd}`" in table, f"help never routes to {cmd}"
+
+
+def test_setup_installs_packs_first_with_one_approval():
+    setup = section("setup")
+    assert setup.find("Packs, once per machine") < setup.find("1. **Pocock.**")
+    assert "AskUserQuestion" in setup
+    assert "Skip its step 7" in setup, "setup-pstack must not build a second verify"
+
+
+def test_verify_subcommand_creates_or_refreshes():
+    verify = section("verify")
+    assert "create-verification-skill" in verify
+    assert "maintain-verification-skill" in verify

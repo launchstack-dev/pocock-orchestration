@@ -1,33 +1,113 @@
 # /autopilot
 
-A thin sequencer over three skill packs. `/office-hours` and `/autoplan` stay human-only. Each phase calls one pack skill.
-The full rules are in [skills/autopilot/SKILL.md](skills/autopilot/SKILL.md).
+`/autopilot` is a thin sequencer over three Claude Code skill packs:
 
-| Command | Attended? | Phases |
+- [gstack](https://github.com/garrytan/gstack) for product, UX, security and deploys;
+- [Matt Pocock's skills](https://github.com/mattpocock/skills) for decisions, architecture, specs, test-first builds and code review;
+- [pstack](https://github.com/cursor/plugins/tree/main/pstack) for proving changes in the running app and hardening against repeat mistakes.
+
+Every step calls a skill from one of those packs. Autopilot adds only two rules of its own: the **arbiter** and the **merge gate**. The full rules are in [skills/autopilot/SKILL.md](skills/autopilot/SKILL.md).
+
+## Quick start
+
+```text
+/autopilot setup     # once per repo; installs any missing pack on first use (asks first)
+/autopilot plan      # design a feature and turn it into tickets
+/autopilot build     # unattended: build, prove, review, merge
+/autopilot harden    # refresh the proof map, turn repeat mistakes into checks
+/autopilot help      # which command or skill fits your situation
+```
+
+Not sure where to start? `/autopilot help "<what you're trying to do>"`.
+
+## Commands
+
+| Command | Attended? | What it does |
 |---|---|---|
-| `/autopilot setup [repo]` | yes, once per repo | `setup-matt-pocock-skills` → autopilot's `## Skill routing` block (replaces gstack's) → `verify-<app>` via `/pstack:create-verification-skill` → draft PR |
-| `/autopilot plan [repo]` | yes (or `--auto-grill`) | `grill-with-docs` → UX (`/plan-design-review`, `/design-consultation`, `/design-shotgun` or `prototype`) → `codebase-design` + pstack red flags → `/plan-eng-review` → `to-spec` → `to-tickets` |
-| `/autopilot build [repo]` | no | `implement-spec` → `/design-review` (UI) → `verify-<app>` + `/pstack:blast-radius` → independent `claude -p` review → `/cso` when risky → merge gate; report via `/pstack:ketchup` |
-| `/autopilot harden` | yes | `/pstack:maintain-verification-skill` → `/pstack:reflect` → `/pstack:correct` |
+| `help [question]` | yes | Names the command or pack skill that fits, like Pocock's `ask-matt`. |
+| `setup [repo]` | yes, once per repo | Installs missing packs once per machine, after one approval. Then it runs `setup-pstack`, `setup-matt-pocock-skills`, writes autopilot's `## Skill routing` block, builds `verify-<app>`, and opens a draft PR. |
+| `plan [repo]` | yes (or `--auto-grill`) | `grill-with-docs` → UX (`/plan-design-review`, `/design-consultation`, `/design-shotgun` or `prototype`) → `codebase-design` + pstack red flags → `/plan-eng-review` → `to-spec` → `to-tickets`. |
+| `build [repo]` | no | Setup check → verify-skill check → `implement-spec` → `/design-review` (UI) → Prove (`verify-<app>` + `blast-radius`) → independent `claude -p` review → `/cso` when risky → arbiter → merge gate → report. |
+| `verify [repo]` | yes | Builds the repo's verify skill if it is missing, and refreshes it if it exists. |
+| `harden` | yes | `maintain-verification-skill` → `reflect` → `correct`. |
 
-Autopilot adds only two rules of its own:
+Two options, used with the commands above:
 
-- **Arbiter:** after a failed check, a fresh agent chooses continue, park or
-  scrap, with at most 5 fixer runs.
-- **Merge gate:** merge only when Prove passed, an independent review is clean,
-  `/cso` is clean (when it ran) and local CI is green. Hard stops, such as
-  migrations, customer email, prod config and secrets, never merge unattended.
-  Deploys stay with you.
+- `--auto-grill` (plan): the agent drafts the decision answers and the arbiter signs them off. Any new architecture seam still comes to you.
+- `--effort lite|standard|heavy`: how much of the flow runs. Heavy adds design-it-twice and `interrogate`.
 
-## Install
+`/office-hours` and `/autoplan` stay human-only. Autopilot never calls them.
 
-- **Pocock:** `npx skills@latest update -g`, plus
-  `npx skills add mattpocock/skills -g -s implement-spec`.
-- **pstack:** `/plugin marketplace add cursor/plugins`, then
-  `/plugin install pstack@cursor-plugins`. Map its Grok seats to `opus` or
-  `sonnet` in `~/.claude/rules/pstack-models.md`.
-- **gstack:** keep `update_check` and `auto_upgrade` off, and upgrade by hand.
-- **Per app:** nothing. The first `build` in a repo without a `verify-<app>`
-  skill creates one with `/pstack:create-verification-skill`.
+## The rules autopilot adds
 
-After any upgrade, run `python3 -m pytest -q`.
+- **Arbiter.** After a failed proof, review or security check, a fresh agent decides one of:
+  - continue with another fixer;
+  - park the PR for you;
+  - scrap back to design.
+
+  A PR gets at most 5 fixer runs.
+- **Merge gate.** A PR merges only when all of these hold:
+  - Prove passed;
+  - an independent review in a separate session is clean;
+  - `/cso` is clean, when it ran;
+  - local CI is green.
+
+  Hard stops never merge unattended: migrations, customer email, production config, secrets, anything irreversible. Deploys stay with you.
+
+## How it avoids pack collisions
+
+Each pack writes config into a repo. gstack offers its own `## Skill routing` block in CLAUDE.md, which routes to `/review`, `/investigate`, `/spec` and `/autoplan`. That gives some jobs a second owner. `setup` writes autopilot's own `## Skill routing` block instead, with one owner per job. Once that heading exists, gstack never offers its block, and no global setting changes.
+
+## Proof (the verify skill)
+
+Each repo gets a pstack verification skill, `.claude/skills/verify-<app>/`, plus a feature map. Agents use it to drive the real app and capture evidence.
+
+- **Created** by `setup`. If it's still missing, the first step of `build` creates it, never part-way through a run.
+- **Refreshed** by `harden` or `verify`. `build` also offers a refresh up front when the skill is 3+ days or 10+ commits stale.
+- **Runs** in every build's Prove step, alongside `blast-radius`. It runs against local dev only.
+
+## Installing
+
+Clone this repo and link the skill so it loads in every project:
+
+```bash
+git clone https://github.com/launchstack-dev/pocock-orchestration.git ~/Projects/pocock-orchestration
+ln -s ~/Projects/pocock-orchestration/skills/autopilot ~/.claude/skills/autopilot
+```
+
+Then run `/autopilot setup` in any repo. On a machine without the packs, it lists what's missing, asks once, and installs them:
+
+| Pack | Installed with |
+|---|---|
+| gstack | `git clone … ~/.claude/skills/gstack && ./setup` (needs Bun ≥ 1.3.3; registers hooks) |
+| Pocock | `npx skills@latest add mattpocock/skills -g` plus `implement-spec` |
+| pstack | `claude plugin install pstack@cursor-plugins`, then `setup-pstack` for model roles |
+
+Updates to the packs are manual. gstack's `update_check` and `auto_upgrade` are kept off, so a skill can't change in the middle of a run.
+
+## Upgrading the packs
+
+Upgrade by hand: run `/gstack-upgrade`, `npx skills@latest update -g`, or `claude plugin update pstack@cursor-plugins`. Then run this repo's check:
+
+```bash
+cd ~/Projects/pocock-orchestration && python3 -m pytest -q
+```
+
+The check fails and names the skill if an upgrade removed or renamed one that autopilot calls. Set `AUTOPILOT_REQUIRE_PSTACK=1` to make the pstack checks fail instead of skip when pstack isn't installed.
+
+## Troubleshooting
+
+| Symptom | Fix |
+|---|---|
+| `build` asks to run setup | Say yes. It runs setup, then continues the build. |
+| Prove failed with "cannot run" | The dev environment or a secret is missing. The run says which one. |
+| Two skills compete for one job | Re-run `/autopilot setup` to regenerate the routing block. |
+| A pack skill is "missing" | Run `/autopilot setup`; step 0 reinstalls it after one approval. |
+| pstack reviewers all run on one model | Claude Code can't run Grok. `setup-pstack` maps those roles to Opus or Sonnet. |
+
+## Layout
+
+```text
+skills/autopilot/SKILL.md   the skill (the only file Claude reads)
+tests/test_skills.py        checks every routed skill is installed and key rules hold
+```

@@ -1,12 +1,12 @@
 # /autopilot
 
-A thin sequencer over three skill packs. Each phase calls one pack skill.
+A thin sequencer over three skill packs. `/office-hours` and `/autoplan` stay human-only. Each phase calls one pack skill.
 The full rules are in [skills/autopilot/SKILL.md](skills/autopilot/SKILL.md).
 
 | Command | Attended? | Phases |
 |---|---|---|
-| `/autopilot plan [repo]` | yes, one context | gstack `/office-hours` (→ `/plan-eng-review`), Pocock `grill-with-docs`, `codebase-design` + pstack red flags, Pocock `to-spec` → `to-tickets` |
-| `/autopilot build [repo]` | no | Pocock `implement-spec` (tdd, code-review, PR) → `verify-<app>` + `/pstack:blast-radius` → independent `claude -p` review → gstack `/cso` when risky → merge gate |
+| `/autopilot plan [repo]` | yes (or `--auto-grill`) | `grill-with-docs` → UX (`/plan-design-review`, `/design-consultation`, `/design-shotgun` or `prototype`) → `codebase-design` + pstack red flags → `/plan-eng-review` → `to-spec` → `to-tickets` |
+| `/autopilot build [repo]` | no | `implement-spec` → `/design-review` (UI) → `verify-<app>` + `/pstack:blast-radius` → independent `claude -p` review → `/cso` when risky → merge gate; report via `/pstack:ketchup` |
 | `/autopilot harden` | yes | `/pstack:reflect` → `/pstack:correct` |
 
 Autopilot adds only two rules of its own:

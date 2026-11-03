@@ -5,6 +5,7 @@ The full rules are in [skills/autopilot/SKILL.md](skills/autopilot/SKILL.md).
 
 | Command | Attended? | Phases |
 |---|---|---|
+| `/autopilot setup [repo]` | yes, once per repo | `setup-matt-pocock-skills` → autopilot's `## Skill routing` block (replaces gstack's) → `verify-<app>` via `/pstack:create-verification-skill` → draft PR |
 | `/autopilot plan [repo]` | yes (or `--auto-grill`) | `grill-with-docs` → UX (`/plan-design-review`, `/design-consultation`, `/design-shotgun` or `prototype`) → `codebase-design` + pstack red flags → `/plan-eng-review` → `to-spec` → `to-tickets` |
 | `/autopilot build [repo]` | no | `implement-spec` → `/design-review` (UI) → `verify-<app>` + `/pstack:blast-radius` → independent `claude -p` review → `/cso` when risky → merge gate; report via `/pstack:ketchup` |
 | `/autopilot harden` | yes | `/pstack:maintain-verification-skill` → `/pstack:reflect` → `/pstack:correct` |

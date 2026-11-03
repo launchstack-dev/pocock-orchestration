@@ -15,8 +15,8 @@ PSTACK = sorted(glob.glob(str(HOME / ".claude/plugins/cache/*/pstack/*/skills"))
 
 GSTACK = ["plan-design-review", "plan-eng-review", "design-consultation",
           "design-shotgun", "design-review", "cso", "land-and-deploy", "canary"]
-POCOCK = ["grill-with-docs", "prototype", "codebase-design", "to-spec",
-          "to-tickets", "implement-spec", "tdd", "code-review"]
+POCOCK = ["setup-matt-pocock-skills", "grill-with-docs", "prototype",
+          "codebase-design", "to-spec", "to-tickets", "implement-spec", "tdd", "code-review"]
 PSTACK_SKILLS = ["create-verification-skill", "maintain-verification-skill",
                  "blast-radius", "interrogate", "show-me-your-work", "ketchup",
                  "reflect", "correct", "architect"]
@@ -61,3 +61,18 @@ def test_verify_map_refresh_only_up_front_or_in_harden():
     assert "maintain-verification-skill" not in after_start, "maintain runs mid-build"
     assert "stale" in preflight.lower(), "build must offer a stale-map refresh up front"
     assert "maintain-verification-skill" in harden
+
+
+def test_build_requires_setup_and_routing_names_one_owner_per_job():
+    text = SKILL.read_text()
+    setup = text.split("## `/autopilot setup`")[1].split("## `/autopilot plan`")[0]
+    block = setup.split("```markdown")[1].split("```")[0]
+    assert block.lstrip().startswith("## Skill routing"), "gstack must see its heading"
+    assert "<!-- autopilot" in block
+    for gone in ("/review", "/investigate", "/spec", "/verify"):
+        line = next(x for x in block.splitlines() if x.startswith("- Not used"))
+        assert gone in line, f"{gone} must be marked not used"
+    build = text.split("## `/autopilot build`")[1]
+    assert build.find("setup check") < build.find("verify-skill check") < build.find(
+        "6. **Build.**"
+    ), "build must check setup, then the verify skill, before any work"

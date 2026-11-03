@@ -1,7 +1,7 @@
 ---
 name: autopilot
 description: Sequences gstack, Matt Pocock and pstack skills through plan → build → harden. Plan is mostly attended; build runs unattended to a merged PR when proof and an independent review pass.
-argument-hint: "help | setup | plan | build | verify | harden  [repo]  [--auto-grill]  [--effort lite|standard|heavy]"
+argument-hint: "help | setup | triage | plan | build | verify | harden  [repo]  [--auto-grill]  [--effort lite|standard|heavy]"
 disable-model-invocation: true
 ---
 
@@ -25,6 +25,7 @@ This is the stack's `ask-matt`. Read the user's situation, then name the one sub
 |---|---|
 | First time in this repo, or on this machine | `/autopilot setup` |
 | An idea, and you're not sure what to build | `/office-hours` (you run it), then `/autopilot plan` |
+| Bugs, requests or issues piling up in the tracker | `/autopilot triage` |
 | A feature to design and turn into tickets | `/autopilot plan` |
 | Tickets are ready | `/autopilot build` |
 | The app changed and the proof map may be out of date | `/autopilot verify` |
@@ -62,6 +63,7 @@ Use only the owner listed for a job:
 - Decisions, glossary, ADRs → grill-with-docs
 - UX plan review → /plan-design-review · design system → /design-consultation · visual options → /design-shotgun or prototype
 - Architecture → codebase-design, then /plan-eng-review
+- Incoming issues and bug reports → triage
 - Spec and tickets → to-spec, then to-tickets
 - Build → implement-spec (implement for one ticket), with tdd
 - Code review → code-review · bugs → diagnosing-bugs · visual polish → /design-review
@@ -72,6 +74,19 @@ Use only the owner listed for a job:
 - Human only: /office-hours, /autoplan
 - Not used here: /review, /investigate, /spec, /verify
 ```
+
+## `/autopilot triage` — attended
+
+Turns raw issues (bug reports, requests, an old backlog) into work `build` can take. `build` never takes raw issues, because they carry no `Blocked by:` order.
+
+1. **Label.** Follow Pocock `triage`, starting with "show me anything that needs my attention". You pick each issue and approve its outcome. Every issue ends with one category (`bug` or `enhancement`) and one state:
+   - `ready-for-agent`: it has an agent brief, so `build` can take it;
+   - `ready-for-human`, `needs-info`, `wontfix`: `build` never touches these.
+2. **Group the `ready-for-agent` issues.** Show them grouped and recommend one route per group; you approve the grouping:
+   - **Stands alone** (no other open issue touches the same code or needs it first): `/autopilot build #<n>`. One issue is a one-ticket graph, so there is nothing to order.
+   - **Related** (same area, or one needs another done first): run `to-spec` on the group, then `to-tickets`, which writes the `Blocked by:` edges. Then `/autopilot build <spec>`.
+   - **Too big for one PR**: send it to `/autopilot plan`.
+3. **End** with the list of build commands to run, in order.
 
 ## `/autopilot plan`
 
@@ -118,10 +133,12 @@ If the skill exists, check whether it is stale. Find the last commit that touche
 - If there is no answer, build with the current map and note it in the report.
 
 **Then the ticket-graph check.** `implement-spec` runs every ticket on its frontier at once. A ticket with no blocking edges is on the frontier, so a backlog without edges gets built all in parallel, in no order.
-1. **Find the work.** Use the spec and tickets from `/autopilot plan`, or the spec the user named. With neither, stop and ask which spec to build. Never build a raw issue backlog.
-2. **Check the edges.**
-   - Every ticket must declare its blockers: a `Blocked by:` line locally, or native blocking links on GitHub. `to-tickets` always writes one, and "None — can start immediately" counts.
-   - Tickets that arrived raw (bug reports, requests) go through Pocock `triage` first.
+1. **Find the work.** `build` takes exactly one of:
+   - a spec and its tickets, from `/autopilot plan` or `/autopilot triage`;
+   - one `ready-for-agent` issue, `#<n>`. It runs as a one-ticket graph.
+
+   Anything else (several raw issues, a label query, "the backlog") is untriaged. Never build it. Ask once with AskUserQuestion: "**These issues aren't triaged, so they have no build order. Run `/autopilot triage` on them now?**" Recommend yes. On yes, run triage with the user, then build what it routes to `build`. On no, stop.
+2. **Check the edges.** Every ticket must declare its blockers: a `Blocked by:` line locally, or native blocking links on GitHub. `to-tickets` always writes one, and "None — can start immediately" counts.
 3. **Show the order** before any work. Print the graph as waves: wave 1 is the tickets with no blockers, wave 2 is those unblocked by wave 1, and so on. Put it in the report.
 4. **If edges are missing or form a cycle,** ask once with AskUserQuestion. Recommend the first option, since order is a planning decision:
    - **Re-slice first:** run `to-tickets` on the spec, so every ticket gets its edges, then continue.

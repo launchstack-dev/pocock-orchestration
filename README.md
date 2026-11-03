@@ -12,6 +12,7 @@ Every step calls a skill from one of those packs. Autopilot adds only two rules 
 
 ```text
 /autopilot setup     # once per repo; installs any missing pack on first use (asks first)
+/autopilot triage    # sort raw issues into ready work, with a build order
 /autopilot plan      # design a feature and turn it into tickets
 /autopilot build     # unattended: build, prove, review, merge
 /autopilot harden    # refresh the proof map, turn repeat mistakes into checks
@@ -26,6 +27,7 @@ Not sure where to start? `/autopilot help "<what you're trying to do>"`.
 |---|---|---|
 | `help [question]` | yes | Names the command or pack skill that fits, like Pocock's `ask-matt`. |
 | `setup [repo]` | yes, once per repo | Installs missing packs once per machine, after one approval. Then it runs `setup-pstack`, `setup-matt-pocock-skills`, writes autopilot's `## Skill routing` block, builds `verify-<app>`, and opens a draft PR. |
+| `triage [repo]` | yes | Pocock `triage` labels each issue. The `ready-for-agent` ones get grouped: a standalone issue builds alone, related issues go through `to-spec` and `to-tickets` so they get a build order, and big ones go to `plan`. `build` never takes raw issues. |
 | `plan [repo]` | yes (or `--auto-grill`) | `grill-with-docs` → UX (`/plan-design-review`, `/design-consultation`, `/design-shotgun` or `prototype`) → `codebase-design` + pstack red flags → `/plan-eng-review` → `to-spec` → `to-tickets`. |
 | `build [repo]` | no | Setup check → verify-skill check → `implement-spec` → `/design-review` (UI) → Prove (`verify-<app>` + `blast-radius`) → independent `claude -p` review → `/cso` when risky → arbiter → merge gate → report. |
 | `verify [repo]` | yes | Builds the repo's verify skill if it is missing, and refreshes it if it exists. |

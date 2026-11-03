@@ -17,7 +17,7 @@ GSTACK = ["plan-design-review", "plan-eng-review", "design-consultation",
           "design-shotgun", "design-review", "cso", "land-and-deploy", "canary"]
 POCOCK = ["setup-matt-pocock-skills", "grill-with-docs", "prototype",
           "codebase-design", "to-spec", "to-tickets", "implement-spec", "tdd",
-          "code-review"]
+          "code-review", "triage"]
 PSTACK_SKILLS = ["create-verification-skill", "maintain-verification-skill",
                  "blast-radius", "interrogate", "show-me-your-work", "ketchup",
                  "reflect", "correct", "architect", "setup-pstack"]
@@ -130,4 +130,11 @@ def test_build_checks_ticket_graph_before_implement_spec():
     graph = pre.find("ticket-graph check")
     assert graph > pre.find("verify-skill check") >= 0, "graph check runs last"
     assert "Blocked by:" in pre and "waves" in pre
-    assert "Never build a raw issue backlog" in pre
+    assert "Never build it" in pre and "/autopilot triage" in pre
+
+
+def test_triage_routes_ready_issues_to_a_build_order():
+    t = section("triage")
+    assert "Pocock `triage`" in t and "ready-for-agent" in t
+    assert "to-spec" in t and "to-tickets" in t, "related issues get edges"
+    assert "/autopilot build #<n>" in t and "/autopilot plan" in t

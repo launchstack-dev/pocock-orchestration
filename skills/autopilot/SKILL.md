@@ -39,6 +39,12 @@ Run it in one context. Don't compact before `to-tickets`, because `to-spec` buil
 
 Set `GSTACK_SESSION_KIND=spawned`. Keep a decision trail with `/pstack:show-me-your-work`.
 
+**First, before any other work: the verify-skill check.**
+1. Look for a `verify-*` skill under the repo's `.claude/skills/`.
+2. If there is none, make this the first thing the user sees in the run: "**`<repo>` has no verification skill. This run will build `verify-<app>` with `/pstack:create-verification-skill` before Prove (local dev only).**"
+3. Also send it as a push notification when the session can.
+4. Then carry on; don't wait for an answer.
+
 6. **Build.** Run Pocock `implement-spec`: each ticket goes through `tdd` in its own worktree, lands on one integration branch, gets `code-review` and one fixer pass, and ends up in a PR.
 7. **Design review** (UI tickets only). Run gstack `/design-review` in the gstack browser. Its fixes are committed, so it runs before Prove and before the independent review.
 8. **Prove.** Both halves always run; Prove is never skipped.

@@ -45,3 +45,9 @@ def test_pstack_skills_installed(name):
     if os.environ.get("AUTOPILOT_REQUIRE_PSTACK") != "1" and not PSTACK:
         pytest.skip("pstack not installed: /plugin install pstack@cursor-plugins")
     assert found(name, PSTACK), f"pstack {name} is missing from {PSTACK}"
+
+
+def test_build_announces_a_missing_verify_skill_first():
+    build = SKILL.read_text().split("## `/autopilot build`")[1]
+    check = build.find("verify-skill check")
+    assert 0 <= check < build.find("6. **Build.**"), "verify check must come first"

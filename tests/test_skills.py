@@ -133,6 +133,12 @@ def test_build_checks_ticket_graph_before_implement_spec():
     assert "Never build it" in pre and "/autopilot triage" in pre
 
 
+def test_prove_is_off_unless_flagged():
+    build = section("build")
+    assert "OFF by default" in build and "`--prove`" in build
+    assert "only with `--prove`" in build.split("6. **Build.**")[0]
+
+
 def test_triage_routes_ready_issues_to_a_build_order():
     t = section("triage")
     assert "Pocock `triage`" in t and "ready-for-agent" in t

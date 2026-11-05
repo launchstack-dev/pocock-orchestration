@@ -1,7 +1,7 @@
 ---
 name: autopilot
 description: Sequences gstack, Matt Pocock and pstack skills through plan → build → harden. Plan is mostly attended; build runs unattended to a merged PR when proof and an independent review pass.
-argument-hint: "help | setup | triage | plan | build | verify | harden  [repo]  [--auto-grill]  [--effort lite|standard|heavy]"
+argument-hint: "help | setup | triage | plan | build | verify | harden  [repo]  [--auto-grill]  [--prove]  [--effort lite|standard|heavy]"
 disable-model-invocation: true
 ---
 
@@ -53,7 +53,7 @@ Each pack writes its own config into a repo. gstack's write collides with autopi
 2. **Routing.** Write the block below into the same `CLAUDE.md` or `AGENTS.md`.
    - gstack offers its own routing block only when no `## Skill routing` heading exists. With this one in place it never offers, and no global setting changes.
    - If gstack's block is already there, replace it, and show the user the diff first.
-3. **Verify skill.** Unless a `verify-*` skill exists under `.claude/skills/` or `.cursor/skills/`, build one with `/pstack:create-verification-skill`.
+3. **Verify skill** (only with `--prove`; Prove is off by default). Unless a `verify-*` skill exists under `.claude/skills/` or `.cursor/skills/`, build one with `/pstack:create-verification-skill`.
 4. **Commit and push.** Commit it all as `chore: autopilot setup` on a branch, and push it as a draft PR.
 
 ```markdown
@@ -117,7 +117,7 @@ Set `GSTACK_SESSION_KIND=spawned`. Keep a decision trail with `/pstack:show-me-y
 
 If either is missing, ask once with AskUserQuestion before any work: "**`<repo>` isn't set up for autopilot. Run setup now, then continue the build?**" Recommend yes. On yes, run every **`/autopilot setup`** step yourself, then go on with this build. On no, stop.
 
-**Then the verify-skill check.** Building the verify skill starts and stops the app's dev processes, so it happens here, before any build work is running. It must never happen part-way through a run.
+**Then the verify-skill check — only with `--prove`.** Prove is off by default, so without the flag skip this check and the stale check below; build never creates or refreshes `verify-<app>`. Building the verify skill starts and stops the app's dev processes, so it happens here, before any build work is running. It must never happen part-way through a run.
 1. Look for a `verify-*` skill under the repo's `.claude/skills/` or `.cursor/skills/`. A skill pstack made under Cursor counts.
 2. If there is none:
    - Make this the first thing the user sees: "**`<repo>` has no verification skill. Building `verify-<app>` now with `/pstack:create-verification-skill` (local dev only), before the build starts.**"
@@ -146,7 +146,7 @@ If the skill exists, check whether it is stale. Find the last commit that touche
 
 6. **Build.** Run Pocock `implement-spec`: each ticket goes through `tdd` in its own worktree, lands on one integration branch, gets `code-review` and one fixer pass, and ends up in a PR.
 7. **Design review** (UI tickets only). Run gstack `/design-review` in the gstack browser. Its fixes are committed, so it runs before Prove and before the independent review.
-8. **Prove.** Both halves always run; Prove is never skipped.
+8. **Prove.** OFF by default (owner, 2026-11-04: too many tokens). Run it only when the user passes `--prove` or asks for it; otherwise say "Prove off" in the build report and go on to step 9. When it runs, both halves run:
    - **Runtime proof.** Run the repo's `verify-<app>` against the running app, checking it against the approved mockup.
      - Never refresh it here. The feature map is updated in `harden`.
      - Local dev only, never against production.
@@ -166,7 +166,7 @@ If the skill exists, check whether it is stale. Find the last commit that touche
 There are at most **5** fixer runs per PR; the next failure parks it.
 
 **The merge gate** (autopilot's own). Merge only when every one of these holds on the PR's current head:
-- Prove passed;
+- Prove passed, when it ran (it is off unless `--prove`);
 - the independent review is clean;
 - `/cso` is clean, if it ran;
 - the repo's CI entry point is green locally.
@@ -193,14 +193,14 @@ Run the verify-skill work on its own, between builds. If there is no `verify-*` 
 
 ## `/autopilot harden` — attended
 
-11. Run `/pstack:maintain-verification-skill` first. It drives every feature in the map and ends as clean, changed (one PR of corrections to the skill only) or blocked, so the next build proves against a map that still matches the app. A product regression it finds is reported to the user and never patched in the skill.
+11. If the repo has a `verify-*` skill, run `/pstack:maintain-verification-skill` first (skip it otherwise; it drives every feature live and is token-heavy). It drives every feature in the map and ends as clean, changed (one PR of corrections to the skill only) or blocked, so the next build proves against a map that still matches the app. A product regression it finds is reported to the user and never patched in the skill.
 12. Run `/pstack:reflect`, which waits for your approval. Then run `/pstack:correct`, which turns repeated mistakes into types, lint or tests. Any workflow change goes through the `github-actions-budget` skill.
 
 ## Effort
 
 | Level | Runs |
 |---|---|
-| Lite | 5 → 6 → 8 → merge gate |
+| Lite | 5 → 6 → merge gate (add 8 with `--prove`) |
 | Standard | everything for the ticket's scope |
 | Heavy | everything, plus DESIGN-IT-TWICE and `/pstack:interrogate` |
 

@@ -14,7 +14,7 @@ Every step calls a skill from one of those packs. Autopilot adds only two rules 
 /autopilot setup     # once per repo; installs any missing pack on first use (asks first)
 /autopilot triage    # sort raw issues into ready work, with a build order
 /autopilot plan      # design a feature and turn it into tickets
-/autopilot build     # unattended: build, prove, review, merge
+/autopilot build     # unattended: build, review, merge (add --prove for runtime proof)
 /autopilot harden    # refresh the proof map, turn repeat mistakes into checks
 /autopilot help      # which command or skill fits your situation
 ```
@@ -29,13 +29,14 @@ Not sure where to start? `/autopilot help "<what you're trying to do>"`.
 | `setup [repo]` | yes, once per repo | Installs missing packs once per machine, after one approval. Then it runs `setup-pstack`, `setup-matt-pocock-skills`, writes autopilot's `## Skill routing` block, builds `verify-<app>`, and opens a draft PR. |
 | `triage [repo]` | yes | Pocock `triage` labels each issue. The `ready-for-agent` ones get grouped: a standalone issue builds alone, related issues go through `to-spec` and `to-tickets` so they get a build order, and big ones go to `plan`. `build` never takes raw issues. |
 | `plan [repo]` | yes (or `--auto-grill`) | `grill-with-docs` → UX (`/plan-design-review`, `/design-consultation`, `/design-shotgun` or `prototype`) → `codebase-design` + pstack red flags → `/plan-eng-review` → `to-spec` → `to-tickets`. |
-| `build [repo]` | no | Setup check → verify-skill check → `implement-spec` → `/design-review` (UI) → Prove (`verify-<app>` + `blast-radius`) → independent `claude -p` review → `/cso` when risky → arbiter → merge gate → report. |
+| `build [repo]` | no | Setup check → ticket-graph check → `implement-spec` → `/design-review` (UI) → Prove (**off by default**; `--prove` adds `verify-<app>` + `blast-radius`) → independent `claude -p` review → `/cso` when risky → arbiter → merge gate → report. |
 | `verify [repo]` | yes | Builds the repo's verify skill if it is missing, and refreshes it if it exists. |
 | `harden` | yes | `maintain-verification-skill` → `reflect` → `correct`. |
 
 Two options, used with the commands above:
 
 - `--auto-grill` (plan): the agent drafts the decision answers and the arbiter signs them off. Any new architecture seam still comes to you.
+- `--prove`: turn on Prove (the verify-skill check, `verify-<app>` and `blast-radius`). It is off by default because it costs a lot of tokens.
 - `--effort lite|standard|heavy`: how much of the flow runs. Heavy adds design-it-twice and `interrogate`.
 
 `/office-hours` and `/autoplan` stay human-only. Autopilot never calls them.
@@ -49,7 +50,7 @@ Two options, used with the commands above:
 
   A PR gets at most 5 fixer runs.
 - **Merge gate.** A PR merges only when all of these hold:
-  - Prove passed;
+  - Prove passed, if `--prove` was used;
   - an independent review in a separate session is clean;
   - `/cso` is clean, when it ran;
   - local CI is green.
@@ -64,9 +65,11 @@ Each pack writes config into a repo. gstack offers its own `## Skill routing` bl
 
 Each repo gets a pstack verification skill, `.claude/skills/verify-<app>/`, plus a feature map. Agents use it to drive the real app and capture evidence.
 
-- **Created** by `setup`. If it's still missing, the first step of `build` creates it, never part-way through a run.
+Prove is **off by default**, because it costs a lot of tokens. Add `--prove` to a build to turn it on.
+
+- **Created** by `setup --prove` or `verify`. With `--prove`, `build` creates it first if it's still missing, never part-way through a run.
 - **Refreshed** by `harden` or `verify`. `build` also offers a refresh up front when the skill is 3+ days or 10+ commits stale.
-- **Runs** in every build's Prove step, alongside `blast-radius`. It runs against local dev only.
+- **Runs** in the Prove step of a `--prove` build, alongside `blast-radius`. It runs against local dev only.
 
 ## Installing
 
@@ -102,7 +105,7 @@ The check fails and names the skill if an upgrade removed or renamed one that au
 | Symptom | Fix |
 |---|---|
 | `build` asks to run setup | Say yes. It runs setup, then continues the build. |
-| Prove failed with "cannot run" | The dev environment or a secret is missing. The run says which one. |
+| Prove failed with "cannot run" (only with `--prove`) | The dev environment or a secret is missing. The run says which one. |
 | Two skills compete for one job | Re-run `/autopilot setup` to regenerate the routing block. |
 | A pack skill is "missing" | Run `/autopilot setup`; step 0 reinstalls it after one approval. |
 | pstack reviewers all run on one model | Claude Code can't run Grok. `setup-pstack` maps those roles to Opus or Sonnet. |

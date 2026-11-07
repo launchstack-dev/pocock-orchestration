@@ -57,6 +57,10 @@ Two options, used with the commands above:
 
   Hard stops never merge unattended: migrations, customer email, production config, secrets, anything irreversible. Deploys stay with you.
 
+## Models
+
+Start `build` from a Sonnet session. Implementers, mergers and fixers run on Sonnet; the arbiter, `/cso`, and both code reviews run on Opus. `plan` and `/design-review` use whatever the session runs. The table is in [SKILL.md](skills/autopilot/SKILL.md).
+
 ## How it avoids pack collisions
 
 Each pack writes config into a repo. gstack offers its own `## Skill routing` block in CLAUDE.md, which routes to `/review`, `/investigate`, `/spec` and `/autoplan`. That gives some jobs a second owner. `setup` writes autopilot's own `## Skill routing` block instead, with one owner per job. Once that heading exists, gstack never offers its block, and no global setting changes.

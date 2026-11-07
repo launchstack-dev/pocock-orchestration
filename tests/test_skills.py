@@ -145,6 +145,13 @@ def test_arena_is_human_only_and_not_in_build():
     assert "arena" not in section("build").lower()
 
 
+def test_models_are_assigned_per_delegation():
+    models = SKILL.read_text().split("## Models")[1].split("\n## ")[0]
+    for row in ("implementers", "fixer", "arbiter", "/cso", "independent review"):
+        assert row in models
+    assert models.count("`opus`") >= 3 and "`sonnet`" in models
+
+
 def test_triage_routes_ready_issues_to_a_build_order():
     t = section("triage")
     assert "Pocock `triage`" in t and "ready-for-agent" in t

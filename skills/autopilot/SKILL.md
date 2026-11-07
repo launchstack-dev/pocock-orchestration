@@ -197,6 +197,21 @@ Run the verify-skill work on its own, between builds. If there is no `verify-*` 
 11. If the repo has a `verify-*` skill, run `/pstack:maintain-verification-skill` first (skip it otherwise; it drives every feature live and is token-heavy). It drives every feature in the map and ends as clean, changed (one PR of corrections to the skill only) or blocked, so the next build proves against a map that still matches the app. A product regression it finds is reported to the user and never patched in the skill.
 12. Run `/pstack:reflect`, which waits for your approval. Then run `/pstack:correct`, which turns repeated mistakes into types, lint or tests. Any workflow change goes through the `github-actions-budget` skill.
 
+## Models
+
+Whoever spawns a subagent sets its model; passing `model` on the Agent call (and `--model` on `claude -p`) overrides the session's. Run `build` from a Sonnet session. Autopilot's choices (the owner's, 2026-11-07):
+
+| Work | Model |
+|---|---|
+| `implement-spec` exploration, implementers and mergers; every fixer | `sonnet` |
+| `code-review` inside `implement-spec`, and the independent review (`claude -p --model opus`) | `opus` |
+| The arbiter | `opus` |
+| `/cso` (run it in an Opus subagent) | `opus` |
+| `/design-review`, and all of `plan` | the session's model (`plan`: start it on Opus) |
+| pstack roles (`interrogate`, `blast-radius`) | `~/.claude/rules/pstack-models.md` |
+
+The two reviews are the knob if cost bites: the independent one gates the merge, so keep it on Opus; the one inside `implement-spec` could drop to Sonnet.
+
 ## Effort
 
 | Level | Runs |

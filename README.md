@@ -21,6 +21,21 @@ Every step calls a skill from one of those packs. Autopilot adds only two rules 
 
 Not sure where to start? `/autopilot help "<what you're trying to do>"`.
 
+## The flow
+
+```text
+raw issues ──► triage ──┐
+                        ├─► plan ─► build ─────────────────────────────► merge
+idea ─► /office-hours ──┘   decide    implement-spec (parallel by wave)    gate
+                            UX         design-review (UI)                   ▲
+                            arch       Prove (only with --prove)            │
+                            eng        independent review ── cso ── arbiter ┘
+                            spec          fail → continue (≤5) │ park │ scrap → plan
+                            tickets
+```
+
+Outside the flow: `/qa-only` and `/qa` test the running app by hand, and `/pstack:arena` weighs competing designs.
+
 ## Commands
 
 | Command | Attended? | What it does |

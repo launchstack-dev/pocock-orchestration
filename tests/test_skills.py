@@ -158,6 +158,13 @@ def test_builders_escalate_and_can_be_overridden():
     assert "--builder opus" in models and "--judge sonnet" in models
 
 
+def test_qa_routed_by_hand_and_waves_avoid_file_collisions():
+    text = SKILL.read_text()
+    assert "/qa-only" in text.split("## `/autopilot setup`")[0]
+    assert "/qa-only" not in section("build")
+    assert "Collisions" in section("build")
+
+
 def test_triage_routes_ready_issues_to_a_build_order():
     t = section("triage")
     assert "Pocock `triage`" in t and "ready-for-agent" in t

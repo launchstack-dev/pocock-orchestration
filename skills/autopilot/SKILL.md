@@ -35,6 +35,7 @@ This is the stack's `ask-matt`. Read the user's situation, then name the one sub
 | Open a PR from a branch you built by hand ("ship it") | `/ship` |
 | Merge and deploy to production ("deploy", "land", "go live") | `/land-and-deploy`, then `/canary` |
 | One attempt at a design, interface or spec would lock in the wrong shape (occasional, token-heavy) | `/pstack:arena`, run by you |
+| Test the running app for bugs | gstack `/qa-only` (report only, feed the findings to `/autopilot triage`) or `/qa` (finds and fixes) |
 | Codebase upkeep, not a feature | Pocock `improve-codebase-architecture` |
 | Which skill owns a job | the `## Skill routing` block in the repo's CLAUDE.md |
 
@@ -68,6 +69,7 @@ Use only the owner listed for a job:
 - Spec and tickets → to-spec, then to-tickets
 - Build → implement-spec (implement for one ticket), with tdd
 - Code review → code-review · bugs → diagnosing-bugs · visual polish → /design-review
+- Testing the running app → /qa-only (report) or /qa (find and fix); not part of /autopilot build
 - Proof → the repo's verify-* skill and /pstack:blast-radius · security → /cso
 - Ship (open or update a PR from a branch) → /ship. It bumps VERSION and CHANGELOG, opens the PR, and never merges.
 - Deploy (merge and release to production) → /land-and-deploy, which runs the repo's deploy script, then /canary
@@ -141,6 +143,7 @@ If the skill exists, check whether it is stale. Find the last commit that touche
    Anything else (several raw issues, a label query, "the backlog") is untriaged. Never build it. Ask once with AskUserQuestion: "**These issues aren't triaged, so they have no build order. Run `/autopilot triage` on them now?**" Recommend yes. On yes, run triage with the user, then build what it routes to `build`. On no, stop.
 2. **Check the edges.** Every ticket must declare its blockers: a `Blocked by:` line locally, or native blocking links on GitHub. `to-tickets` always writes one, and "None — can start immediately" counts.
 3. **Show the order** before any work. Print the graph as waves: wave 1 is the tickets with no blockers, wave 2 is those unblocked by wave 1, and so on. Put it in the report.
+   - **Collisions.** `implement-spec` orders tickets only by `Blocked by:`, so two tickets in one wave can still edit the same files. If two tickets in a wave name the same file or module, move the later one to the next wave and say why in the printout.
 4. **If edges are missing or form a cycle,** ask once with AskUserQuestion. Recommend the first option, since order is a planning decision:
    - **Re-slice first:** run `to-tickets` on the spec, so every ticket gets its edges, then continue.
    - **Build them as independent:** only if the user is sure no ticket depends on another.

@@ -139,6 +139,12 @@ def test_prove_is_off_unless_flagged():
     assert "only with `--prove`" in build.split("6. **Build.**")[0]
 
 
+def test_arena_is_human_only_and_not_in_build():
+    text = SKILL.read_text()
+    assert "/pstack:arena" in text.split("## `/autopilot help")[0]
+    assert "arena" not in section("build").lower()
+
+
 def test_triage_routes_ready_issues_to_a_build_order():
     t = section("triage")
     assert "Pocock `triage`" in t and "ready-for-agent" in t

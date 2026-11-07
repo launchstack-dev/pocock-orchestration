@@ -39,7 +39,7 @@ Two options, used with the commands above:
 - `--prove`: turn on Prove (the verify-skill check, `verify-<app>` and `blast-radius`). It is off by default because it costs a lot of tokens.
 - `--effort lite|standard|heavy`: how much of the flow runs. Heavy adds design-it-twice and `interrogate`.
 
-`/office-hours` and `/autoplan` stay human-only. Autopilot never calls them.
+`/office-hours`, `/autoplan` and `/pstack:arena` stay human-only. Autopilot never calls them. Use `arena` occasionally, when one attempt at a design would lock in the wrong shape: it fans out N candidates, picks a base and grafts in the best parts of the rest, so it costs several runs.
 
 ## The rules autopilot adds
 

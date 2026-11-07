@@ -15,7 +15,7 @@ A thin sequencer. Each step calls one skill from a pack. Every rule here belongs
 skill() { for d in ~/.claude/skills ~/.agents/skills ~/.claude/plugins/cache/*/pstack/*/skills; do [ -f "$d/$1/SKILL.md" ] && echo "$d/$1/SKILL.md" && return; done; echo "missing: $1" >&2; return 1; }
 ```
 
-**Human only, never called by autopilot:** `/office-hours` and `/autoplan`.
+**Human only, never called by autopilot:** `/office-hours`, `/autoplan` and `/pstack:arena`.
 
 ## `/autopilot help [question]` — which command or skill fits
 
@@ -34,6 +34,7 @@ This is the stack's `ask-matt`. Read the user's situation, then name the one sub
 | Review a branch or PR by hand | Pocock `code-review` |
 | Open a PR from a branch you built by hand ("ship it") | `/ship` |
 | Merge and deploy to production ("deploy", "land", "go live") | `/land-and-deploy`, then `/canary` |
+| One attempt at a design, interface or spec would lock in the wrong shape (occasional, token-heavy) | `/pstack:arena`, run by you |
 | Codebase upkeep, not a feature | Pocock `improve-codebase-architecture` |
 | Which skill owns a job | the `## Skill routing` block in the repo's CLAUDE.md |
 
@@ -71,7 +72,7 @@ Use only the owner listed for a job:
 - Ship (open or update a PR from a branch) → /ship. It bumps VERSION and CHANGELOG, opens the PR, and never merges.
 - Deploy (merge and release to production) → /land-and-deploy, which runs the repo's deploy script, then /canary
 - Inside /autopilot build, PRs come from implement-spec and merge through the merge gate. /ship is not called there.
-- Human only: /office-hours, /autoplan
+- Human only: /office-hours, /autoplan, /pstack:arena
 - Not used here: /review, /investigate, /spec, /verify
 ```
 

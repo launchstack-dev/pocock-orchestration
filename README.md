@@ -37,6 +37,8 @@ Two options, used with the commands above:
 
 - `--auto-grill` (plan): the agent drafts the decision answers and the arbiter signs them off. Any new architecture seam still comes to you.
 - `--prove`: turn on Prove (the verify-skill check, `verify-<app>` and `blast-radius`). It is off by default because it costs a lot of tokens.
+- `--builder sonnet|opus`: the model for implementers and fixers. Sonnet is the default, and it escalates to Opus on the third attempt at the same ticket or PR.
+- `--judge sonnet|opus`: the model for the arbiter, `/cso` and both code reviews. Opus is the default.
 - `--effort lite|standard|heavy`: how much of the flow runs. Heavy adds design-it-twice and `interrogate`.
 
 `/office-hours`, `/autoplan` and `/pstack:arena` stay human-only. Autopilot never calls them. Use `arena` occasionally, when one attempt at a design would lock in the wrong shape: it fans out N candidates, picks a base and grafts in the best parts of the rest, so it costs several runs.
@@ -59,7 +61,7 @@ Two options, used with the commands above:
 
 ## Models
 
-Start `build` from a Sonnet session. Implementers, mergers and fixers run on Sonnet; the arbiter, `/cso`, and both code reviews run on Opus. `plan` and `/design-review` use whatever the session runs. The table is in [SKILL.md](skills/autopilot/SKILL.md).
+Start `build` from a Sonnet session. Implementers, mergers and fixers run on Sonnet and move to Opus on the third attempt at the same ticket or PR; the arbiter, `/cso`, and both code reviews run on Opus. `plan` and `/design-review` use whatever the session runs. The table is in [SKILL.md](skills/autopilot/SKILL.md).
 
 ## How it avoids pack collisions
 

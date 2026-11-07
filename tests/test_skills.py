@@ -152,6 +152,12 @@ def test_models_are_assigned_per_delegation():
     assert models.count("`opus`") >= 3 and "`sonnet`" in models
 
 
+def test_builders_escalate_and_can_be_overridden():
+    models = SKILL.read_text().split("## Models")[1].split("\n## ")[0]
+    assert "attempt 3 and later run on Opus" in models
+    assert "--builder opus" in models and "--judge sonnet" in models
+
+
 def test_triage_routes_ready_issues_to_a_build_order():
     t = section("triage")
     assert "Pocock `triage`" in t and "ready-for-agent" in t

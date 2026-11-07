@@ -1,7 +1,7 @@
 ---
 name: autopilot
 description: Sequences gstack, Matt Pocock and pstack skills through plan → build → harden. Plan is mostly attended; build runs unattended to a merged PR when proof and an independent review pass.
-argument-hint: "help | setup | triage | plan | build | verify | harden  [repo]  [--auto-grill]  [--prove]  [--effort lite|standard|heavy]"
+argument-hint: "help | setup | triage | plan | build | verify | harden  [repo]  [--auto-grill]  [--prove]  [--builder sonnet|opus]  [--judge sonnet|opus]  [--effort lite|standard|heavy]"
 disable-model-invocation: true
 ---
 
@@ -209,6 +209,13 @@ Whoever spawns a subagent sets its model; passing `model` on the Agent call (and
 | `/cso` (run it in an Opus subagent) | `opus` |
 | `/design-review`, and all of `plan` | the session's model (`plan`: start it on Opus) |
 | pstack roles (`interrogate`, `blast-radius`) | `~/.claude/rules/pstack-models.md` |
+
+**Escalation.** Builders start on Sonnet and move up when the same work keeps failing. Count attempts per ticket (implementers) and per PR (fixers): attempts 1 and 2 run on Sonnet, attempt 3 and later run on Opus. A failed attempt is an implementer that reports blocked or leaves tests red, or a fixer round whose proof, review or security check still fails. Each retry is a fresh agent that gets the previous attempt's failure notes. The arbiter's 5-fixer cap still applies, and its report names the model that ran each attempt.
+
+**Overrides.**
+- `--builder opus` runs implementers, mergers and fixers on Opus from attempt 1, with no escalation. `--builder sonnet` is the default.
+- `--judge sonnet` runs the arbiter, `/cso` and both code reviews on Sonnet to save tokens. `--judge opus` is the default.
+- Say so in the build report when either flag changes the table above.
 
 The two reviews are the knob if cost bites: the independent one gates the merge, so keep it on Opus; the one inside `implement-spec` could drop to Sonnet.
 

@@ -1,13 +1,13 @@
 ---
 name: autopilot
 description: Sequences gstack, Matt Pocock and pstack skills through plan → build → harden. Plan is mostly attended; build runs unattended to a merged PR when proof and an independent review pass.
-argument-hint: "help | setup | triage | plan | build | verify | harden  [repo]  [--auto-grill]  [--prove]  [--builder sonnet|opus]  [--judge sonnet|opus]  [--effort lite|standard|heavy]"
+argument-hint: "help | setup | architecture | triage | plan | build | verify | harden  [repo]  [--auto-grill]  [--prove]  [--builder sonnet|opus]  [--judge sonnet|opus]  [--effort lite|standard|heavy]"
 disable-model-invocation: true
 ---
 
 # Autopilot
 
-A thin sequencer. Each step calls one skill from a pack. Every rule here belongs to a pack except two, which are autopilot's own: the **arbiter** and the **merge gate**.
+A thin sequencer. Each step calls one skill from a pack. Every rule here belongs to a pack except three, which are autopilot's own: the **arbiter**, the **merge gate** and filing architecture findings (`/autopilot architecture`).
 
 **Calling skills.** gstack skills run through the Skill tool. Pocock and pstack skills are user-only (`disable-model-invocation`), so read their `SKILL.md` and follow it. That is Pocock's `chief-of-staff` pattern, and it is what pstack's Claude Code adapter prescribes.
 
@@ -36,7 +36,7 @@ This is the stack's `ask-matt`. Read the user's situation, then name the one sub
 | Merge and deploy to production ("deploy", "land", "go live") | `/land-and-deploy`, then `/canary` |
 | One attempt at a design, interface or spec would lock in the wrong shape (occasional, token-heavy) | `/pstack:arena`, run by you |
 | Test the running app for bugs | gstack `/qa-only` (report only, feed the findings to `/autopilot triage`) or `/qa` (finds and fixes) |
-| Codebase upkeep, not a feature | Pocock `improve-codebase-architecture` |
+| Codebase upkeep, not a feature | `/autopilot architecture`, then `/autopilot triage` |
 | Which skill owns a job | the `## Skill routing` block in the repo's CLAUDE.md |
 
 ## `/autopilot setup` — attended, once per repo
@@ -77,6 +77,24 @@ Use only the owner listed for a job:
 - Human only: /office-hours, /autoplan, /pstack:arena
 - Not used here: /review, /investigate, /spec, /verify
 ```
+
+## `/autopilot architecture [direction]` — attended
+
+Runs an architecture review and saves its findings to the tracker, so they can be triaged and worked through one at a time later. The filing step is autopilot's own: Pocock `improve-codebase-architecture` goes straight from its report to grilling, and nothing keeps the other candidates once the session ends.
+
+1. **Review.** Follow Pocock `improve-codebase-architecture`, steps 1 and 2 only: explore, then write and open the HTML report. A `direction` argument goes to its step 1. Verify the top candidate's main claim in the code yourself; the explorer is a fresh reader, not a judge.
+2. **File.** Use the repo's issue tracker (`docs/agents/issue-tracker.md`):
+   - **One parent issue**, `Architecture review <YYYY-MM-DD>`. It lists the candidates in the order you'd tackle them, the top recommendation and why, and the timing constraints (a freeze or an event date). It also names the local report path; that file is temporary, so the issues are the record.
+   - **One sub-issue per candidate**, titled with the deepening, e.g. `Deepen: a server-owned Reveal timeline`. Each one carries the card's content in Markdown:
+     - files with `path:line`;
+     - Problem, Solution and Wins, in the `codebase-design` and GLOSSARY.md vocabulary;
+     - the strength rating;
+     - any ADR callout;
+     - the before/after Mermaid diagrams (GitHub renders them).
+   - **Order.** Write a `Blocked by:` line for every candidate that needs another one first; on GitHub also add native blocked-by links and attach each issue as a sub-issue of the parent.
+   - **A live bug** found along the way gets its own `bug` issue, linked from its candidate.
+   - **Labels:** `needs-triage` plus `enhancement` on every sub-issue, so `build` never takes one untriaged.
+3. **Stop.** Print the parent issue link and the sub-issue list. Don't grill here. When `/autopilot triage` routes a candidate to `/autopilot plan`, plan step 1 runs `improve-codebase-architecture` step 3 (its grilling loop) on that issue. A rejected candidate is closed with its reason, plus an ADR when a future review would otherwise suggest it again.
 
 ## `/autopilot triage` — attended
 

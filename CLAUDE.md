@@ -12,7 +12,7 @@ the checked-out branch are live immediately.
   installed. Run it after upgrading any pack. pstack checks skip until its
   plugin is installed; set `AUTOPILOT_REQUIRE_PSTACK=1` to make them fail.
 - Add a rule to `SKILL.md` only when no pack skill does the job, and say so in
-  the line. Today that is only the arbiter (build fix loop and `--auto-grill`) and the merge gate.
+  the line. Today that is the arbiter (build fix loop and `--auto-grill`), the merge gate and filing architecture findings.
 - The previous engine (frontier script, modes, gates) is in git history before
   the `autopilot/thin` branch.
 

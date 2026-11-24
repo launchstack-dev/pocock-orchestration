@@ -48,7 +48,7 @@ Each pack writes its own config into a repo. gstack's write collides with autopi
 
 0. **Packs, once per machine.** Check that the packs resolve, using `skill`: gstack `office-hours`, Pocock `grill-with-docs` and `implement-spec`, and pstack `blast-radius`.
    - **If any are missing,** list them and ask once with AskUserQuestion before installing (recommend yes). gstack's `./setup` needs Bun 1.3.3 or newer and registers hooks in `settings.json`, and pstack adds about 4.8k tokens to every session. On yes, install the missing ones yourself:
-     - **gstack:** `git clone --single-branch --depth 1 https://github.com/garrytan/gstack.git ~/.claude/skills/gstack && cd ~/.claude/skills/gstack && ./setup`, then `gstack-config set update_check false`, `gstack-config set auto_upgrade false` and `gstack-config set disabled_skills ship`.
+     - **gstack:** `git clone --single-branch --depth 1 https://github.com/garrytan/gstack.git ~/.claude/skills/gstack && cd ~/.claude/skills/gstack && ./setup`, then `gstack-config set update_check false`, `gstack-config set auto_upgrade false`, `gstack-config set disabled_skills ship` and `gstack-config set skill_routing off` (since v1.103 gstack routes every matching prompt through a hook, which contradicts the routing block below).
      - **Pocock:** `npx skills@latest add mattpocock/skills -g -y`, plus `-s implement-spec`.
      - **pstack:** `claude plugin marketplace add cursor/plugins && claude plugin install pstack@cursor-plugins`.
    - **If `~/.claude/rules/pstack-models.md` is missing,** follow `setup-pstack`'s steps 1–6, which choose a model and budget per role. Recommend the `medium — high reasoning` budget. The default, `large`, runs every pstack judge at xhigh, which makes Prove's `blast-radius` slow and costly for little gain. Skip its step 7 (step 3 below builds the verify skill) and its step 8 (formal verification is not part of this flow).
@@ -59,7 +59,7 @@ Each pack writes its own config into a repo. gstack's write collides with autopi
 1. **Pocock.** Follow `setup-matt-pocock-skills`; the user answers its questions. It writes the `## Agent skills` block and `docs/agents/*`, and creates the tracker labels.
    - **Glossary name.** Pocock now calls the glossary `GLOSSARY.md`, not `CONTEXT.md`. When setup offers to `git mv` a legacy `CONTEXT.md` (or `CONTEXT-MAP.md`) to its `GLOSSARY` name, answer yes. A repo with both names makes skills disagree about which one to read.
 2. **Routing.** Write the block below into the same `CLAUDE.md` or `AGENTS.md`.
-   - gstack offers its own routing block only when no `## Skill routing` heading exists. With this one in place it never offers, and no global setting changes.
+   - gstack routes through a prompt hook instead, which step 0 turns off, so autopilot's block is the only router.
    - If gstack's block is already there, replace it, and show the user the diff first.
 3. **Verify skill** (only with `--prove`; Prove is off by default). Unless a `verify-*` skill exists under `.claude/skills/` or `.cursor/skills/`, build one with `/pstack:create-verification-skill`.
 4. **Commit and push.** Commit it all as `chore: autopilot setup` on a branch, and push it as a draft PR.

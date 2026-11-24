@@ -100,6 +100,7 @@ Clone this repo and link the skill so it loads in every project:
 ```bash
 git clone https://github.com/launchstack-dev/pocock-orchestration.git ~/Projects/pocock-orchestration
 ln -s ~/Projects/pocock-orchestration/skills/autopilot ~/.claude/skills/autopilot
+ln -s ~/Projects/pocock-orchestration/skills/flows ~/.claude/skills/flows
 ```
 
 Then run `/autopilot setup` in any repo. On a machine without the packs, it lists what's missing, asks once, and installs them:

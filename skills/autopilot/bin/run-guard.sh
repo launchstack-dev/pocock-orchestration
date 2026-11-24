@@ -1,9 +1,13 @@
 #!/usr/bin/env bash
-# PreToolUse hook (Bash): hard stops for unattended `/autopilot run` sessions.
-# Fires only when the session was launched with AUTOPILOT_RUN=1, so interactive
-# deploys keep working. Reads the full command text, so it also catches `bash -c`.
-[ "${AUTOPILOT_RUN:-}" = 1 ] || exit 0
-cmd=$(jq -r '.tool_input.command // empty')
+# PreToolUse hook (Bash): hard stops while an unattended `/autopilot run` is active.
+# The run writes <git common dir>/autopilot-run on its first turn and removes it
+# when it stops, so the guard covers every session and worktree of that repo and
+# nothing else. Reads the full command text, so it also catches `bash -c`.
+input=$(cat)
+dir=$(printf '%s' "$input" | jq -r '.cwd // empty')
+common=$(git -C "${dir:-.}" rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || exit 0
+[ -f "$common/autopilot-run" ] || exit 0
+cmd=$(printf '%s' "$input" | jq -r '.tool_input.command // empty')
 [ -n "$cmd" ] || exit 0
 stops=(
   '(void|wrangler|cf)[[:space:]]+deploy'                       # production deploys
@@ -19,7 +23,7 @@ stops=(
 )
 for re in "${stops[@]}"; do
   if printf '%s' "$cmd" | grep -Eq -- "$re"; then
-    echo "autopilot run hard stop: don't run this. Put it on the decision list with the exact command and a recommended answer: $cmd" >&2
+    echo "autopilot run hard stop (a run is active in this repo): don't run this. Put it on the decision list with the exact command and a recommended answer. If no run is active, delete $common/autopilot-run. Command: $cmd" >&2
     exit 2
   fi
 done

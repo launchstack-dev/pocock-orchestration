@@ -275,7 +275,12 @@ Run the verify-skill work on its own, between builds. If there is no `verify-*` 
 
 Fable drives the whole loop and organizes itself through the tracker: tickets are its delegation and its memory, and the gates are its brakes. Autopilot's own, because no pack sequences plan → build → harden unattended. Start the session on Fable at high effort, and launch it with the `/goal` that `fable-prompt-engine` writes (template below).
 
-**First turn.** Read `docs/agents/charter.md` on the base branch and its `## Parent`. If either is missing, stop and report: the charter and the parent are made attended, by `/autopilot charter`, never during a run. Then run build's setup check; if setup is missing, stop and report too, because setup is attended. The run never asks with AskUserQuestion.
+**First turn.** Run build's setup check; if setup is missing, stop and report, because setup is attended. Then read `docs/agents/charter.md` on the base branch and its `## Parent`. The charter and the parent are made attended, by `/autopilot charter`, never during a run.
+- **Charter merged:** run the full loop below.
+- **No charter yet** (its PR not merged, or none): the run may still build specs that are already triaged with ready tickets and named in the prompt file, since that is ordinary `build` work and needs no charter. It does no `plan --auto` and makes no panel decisions; every decision goes on the decision list. Status comments go on the first named spec until a parent exists. Reload the charter each turn, and switch to the full loop once it lands.
+- **Nothing to build without a charter:** stop and report.
+
+The run never asks with AskUserQuestion.
 
 **Each turn:**
 1. **Reload state.** Read the charter and the parent issue, then query the frontier. After compaction or a resume, start here; the tracker holds the state, not the conversation.

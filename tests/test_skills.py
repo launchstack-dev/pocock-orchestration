@@ -17,7 +17,8 @@ GSTACK = ["plan-design-review", "plan-eng-review", "design-consultation",
           "design-shotgun", "design-review", "cso", "land-and-deploy", "canary"]
 POCOCK = ["setup-matt-pocock-skills", "grill-with-docs", "prototype",
           "codebase-design", "to-spec", "to-tickets", "implement-spec", "tdd",
-          "code-review", "triage"]
+          "code-review", "triage", "wayfinder", "grilling"]
+OURS = ["flows"]  # this repo's own skills, symlinked into ~/.claude/skills
 PSTACK_SKILLS = ["create-verification-skill", "maintain-verification-skill",
                  "blast-radius", "interrogate", "show-me-your-work", "ketchup",
                  "reflect", "correct", "architect", "setup-pstack"]
@@ -29,12 +30,12 @@ def found(name, roots):
 
 def test_skill_md_names_every_routed_skill():
     text = SKILL.read_text()
-    for name in GSTACK + POCOCK + PSTACK_SKILLS:
+    for name in GSTACK + POCOCK + PSTACK_SKILLS + OURS:
         named = re.search(rf"\b{re.escape(name)}\b", text)
         assert named, f"SKILL.md never names {name}"
 
 
-@pytest.mark.parametrize("name", GSTACK + POCOCK)
+@pytest.mark.parametrize("name", GSTACK + POCOCK + OURS)
 def test_gstack_and_pocock_skills_installed(name):
     if not any(r.is_dir() for r in ROOTS):
         pytest.skip("no skills directory on this machine")
@@ -170,3 +171,16 @@ def test_triage_routes_ready_issues_to_a_build_order():
     assert "Pocock `triage`" in t and "ready-for-agent" in t
     assert "to-spec" in t and "to-tickets" in t, "related issues get edges"
     assert "/autopilot build #<n>" in t and "/autopilot plan" in t
+
+
+def test_unattended_run_has_charter_bound_and_tracker_evidence():
+    text = SKILL.read_text()
+    assert text.find("## `/autopilot charter`") < text.find("## `/autopilot plan`"), "charter before plan"
+    run = text.split("## `/autopilot run`")[1].split("\n## ")[0]
+    assert "charter.md" in run and "Stop after <N> turns" in run, "run needs a charter and a turn bound"
+    assert "tracker query" in run, "the /goal evaluator must see tracker output"
+
+
+def test_plan_maps_flows_before_grilling():
+    plan = SKILL.read_text().split("## `/autopilot plan`")[1].split("### `plan --auto`")[0]
+    assert 0 <= plan.find("0. **Flows.**") < plan.find("1. **Decide.**"), "flows must come before grilling"

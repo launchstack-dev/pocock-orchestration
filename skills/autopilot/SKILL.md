@@ -1,13 +1,13 @@
 ---
 name: autopilot
-description: Sequences gstack, Matt Pocock and pstack skills through plan → build → harden. Plan is mostly attended; build runs unattended to a merged PR when proof and an independent review pass.
-argument-hint: "help | setup | architecture | triage | plan | build | verify | harden  [repo]  [--auto-grill]  [--prove]  [--builder sonnet|opus]  [--judge sonnet|opus]  [--effort lite|standard|heavy]"
+description: Sequences gstack, Matt Pocock and pstack skills through plan → build → harden. Plan is mostly attended; build runs unattended to a merged PR when proof and an independent review pass. `/autopilot run` lets Fable drive the whole loop unattended under `/goal`, organizing its work through tracker tickets and deciding against a charter.
+argument-hint: "help | setup | architecture | triage | charter | plan | build | verify | harden | run  [repo]  [--auto-grill]  [--auto]  [--prove]  [--builder sonnet|opus]  [--judge sonnet|opus]  [--effort lite|standard|heavy]"
 disable-model-invocation: true
 ---
 
 # Autopilot
 
-A thin sequencer. Each step calls one skill from a pack. Every rule here belongs to a pack except three, which are autopilot's own: the **arbiter**, the **merge gate** and filing architecture findings (`/autopilot architecture`).
+A thin sequencer. Each step calls one skill from a pack. Every rule here belongs to a pack except these, which are autopilot's own: the **arbiter**, the **merge gate**, filing architecture findings (`/autopilot architecture`), the **charter** and **panel** (`/autopilot charter`, `plan --auto`), and the unattended loop (`/autopilot run`).
 
 **Calling skills.** gstack skills run through the Skill tool. Pocock and pstack skills are user-only (`disable-model-invocation`), so read their `SKILL.md` and follow it. That is Pocock's `chief-of-staff` pattern, and it is what pstack's Claude Code adapter prescribes.
 
@@ -27,12 +27,15 @@ This is the stack's `ask-matt`. Read the user's situation, then name the one sub
 | An idea, and you're not sure what to build | `/office-hours` (you run it), then `/autopilot plan` |
 | Bugs, requests or issues piling up in the tracker | `/autopilot triage` |
 | A feature to design and turn into tickets | `/autopilot plan` |
+| A flat feature list, and you want to see the user flows it serves | `flows` |
+| Goals or a feature list, and you want Fable to plan and build them unattended | `fable-prompt-engine` (writes the charter and the `/goal`), which launches `/autopilot run` |
+| Write or revise the decision standard for unattended planning | `/autopilot charter` |
 | Tickets are ready | `/autopilot build` |
 | The app changed and the proof map may be out of date | `/autopilot verify` |
 | After a few builds, or the same mistakes keep coming back | `/autopilot harden` |
 | A bug | Pocock `diagnosing-bugs` |
 | Review a branch or PR by hand | Pocock `code-review` |
-| Open a PR from a branch you built by hand ("ship it") | `/ship` |
+| Open a PR from a branch you built by hand ("ship it") | `/ship` (Claude Code's built-in; `/gstack-ship` for gstack's VERSION/CHANGELOG flow) |
 | Merge and deploy to production ("deploy", "land", "go live") | `/land-and-deploy`, then `/canary` |
 | One attempt at a design, interface or spec would lock in the wrong shape (occasional, token-heavy) | `/pstack:arena`, run by you |
 | Test the running app for bugs | gstack `/qa-only` (report only, feed the findings to `/autopilot triage`) or `/qa` (finds and fixes) |
@@ -45,7 +48,7 @@ Each pack writes its own config into a repo. gstack's write collides with autopi
 
 0. **Packs, once per machine.** Check that the packs resolve, using `skill`: gstack `office-hours`, Pocock `grill-with-docs` and `implement-spec`, and pstack `blast-radius`.
    - **If any are missing,** list them and ask once with AskUserQuestion before installing (recommend yes). gstack's `./setup` needs Bun 1.3.3 or newer and registers hooks in `settings.json`, and pstack adds about 4.8k tokens to every session. On yes, install the missing ones yourself:
-     - **gstack:** `git clone --single-branch --depth 1 https://github.com/garrytan/gstack.git ~/.claude/skills/gstack && cd ~/.claude/skills/gstack && ./setup`, then `gstack-config set update_check false` and `gstack-config set auto_upgrade false`.
+     - **gstack:** `git clone --single-branch --depth 1 https://github.com/garrytan/gstack.git ~/.claude/skills/gstack && cd ~/.claude/skills/gstack && ./setup`, then `gstack-config set update_check false`, `gstack-config set auto_upgrade false` and `gstack-config set disabled_skills ship`.
      - **Pocock:** `npx skills@latest add mattpocock/skills -g -y`, plus `-s implement-spec`.
      - **pstack:** `claude plugin marketplace add cursor/plugins && claude plugin install pstack@cursor-plugins`.
    - **If `~/.claude/rules/pstack-models.md` is missing,** follow `setup-pstack`'s steps 1–6, which choose a model and budget per role. Recommend the `medium — high reasoning` budget. The default, `large`, runs every pstack judge at xhigh, which makes Prove's `blast-radius` slow and costly for little gain. Skip its step 7 (step 3 below builds the verify skill) and its step 8 (formal verification is not part of this flow).
@@ -62,6 +65,7 @@ Each pack writes its own config into a repo. gstack's write collides with autopi
 ## Skill routing
 <!-- autopilot: one owner per job; run /autopilot setup to regenerate -->
 Use only the owner listed for a job:
+- User flows and the feature map → flows
 - Decisions, glossary, ADRs → grill-with-docs
 - UX plan review → /plan-design-review · design system → /design-consultation · visual options → /design-shotgun or prototype
 - Architecture → codebase-design, then /plan-eng-review
@@ -71,11 +75,12 @@ Use only the owner listed for a job:
 - Code review → code-review · bugs → diagnosing-bugs · visual polish → /design-review
 - Testing the running app → /qa-only (report) or /qa (find and fix); not part of /autopilot build
 - Proof → the repo's verify-* skill and /pstack:blast-radius · security → /cso
-- Ship (open or update a PR from a branch) → /ship. It bumps VERSION and CHANGELOG, opens the PR, and never merges.
+- Ship (open or update a PR from a branch) → /ship, Claude Code's built-in: opens the PR, reviews it, watches it until merged, never merges. gstack's VERSION/CHANGELOG pipeline is /gstack-ship.
 - Deploy (merge and release to production) → /land-and-deploy, which runs the repo's deploy script, then /canary
 - Inside /autopilot build, PRs come from implement-spec and merge through the merge gate. /ship is not called there.
+- Long unattended run (plan → build from goals) → fable-prompt-engine writes docs/agents/charter.md and the /goal; /autopilot run executes it
 - Human only: /office-hours, /autoplan, /pstack:arena
-- Not used here: /review, /investigate, /spec, /verify
+- Not used here: /review, /investigate, /spec, /build-check (gstack's old /verify)
 ```
 
 ## `/autopilot architecture [direction]` — attended
@@ -109,11 +114,44 @@ Turns raw issues (bug reports, requests, an old backlog) into work `build` can t
    - **Too big for one PR**: send it to `/autopilot plan`.
 3. **End** with the list of build commands to run, in order.
 
+## `/autopilot charter` — attended, before any unattended plan
+
+The charter is the user's recorded voice for unattended planning: `plan --auto` and `run` decide against it. Autopilot's own, because no pack skill writes a decision standard for an agent. `fable-prompt-engine` runs this step for the user.
+
+1. **Draft** `docs/agents/charter.md` from the user's goals, feature list and any wayfinder destination, using the template below. Read `GLOSSARY.md`, the ADRs and `DESIGN.md` first and link them rather than restate them.
+2. **Interview for gaps only,** with Pocock `grilling`: one question at a time, each with a recommended answer the user can 👍. Ask only about fields you guessed or that are thin, and always ask about **Autonomy**. Questions about the domain itself (data shapes, seams, slicing) belong to `plan`, not here.
+3. **Dry run.** Walk the main user flow from the charter's Users and jobs, then list 3–5 decisions the run will likely face and show how the charter settles each one. Fix any gap that shows.
+4. **Create the parent issue** before launch: a `wayfinder` map (charted with the destination taken from the charter, not grilled for) when the destination needs more than one plan, otherwise an issue titled with the destination. Put its link under `## Parent`.
+5. **Commit** it to the base branch through a PR the user merges before launch, so every integration branch cut later contains it. If the user said not to ask, skip step 2, mark every guessed field `(assumed)`, and still show the dry run.
+
+```markdown
+# Charter
+## Destination        <!-- what done looks like, one or two lines -->
+## Features           <!-- must / should / won't -->
+## Users and jobs
+## Success measures
+## Principles         <!-- ranked; ties go to the more reversible option -->
+## Constraints        <!-- stack, no new paid services, data rules -->
+## Design direction   <!-- DESIGN.md or reference products; what good means for the core flow -->
+## Out of scope
+## Autonomy
+- agent: naming, file layout, a library already in the stack
+- panel: new seams, data model, core UX flow, ticket slicing
+- human: paid vendors, pricing, anything that reaches real customers
+- escalate: the arbiter is low-confidence and the decision is hard to reverse → human
+- stop before build: on
+## Wayfinder notes    <!-- only when the destination needs more than one plan: known fog, routes to avoid -->
+## Parent             <!-- link to the run's parent issue: a wayfinder map, or an issue titled with the destination -->
+```
+
+The Autonomy lines above are the default. An empty `human` list means agents make every planning call. Build's hard stops hold whatever the charter says.
+
 ## `/autopilot plan`
 
 Run it in one context. Don't compact before `to-tickets`, because `to-spec` builds the spec from this conversation.
 
-1. **Decide.** Run Pocock `grill-with-docs`, which writes `GLOSSARY.md` and ADRs. If you ran `/office-hours` first, start from its design doc.
+0. **Flows.** Run `flows` (this repo's skill, because no pack maps user flows before grilling). It writes `docs/flows.md`: the actors and their jobs, each flow's steps and branches, the features hung on those steps, and the release slices. Skip it for a change that touches no user flow.
+1. **Decide.** Run Pocock `grill-with-docs`, which writes `GLOSSARY.md` and ADRs. Its design tree starts from the flow steps, and its first round is the open questions from `flows`. If you ran `/office-hours` first, start from its design doc.
    - **Attended** (the default): you answer each question.
    - **`--auto-grill`**: the agent drafts each question's recommended answer, and the **arbiter** reviews the drafts. Any decision the arbiter won't approve goes on your decision list. Reusing an existing seam can be approved this way. A **new** seam always goes to you.
 2. **UX** (UI features only):
@@ -123,9 +161,24 @@ Run it in one context. Don't compact before `to-tickets`, because `to-spec` buil
 3. **Architecture.** Use Pocock `codebase-design` as the bench, with pstack's design red flags as the checklist (`architect/references/design-red-flags.md`). Heavy tickets also get `codebase-design`'s DESIGN-IT-TWICE. Never run `/architect`: its implement phase writes code with no checkpoint.
 4. **Eng review.** Run gstack `/plan-eng-review` last, so it reviews every amendment made before it.
 5. **Spec and slice.** Run Pocock `to-spec`, then `to-tickets`.
-   - The spec links the approved mockup as the UI contract.
+   - The spec links the approved mockup as the UI contract, and `docs/flows.md`, with its user stories grouped by flow step.
+   - Slice 1 of the main flow is the first tracer-bullet ticket.
    - The seams agreed here are the ones `tdd` builds against.
    - Tag each ticket Lite, Standard or Heavy. Heavy means money, auth or the data model.
+
+### `plan --auto` — unattended, against the charter
+
+`--auto-grill`, with the charter as the standard and the panel as the user's side of the grilling. Needs `docs/agents/charter.md`; without one, run `/autopilot charter` first. Run each plan in one fresh context, as the attended plan is, so the don't-compact rule still holds; `run` gives each plan its own subagent.
+
+- **Flows and decide (steps 0–1).** The charter's Autonomy tiers answer the open questions from `flows` the same way as the grilling rounds below. Run `grill-with-docs` as usual: rounds over the design tree's frontier, each question with a recommended answer, terms written to `GLOSSARY.md` and ADRs offered by `domain-modeling`'s rule. Each round's answers come from the charter's Autonomy tier instead of the user:
+  - **agent:** accept the recommended answer.
+  - **panel:** a fresh **red team** gets the charter, the question and the recommended answer, not the planner's reasoning, and gives the strongest alternative, a concrete way the recommendation fails, and the charter criterion at risk; it reports only objections that would change the answer. A fresh **arbiter** answers, with its reason. One red-team round per question.
+  - **human:** the question goes on the decision list with its recommended answer. Its branch of the design tree waits, as any unsettled prerequisite does; the rest of the frontier goes on.
+
+  This replaces the attended rule that a new seam always goes to the user: a new seam goes to whichever tier the charter gives it (the panel by default). The same tiers answer `to-spec`'s seam confirmation and `to-tickets`' slicing approval. Keep the decision trail with `/pstack:show-me-your-work`.
+- **UX (step 2).** Answer `/plan-design-review` from the charter's Design direction. Keep every `/design-shotgun` variant; the arbiter picks one provisionally, and the decision list links the rest.
+- **Too big for one plan** (the destination needs more than one session of decisions): use a Pocock `wayfinder` map, reusing the charter's `## Parent` if it is one and taking the destination from the charter instead of grilling for it. Its grilling and prototype tickets get the same tiers. That deliberately overrides `wayfinder`'s rule that those tickets need the human, and only for the decisions the charter covers; write that into the map's `## Notes` so later sessions see it. A human-tier ticket is assigned to the user, which is wayfinder's own claim, and stays open. If charting finds no fog, skip the map and plan directly. Plan each region once its route is clear.
+- **End.** If the decision list is empty, run steps 3–5 and finish with the spec and its tickets. If not, `to-spec` waits, because grilling isn't done until the frontier is empty; end with the decision list. If the charter says `stop before build: on`, stop after the spec either way; the user's 👍 starts `build`. Under `run`, that means plan every region and build none.
 
 ## `/autopilot build` — unattended
 
@@ -174,7 +227,7 @@ If the skill exists, check whether it is stale. Find the last commit that touche
      - Local dev only, never against production.
    - **Blast radius.** Run `/pstack:blast-radius` on the diff, every time. It needs no verify skill.
    - **Cannot run it?** Report that as a Prove miss. The arbiter decides what happens next, and nothing merges.
-   - Never use gstack `/verify` here; it edits code.
+   - Never use gstack `/build-check` here (it was `/verify`); it edits code.
 9. **Independent review.** Start a **separate session**, fresh with `claude -p` and carrying no context from this run.
    - It runs Pocock `code-review` on the PR against its base and posts the result with `gh pr review`.
    - For Heavy tickets it also runs `/pstack:interrogate`, which reports and never fixes.
@@ -218,6 +271,35 @@ Run the verify-skill work on its own, between builds. If there is no `verify-*` 
 11. If the repo has a `verify-*` skill, run `/pstack:maintain-verification-skill` first (skip it otherwise; it drives every feature live and is token-heavy). It drives every feature in the map and ends as clean, changed (one PR of corrections to the skill only) or blocked, so the next build proves against a map that still matches the app. A product regression it finds is reported to the user and never patched in the skill.
 12. Run `/pstack:reflect`, which waits for your approval. Then run `/pstack:correct`, which turns repeated mistakes into types, lint or tests. Any workflow change goes through the `github-actions-budget` skill.
 
+## `/autopilot run` — unattended, Fable as the lead
+
+Fable drives the whole loop and organizes itself through the tracker: tickets are its delegation and its memory, and the gates are its brakes. Autopilot's own, because no pack sequences plan → build → harden unattended. Start the session on Fable at high effort, and launch it with the `/goal` that `fable-prompt-engine` writes (template below).
+
+**First turn.** Read `docs/agents/charter.md` on the base branch and its `## Parent`. If either is missing, stop and report: the charter and the parent are made attended, by `/autopilot charter`, never during a run. Then run build's setup check; if setup is missing, stop and report too, because setup is attended. The run never asks with AskUserQuestion.
+
+**Each turn:**
+1. **Reload state.** Read the charter and the parent issue, then query the frontier. After compaction or a resume, start here; the tracker holds the state, not the conversation.
+2. **Pick the next unit from the state:**
+   - a region of the destination with no spec → `plan --auto`;
+   - a spec with ready tickets → `build` for that spec;
+   - a research, audit or spike question → a `wayfinder` ticket;
+   - after every 3 merged PRs, or the same failure twice → `harden` step 11 (verify map), with `reflect` and `correct` proposals going on the decision list.
+3. **Delegate one unit per fresh subagent.** A decision or research ticket is one unit; a whole spec is one unit. Its subagent (model from the Models table: `sonnet` for a build) is briefed to read `~/.claude/skills/autopilot/SKILL.md` and follow `/autopilot build` for that spec, since autopilot can't be started through the Skill tool. That keeps `implement-spec`'s integration branch, the independent review (the fresh verifier) and the merge gate. Every brief passes on the no-questions rule: a question goes in the result with a recommended answer, not to AskUserQuestion. Take back each result with evidence. The lead does not work units itself.
+4. **No questions mid-run.** Any AskUserQuestion that `build` or `plan` would ask (setup, stale verify map, untriaged work, missing edges) goes on the decision list with its recommended answer, and the run moves on to other units. The decision list lives in the parent issue's status comments, so it survives compaction.
+5. **Report on the parent issue** at each wave: merged, parked (with the arbiter's reason), decided, waiting on the user.
+6. **Stop** when no unit is takeable: every remaining unit waits on the decision list or a user-assigned wayfinder ticket, or every region is planned and the charter's stop before build holds the builds, or a hard stop hit. Surface the final status table (below) either way.
+
+**Steering the lead** (Fable 5.2; keep the wording):
+- "Please avoid stopping while you still owe work the user asked for. Be persistent and do not stop unless needed. If you notice yourself inviting the user to redirect you or offering to wait, instead proceed on the next part of the task."
+- "Before reporting progress, audit each claim against a tool result from this session. Only report work you can point to evidence for."
+- "The scope is the deliverable: don't quietly narrow, widen, or swap it." The charter's Out of scope is the edge.
+
+**Launcher.** The `/goal` evaluator sees only the conversation, so the condition asks for a surfaced status table:
+
+```text
+/goal Read ./prompts/<slug>.md, then follow ~/.claude/skills/autopilot/SKILL.md `/autopilot run` for <parent issue>. Completion means the conversation shows the tracker query output for <parent issue> and a status table: every region of the charter's destination has a spec or waits on a named decision; no takeable unit remains; every spec with its tickets merged (PR link and merge-gate results), parked (arbiter's reason) or waiting on a named decision; every wayfinder ticket resolved or assigned to the user; the decision list with a recommended answer per item; any stop before build or hard stop named. No hard-stop action executed. Stop after <N> turns and show the same table. Start now.
+```
+
 ## Models
 
 Whoever spawns a subagent sets its model; passing `model` on the Agent call (and `--model` on `claude -p`) overrides the session's. Run `build` from a Sonnet session. Autopilot's choices (the owner's, 2026-11-07):
@@ -227,6 +309,9 @@ Whoever spawns a subagent sets its model; passing `model` on the Agent call (and
 | `implement-spec` exploration, implementers and mergers; every fixer | `sonnet` |
 | `code-review` inside `implement-spec`, and the independent review (`claude -p --model opus`) | `opus` |
 | The arbiter | `opus` |
+| `/autopilot run` lead | the session's model: Fable |
+| `plan --auto` planner | the session's model |
+| `plan --auto` red team and panel arbiter | `opus` |
 | `/cso` (run it in an Opus subagent) | `opus` |
 | `/design-review`, and all of `plan` | the session's model (`plan`: start it on Opus) |
 | pstack roles (`interrogate`, `blast-radius`) | `~/.claude/rules/pstack-models.md` |

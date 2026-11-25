@@ -191,3 +191,8 @@ def test_plan_auto_never_waits_for_the_user():
     assert "Nothing in `--auto` waits for the user" in auto
     for step in ("grill-with-docs", "/plan-eng-review", "codebase-design", "to-spec", "to-tickets", "/plan-design-review"):
         assert step in auto, f"--auto must say who answers {step}'s questions"
+
+
+def test_plan_auto_commits_its_files_on_the_integration_branch():
+    auto = SKILL.read_text().split("### `plan --auto`")[1].split("\n## ")[0]
+    assert "plan/<spec-slug>" in auto and "integration branch" in auto

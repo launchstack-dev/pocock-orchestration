@@ -184,3 +184,10 @@ def test_unattended_run_has_charter_bound_and_tracker_evidence():
 def test_plan_maps_flows_before_grilling():
     plan = SKILL.read_text().split("## `/autopilot plan`")[1].split("### `plan --auto`")[0]
     assert 0 <= plan.find("0. **Flows.**") < plan.find("1. **Decide.**"), "flows must come before grilling"
+
+
+def test_plan_auto_never_waits_for_the_user():
+    auto = SKILL.read_text().split("### `plan --auto`")[1].split("\n## ")[0]
+    assert "Nothing in `--auto` waits for the user" in auto
+    for step in ("grill-with-docs", "/plan-eng-review", "codebase-design", "to-spec", "to-tickets", "/plan-design-review"):
+        assert step in auto, f"--auto must say who answers {step}'s questions"

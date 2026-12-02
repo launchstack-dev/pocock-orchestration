@@ -103,7 +103,9 @@ ln -s ~/Projects/pocock-orchestration/skills/autopilot ~/.claude/skills/autopilo
 ln -s ~/Projects/pocock-orchestration/skills/flows ~/.claude/skills/flows
 ```
 
-Then run `/autopilot setup` in any repo. On a machine without the packs, it lists what's missing, asks once, and installs them:
+For Codex, link both skill directories under `~/.agents/skills/` using the same commands with that destination. Open a fresh T3 Codex session in the target repository and invoke `$autopilot setup`. Setup records model routes and availability fallbacks. See the [T3 execution guide](skills/autopilot/T3.md).
+
+For Claude, run `/autopilot setup` in any repo. On a machine without the packs, it lists what's missing, asks once, and installs them:
 
 | Pack | Installed with |
 |---|---|

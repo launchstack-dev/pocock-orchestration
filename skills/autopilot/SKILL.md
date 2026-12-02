@@ -1,7 +1,7 @@
 ---
 name: autopilot
 description: Runs in Codex or Claude under T3 with cross-harness delegation, per-ticket worktrees, recovery and review. Sequences gstack, Matt Pocock and pstack skills through plan → build → harden. Plan is mostly attended; build runs unattended to a merged PR when proof and an independent review pass. `/autopilot run` lets Fable drive the whole loop unattended under `/goal`, organizing its work through tracker tickets and deciding against a charter.
-argument-hint: "help | setup | architecture | triage | charter | plan | build | verify | harden | run  [repo]  [--auto-grill]  [--auto]  [--prove]  [--builder sonnet|opus]  [--judge sonnet|opus]  [--effort lite|standard|heavy]"
+argument-hint: "help | routes | setup | architecture | triage | charter | plan | build | verify | harden | run  [repo]  [--auto-grill]  [--auto]  [--prove]  [--builder sonnet|opus]  [--judge sonnet|opus]  [--effort lite|standard|heavy]"
 disable-model-invocation: true
 ---
 
@@ -9,7 +9,7 @@ disable-model-invocation: true
 
 A thin sequencer. Each step calls one skill from a pack. Every rule here belongs to a pack except these, which are autopilot's own: the **arbiter**, the **merge gate**, filing architecture findings (`/autopilot architecture`), the **charter** and **panel** (`/autopilot charter`, `plan --auto`), and the unattended loop (`/autopilot run`).
 
-**T3 execution.** When T3 delegation is available, read [T3 execution](T3.md) before setup, planning, building, or running. Its session, routing, retry, and checkout instructions take precedence over the Claude-specific launch commands and Models table below. The current session is the orchestrator. Keep the charter, ticket dependencies, proof rules, security checks and merge gate. Codex callers invoke this skill as `$autopilot`. Resolve referenced skills from the current catalog or read their installed SKILL.md directly.
+**T3 execution.** When T3 delegation is available, read [T3 execution](T3.md) before routes, setup, triage, planning, building, or running. Its session, routing, retry, and checkout instructions take precedence over the Claude-specific launch commands and Models table below. The current session is the orchestrator. Keep the charter, ticket dependencies, proof rules, security checks and merge gate. Codex callers invoke this skill as `$autopilot`. Resolve referenced skills from the current catalog or read their installed SKILL.md directly.
 
 **Calling skills.** gstack skills run through the Skill tool. Pocock and pstack skills are user-only (`disable-model-invocation`), so read their `SKILL.md` and follow it. That is Pocock's `chief-of-staff` pattern, and it is what pstack's Claude Code adapter prescribes.
 
@@ -43,6 +43,10 @@ This is the stack's `ask-matt`. Read the user's situation, then name the one sub
 | Test the running app for bugs | gstack `/qa-only` (report only, feed the findings to `/autopilot triage`) or `/qa` (finds and fixes) |
 | Codebase upkeep, not a feature | `/autopilot architecture`, then `/autopilot triage` |
 | Which skill owns a job | the `## Skill routing` block in the repo's CLAUDE.md |
+
+## `/autopilot routes [show | set | reset]`
+
+Follow the route editor in [T3 execution](T3.md). With no arguments show the effective assignments. Accept plain-language changes such as “use Sonnet for triage in this repo.”
 
 ## `/autopilot setup` — attended, once per repo
 

@@ -103,7 +103,7 @@ ln -s ~/Projects/pocock-orchestration/skills/autopilot ~/.claude/skills/autopilo
 ln -s ~/Projects/pocock-orchestration/skills/flows ~/.claude/skills/flows
 ```
 
-For Codex, link both skill directories under `~/.agents/skills/` using the same commands with that destination. Open a fresh T3 Codex session in the target repository and invoke `$autopilot setup`. Setup records model routes and availability fallbacks. See the [T3 execution guide](skills/autopilot/T3.md).
+For Codex, link both skill directories under `~/.agents/skills/` using the same commands with that destination. Open a fresh T3 Codex session in the target repository and invoke `$autopilot setup`. Machine-wide model choices carry into each project. Use `$autopilot routes` to see effective roles, then ask for a change such as `$autopilot routes set triage to Sonnet for this repo`. Ticket weighting inherits triage until overridden. See the [T3 execution guide](skills/autopilot/T3.md).
 
 For Claude, run `/autopilot setup` in any repo. On a machine without the packs, it lists what's missing, asks once, and installs them:
 

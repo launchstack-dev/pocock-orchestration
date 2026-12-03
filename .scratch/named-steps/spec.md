@@ -198,4 +198,5 @@ The owner accepted every recommended answer on this spec's decision list. Items 
 | Ticket | Role | Route | Round | Base | Dispatch key | Task | Candidate | Result |
 |---|---|---|---|---|---|---|---|---|
 | 01 | builder | codex gpt-6.2-sol medium | 1 | f553f41 | named-steps-01-r1 | named-steps-01-r1 (T3) | 5726b78 | merged, 79 passed |
-| 02 | TDD worker | codex gpt-6.2-sol medium | 1 | d08a605 | named-steps-02-tdd-r1 | named-steps-02-tdd-r1 (T3) | | running |
+| 02 | TDD worker | codex gpt-6.2-sol medium | 1 | d08a605 | named-steps-02-tdd-r1 | named-steps-02-tdd-r1 (T3) | 7dbab2e | 5 red as intended |
+| 02 | builder | codex gpt-6.2-sol medium | 1 | 7dbab2e + 3d596a4 | named-steps-02-build-r1 | named-steps-02-build-r1 (T3) | | running |

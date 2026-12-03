@@ -791,3 +791,56 @@ def test_readme_does_not_restate_roles() -> None:
     outside = re.sub(r"(?ms)^\| Pack \|.*?\n\n", "", text)
     hits = re.findall(r"(?i)\b(opus|sonnet|haiku)\b", outside)
     assert not hits, f"README names model aliases outside the pack-install table: {sorted(set(hits))}"
+
+
+def step_text(sec: str, name: str) -> str:
+    start = step(sec, name)
+    assert start >= 0, f"missing step {name}"
+    rest = sec[start + 1:]
+    nxt = re.search(r"(?m)^(?:\d+\. )?\*\*", rest)
+    return sec[start:start + 1 + (nxt.start() if nxt else len(rest))].lower()
+
+
+def review_kinds(text: str) -> set[str]:
+    text = text.lower()
+    kinds = set()
+    if re.search(r"every ticket review|ticket reviews?\b|per-ticket review", text):
+        kinds.add("ticket")
+    if "pr review" in text:
+        kinds.add("pr")
+    return kinds
+
+
+def merge_gate_text() -> str:
+    gate = section("build").split("**The merge gate**", 1)[1].split("**Hard stops.**", 1)[0]
+    return gate.lower()
+
+
+def test_build_step_places_the_ticket_review_before_the_merger() -> None:
+    text = step_text(section("build"), "Build")
+    assert "each ticket" in text or "per-ticket" in text, "Build must say the review is per ticket"
+    assert "before" in text and "merger" in text, "Build must put the ticket review before the merger"
+    assert "independent code review" in text, "Build must name the independent code review route"
+    assert "fixer" in text and "attempt" in text, "Build must send a non-clean ticket review to a fixer under the attempt rule"
+
+
+def test_independent_review_and_merge_gate_consume_every_review() -> None:
+    review = step_text(section("build"), "Independent review")
+    for where, text in (("Independent review", review), ("merge gate", merge_gate_text())):
+        assert "every ticket review" in text, f"{where} must consume every ticket review clean"
+        assert "pr review" in text, f"{where} must consume the PR review clean"
+
+
+def test_t3_guide_and_build_agree_on_which_reviews_the_gate_needs() -> None:
+    gate = review_kinds(merge_gate_text())
+    assert gate == {"ticket", "pr"}, f"build's merge gate needs {gate}"
+    review = review_kinds(step_text(section("build"), "Independent review"))
+    assert review == gate, f"Independent review {review} vs merge gate {gate}"
+    t3 = T3_GUIDE.read_text()
+    assert "SKILL.md#roles" in t3, "T3.md must reference ## Roles for review duties"
+    assert review_kinds(t3) == gate, f"T3.md reviews {review_kinds(t3)} vs merge gate {gate}"
+
+
+def test_review_kinds_flags_a_dropped_ticket_review() -> None:
+    assert review_kinds("every ticket review and the PR review") == {"ticket", "pr"}
+    assert review_kinds("the PR review is clean") == {"pr"}

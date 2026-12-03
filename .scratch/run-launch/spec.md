@@ -298,3 +298,13 @@ None yet. D1–D4 above are open. Each ticket's `Blocked by:` line names the dec
 ## Owner decisions (2026-12-03)
 
 The owner said yes to D1–D4 (Q–T in the planning thread): add `/autopilot launch` with Claude Code and T3 adapters, delete `prompts/<slug>.md`, edit the global fable-prompt-engine (back up first), and name launch in the routing line and help row. Build after hard-stops and acceptance-runner, which it uses, and after goal-exits 01, whose two-exit condition launch's **Brief** carries.
+
+## Build record
+
+| Ticket | Role | Route | Base | Dispatch | Candidate | Result |
+|---|---|---|---|---|---|---|
+| tests | orchestrator | session | e26d449 | direct | a8b9f68 | one guard subprocess per test (test_skills ~6.6 s -> 1 s); run policy in CLAUDE.md |
+| 01 | TDD worker | claude sonnet | e26d449 | native Agent | 5d1c2b1 | 17 red as intended |
+| 01 | builder | codex gpt-6.2-sol medium | 5d1c2b1 | run-launch-01-build-r1 (T3) | 025851e | merged, 312, tests/ untouched; dry run printed a 1,292-char /goal |
+| 04 | orchestrator (Lite) | session | 025851e | direct, test-first | f2c0235 | routing line without "Fable" (model-name test) |
+| 03 | orchestrator (Lite) | session | f2c0235 | direct, test-first | f59924e | global engine edited after backup; diff in backups/ |

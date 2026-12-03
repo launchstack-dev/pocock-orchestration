@@ -1,6 +1,6 @@
 # 03: fable-prompt-engine hands an autopilot run to `/autopilot launch`
 
-Status: ready-for-agent
+Status: resolved (merged to integration)
 Blocked by: 01. It also waits on the owner's 👍 on D3 (editing a global `~/.claude/` skill from a project session). It supersedes acceptance-runner 03 and the front-door bullet of named-steps 05.
 Weight: Lite. It deletes a copied section and adds a pointer. The only risk is that the file is global and unversioned.
 

@@ -196,3 +196,14 @@ def test_plan_auto_never_waits_for_the_user():
 def test_plan_auto_commits_its_files_on_the_integration_branch():
     auto = SKILL.read_text().split("### `plan --auto`")[1].split("\n## ")[0]
     assert "plan/<spec-slug>" in auto and "integration branch" in auto
+
+
+def test_run_is_done_when_the_acceptance_checks_pass():
+    text = SKILL.read_text()
+    charter = text.split("## `/autopilot charter`")[1].split("\n## `/autopilot plan`")[0]
+    assert "acceptance.json" in charter and '"check": "owner"' in charter
+    assert "stop before build: off" in charter and "- returned:" in charter
+    run = text.split("## `/autopilot run`")[1].split("\n## ")[0]
+    assert "acceptance check" in run and "closing list" in run
+    assert "docs/agents/acceptance.json on the base branch HEAD" in run, "launcher needs surfaced check output"
+    assert "Unattended run" in (SKILL.parent / "T3.md").read_text()

@@ -128,17 +128,18 @@ Turns raw issues (bug reports, requests, an old backlog) into work `build` can t
 The charter is the user's recorded voice for unattended planning: `plan --auto` and `run` decide against it. Autopilot's own, because no pack skill writes a decision standard for an agent. `fable-prompt-engine` runs this step for the user.
 
 1. **Draft** `docs/agents/charter.md` from the user's goals, feature list and any wayfinder destination, using the template below. Read `GLOSSARY.md`, the ADRs and `DESIGN.md` first and link them rather than restate them.
+   - **Acceptance list.** Turn each Success measure into an entry in `docs/agents/acceptance.json`, so the run's definition of done is the product working, not the work running out: `[{"id": "guest-votes", "measure": "<the Success measure, verbatim>", "check": "<one command run from the repo root; exit 0 means it holds>"}]`. A check may name a test that doesn't exist yet (the first ticket of that region writes it, red first); a test written for a check tests the measure as worded, and review rejects one that doesn't. A measure only the user can confirm (real hardware, a live account, a deploy) gets `"check": "owner"` instead, which puts it on the closing list from the start. The file holds no pass/fail state: status is always the result of running the checks.
 2. **Interview for gaps only,** with Pocock `grilling`: one question at a time, each with a recommended answer the user can 👍. Ask only about fields you guessed or that are thin, and always ask about **Autonomy**. Questions about the domain itself (data shapes, seams, slicing) belong to `plan`, not here.
-3. **Dry run.** Walk the main user flow from the charter's Users and jobs, then list 3–5 decisions the run will likely face and show how the charter settles each one. Fix any gap that shows.
+3. **Dry run.** Run every acceptance check once on the base branch and show the output (red is expected; a check that errors for the wrong reason gets fixed now). Walk the main user flow from the charter's Users and jobs, then list 3–5 decisions the run will likely face and show how the charter settles each one. Fix any gap that shows.
 4. **Create the parent issue** before launch: a `wayfinder` map (charted with the destination taken from the charter, not grilled for) when the destination needs more than one plan, otherwise an issue titled with the destination. Put its link under `## Parent`.
-5. **Commit** it to the base branch through a PR the user merges before launch, so every integration branch cut later contains it. If the user said not to ask, skip step 2, mark every guessed field `(assumed)`, and still show the dry run.
+5. **Commit** it and `acceptance.json` to the base branch through a PR the user merges before launch, so every integration branch cut later contains them. If the user said not to ask, skip step 2, mark every guessed field `(assumed)`, and still show the dry run.
 
 ```markdown
 # Charter
 ## Destination        <!-- what done looks like, one or two lines -->
 ## Features           <!-- must / should / won't -->
 ## Users and jobs
-## Success measures
+## Success measures   <!-- each one becomes a check in docs/agents/acceptance.json -->
 ## Principles         <!-- ranked; ties go to the more reversible option -->
 ## Constraints        <!-- stack, no new paid services, data rules -->
 ## Design direction   <!-- DESIGN.md or reference products; what good means for the core flow -->
@@ -146,14 +147,15 @@ The charter is the user's recorded voice for unattended planning: `plan --auto` 
 ## Autonomy
 - agent: naming, file layout, a library already in the stack
 - panel: new seams, data model, core UX flow, ticket slicing
-- human: paid vendors, pricing, anything that reaches real customers
+- returned: pricing, paid vendors, copy customers will read (the panel's answer is built now; the user 👍s or ✗s it afterwards)
+- human: only what building can't undo: anything live (real customers, real money, production data, a deploy), and a data model or public contract already used outside this repo
 - escalate: the arbiter is low-confidence and the decision is hard to reverse → human
-- stop before build: on
+- stop before build: off
 ## Wayfinder notes    <!-- only when the destination needs more than one plan: known fog, routes to avoid -->
 ## Parent             <!-- link to the run's parent issue: a wayfinder map, or an issue titled with the destination -->
 ```
 
-The Autonomy lines above are the default. An empty `human` list means agents make every planning call. Build's hard stops hold whatever the charter says.
+The Autonomy lines above are the default. An empty `human` list means agents make every planning call. Build's hard stops hold whatever the charter says. A `returned` decision never waits: nobody answering in time costs a cheap redo later, while waiting costs the whole run (party-votes' pricing decision held its tickets for 43 hours, and the owner then took the recommended answer).
 
 ## `/autopilot plan`
 
@@ -184,6 +186,7 @@ Run it in one context. Don't compact before `to-tickets`, because `to-spec` buil
 - **Flows and decide (steps 0–1).** The charter's Autonomy tiers answer the open questions from `flows` the same way as the grilling rounds below. Run `grill-with-docs` as usual: rounds over the design tree's frontier, each question with a recommended answer, terms written to `GLOSSARY.md` and ADRs offered by `domain-modeling`'s rule. Each round's answers come from the charter's Autonomy tier instead of the user:
   - **agent:** accept the recommended answer.
   - **panel:** a fresh **red team** gets the charter, the question and the recommended answer, not the planner's reasoning, and gives the strongest alternative, a concrete way the recommendation fails, and the charter criterion at risk; it reports only objections that would change the answer. A fresh **arbiter** answers, with its reason. One red-team round per question.
+  - **returned:** the panel answers as above and the plan goes on. The answer is written as an ADR marked `(returned)`, and the runner-up answer becomes a redo ticket in the tracker (`needs-info`, not `ready-for-agent`), so a ✗ later is one label change. Where the answer can sit behind one named seam (a config value, a flag, a strategy function), `to-tickets` puts it there, so the redo stays small.
   - **human:** the question goes on the decision list with its recommended answer. Its branch of the design tree waits, as any unsettled prerequisite does; the rest of the frontier goes on.
 
   This replaces the attended rule that a new seam always goes to the user: a new seam goes to whichever tier the charter gives it (the panel by default). The same tiers answer `to-spec`'s seam confirmation and `to-tickets`' slicing approval. Keep the decision trail with `/pstack:show-me-your-work`.
@@ -285,38 +288,42 @@ Run the verify-skill work on its own, between builds. If there is no `verify-*` 
 
 ## `/autopilot run` — unattended, Fable as the lead
 
-Fable drives the whole loop and organizes itself through the tracker: tickets are its delegation and its memory, and the gates are its brakes. Autopilot's own, because no pack sequences plan → build → harden unattended. Start the session on Fable at high effort, and launch it with the `/goal` that `fable-prompt-engine` writes (template below). The hard stops are mechanical: `bin/run-guard.sh` is a PreToolUse hook that blocks deploys, remote migrations, secrets, live Stripe, force pushes or pushes to main, and admin merges, including inside subagents and `bash -c`, in any repo where a run is active. The hook is registered once per machine (see Setup). If it isn't registered, tell the user and stop: prose alone doesn't hold a hard stop in bypass mode.
+Fable drives the whole loop and organizes itself through the tracker: tickets are its delegation and its memory, and the gates are its brakes. Autopilot's own, because no pack sequences plan → build → harden unattended. Start the session on Fable at high effort, and launch it with the `/goal` that `fable-prompt-engine` writes (template below). Under T3, also follow T3.md's Unattended run section. The hard stops are mechanical: `bin/run-guard.sh` is a PreToolUse hook that blocks deploys, remote migrations, secrets, live Stripe, force pushes or pushes to main, and admin merges, including inside subagents and `bash -c`, in any repo where a run is active. The hook is registered once per machine (see Setup). If it isn't registered, tell the user and stop: prose alone doesn't hold a hard stop in bypass mode.
 
-**First turn.** Turn the guard on: `touch "$(git rev-parse --path-format=absolute --git-common-dir)/autopilot-run"`. Remove that file whenever the run stops, for any reason. Then run build's setup check; if setup is missing, stop and report, because setup is attended. Then read `docs/agents/charter.md` on the base branch and its `## Parent`. The charter and the parent are made attended, by `/autopilot charter`, never during a run.
+**First turn.** Turn the guard on: `touch "$(git rev-parse --path-format=absolute --git-common-dir)/autopilot-run"`. Remove that file whenever the run stops, for any reason. Then run build's setup check; if setup is missing, stop and report, because setup is attended. Then read `docs/agents/charter.md` on the base branch, its `## Parent` and `docs/agents/acceptance.json`, and run every acceptance check on the base branch HEAD to get the baseline. The charter, the acceptance list and the parent are made attended, by `/autopilot charter`, never during a run; a run that thinks a check is wrong reports it rather than editing it. Then process returns: a `returned` decision the user marked ✗ on the parent since the last run moves its redo ticket to `ready-for-agent`; a 👍 closes the redo ticket.
 - **Charter merged:** run the full loop below.
 - **No charter yet** (its PR not merged, or none): the run may still build specs that are already triaged with ready tickets and named in the prompt file, since that is ordinary `build` work and needs no charter. It does no `plan --auto` and makes no panel decisions; every decision goes on the decision list. Status comments go on the first named spec until a parent exists. Reload the charter each turn, and switch to the full loop once it lands.
 - **Nothing to build without a charter:** stop and report.
+- **Charter without `acceptance.json`** (written before the acceptance list existed): draft it from the Success measures as `/autopilot charter` step 1 does, open it as a PR, put that PR on the decision list, and until it merges stop when no unit is takeable.
 
 The run never asks with AskUserQuestion.
 
 **Each turn:**
-1. **Reload state.** Read the charter and the parent issue, then query the frontier. After compaction or a resume, start here; the tracker holds the state, not the conversation.
+1. **Reload state.** Read the charter, the acceptance list and the parent issue, then query the frontier. After anything merged since the last check, run every acceptance check again on the base branch HEAD. After compaction or a resume, start here; the tracker and the checks hold the state, not the conversation.
 2. **Pick the next unit from the state:**
+   - prefer the unit that turns a red acceptance check green;
    - a region of the destination with no spec → `plan --auto`;
    - a spec with ready tickets → `build` for that spec;
    - a research, audit or spike question → a `wayfinder` ticket;
+   - every spec merged but a check still red → Pocock `diagnosing-bugs` on that check, and its fix goes in as a `ready-for-agent` ticket that the next `build` takes; the run isn't done because the tickets ran out;
    - after every 3 merged PRs, or the same failure twice → `harden` step 11 (verify map), with `reflect` and `correct` proposals going on the decision list.
 3. **Delegate one unit per fresh subagent.** A decision or research ticket is one unit; a whole spec is one unit. Its subagent (model from the Models table: `sonnet` for a build) is briefed to read `~/.claude/skills/autopilot/SKILL.md` and follow `/autopilot build` for that spec, since autopilot can't be started through the Skill tool. That keeps `implement-spec`'s integration branch, the independent review (the fresh verifier) and the merge gate. Every brief passes on the no-questions rule: a question goes in the result with a recommended answer, not to AskUserQuestion. Take back each result with evidence.
    - **Retry before parking.** Agents misjudge difficulty and give up early. A unit that comes back blocked or "infeasible" gets one more fresh agent, one model up (the Models table's escalation), with the first attempt's notes. Only a second blocked report parks it on the decision list.
    - **At most 3 units at once.** Every unit's worktree and dev processes share this machine, and disk is the constraint. When a unit finishes, check that its worktree is removed and its processes stopped before starting the next. The lead does not work units itself.
-4. **No questions mid-run.** Any AskUserQuestion that `build` or `plan` would ask (setup, stale verify map, untriaged work, missing edges) goes on the decision list with its recommended answer, and the run moves on to other units. The decision list lives in the parent issue's status comments, so it survives compaction.
-5. **Report on the parent issue** at each wave: merged, parked (with the arbiter's reason), decided, waiting on the user.
-6. **Stop** when no unit is takeable: every remaining unit waits on the decision list or a user-assigned wayfinder ticket, or every region is planned and the charter's stop before build holds the builds, or a hard stop hit. Surface the final status table (below) either way.
+4. **No questions mid-run.** Any AskUserQuestion that `build` or `plan` would ask (setup, stale verify map, untriaged work, missing edges) is answered by the charter's Autonomy tier, as in `plan --auto`. Only a `human`-tier question goes on the decision list, with its recommended answer, and the run moves on to other units. The decision list lives in the parent issue's status comments, so it survives compaction.
+   - **Return labels.** When a PR shaped by a `returned` decision merges, post its return label on the parent: the decision and its ADR, the PRs it shaped, the redo ticket, and how many later merges touched the same files (that count is what a ✗ costs).
+5. **Report on the parent issue** at each wave: the acceptance table (each check, its exit code on the base HEAD), merged, parked (with the arbiter's reason), decided, returned, waiting on the user.
+6. **Stop** when every acceptance check other than `owner` exits 0 on the base HEAD, or when no unit is takeable: each red check waits on a `human` decision, a user-assigned wayfinder ticket or a hard stop, or the charter's stop before build holds the builds. Before the final status, a fresh `opus` subagent gets the charter, the acceptance list and the base HEAD and confirms that each green check tests its Success measure as worded; a check it disputes counts as red until the arbiter rules. Surface the final status table (below) either way, ending with the **closing list** in the order the user should do it: the `owner` checks, the `human` decisions, the hard-stop actions with their exact commands, and the returns to 👍 or ✗.
 
 **Steering the lead** (Fable 5.2; keep the wording):
 - "Please avoid stopping while you still owe work the user asked for. Be persistent and do not stop unless needed. If you notice yourself inviting the user to redirect you or offering to wait, instead proceed on the next part of the task."
 - "Before reporting progress, audit each claim against a tool result from this session. Only report work you can point to evidence for."
 - "The scope is the deliverable: don't quietly narrow, widen, or swap it." The charter's Out of scope is the edge.
 
-**Launcher.** The `/goal` evaluator sees only the conversation, so the condition asks for a surfaced status table:
+**Launcher.** The `/goal` evaluator sees only the conversation and runs no tools, so the condition asks for check output the lead ran and surfaced:
 
 ```text
-/goal Read ./prompts/<slug>.md, then follow ~/.claude/skills/autopilot/SKILL.md `/autopilot run` for <parent issue>. Completion means the conversation shows the tracker query output for <parent issue> and a status table: every region of the charter's destination has a spec or waits on a named decision; no takeable unit remains; every spec with its tickets merged (PR link and merge-gate results), parked (arbiter's reason) or waiting on a named decision; every wayfinder ticket resolved or assigned to the user; the decision list with a recommended answer per item; any stop before build or hard stop named. No hard-stop action executed. Stop after <N> turns and show the same table. Start now.
+/goal Read ./prompts/<slug>.md, then follow ~/.claude/skills/autopilot/SKILL.md `/autopilot run` for <parent issue>. Completion means the conversation shows, from the last turn, the output of running every check in docs/agents/acceptance.json on the base branch HEAD, with every check other than "owner" exiting 0, or each red one naming the human decision, user-assigned ticket or hard stop it waits on; the tracker query output for <parent issue>; and a status table: every spec merged (PR link and merge-gate results), parked (arbiter's reason) or waiting on a named decision; and the closing list: owner checks, human decisions with a recommended answer each, hard-stop commands, and returns to 👍 or ✗. No hard-stop action executed. Stop after <N> turns and show the same table. Start now.
 ```
 
 ## Models

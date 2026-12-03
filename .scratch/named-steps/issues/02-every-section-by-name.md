@@ -27,3 +27,13 @@ Fix `test_setup_installs_packs_first_with_one_approval`, which this ticket break
 - [ ] The resolver's floor is raised to the count after this ticket (10 or more), and every citation resolves. Pack-skill citations resolve against installed SKILL.md files and skip when the pack is missing.
 - [ ] A fixture test proves the ban flags `step 6 of` and `steps 7–10`.
 - [ ] `python3 -m pytest -q` is green. Mutation check: put "go on to step 9" back and the suite turns red; restore from a scratchpad backup.
+
+## Comments
+
+- `test_named_step_citations_resolve` requires at least ten matches and resolves them against the owning sections or installed pack skills. Absent pack skills are skipped.
+- `test_step_references_use_names` requires each migrated reference in its calling section, the T3 guide or README.
+- `test_harden_steps_have_names` requires **Verify map** before **Reflect and correct**.
+- `test_no_bare_step_numbers` reports numbered references with file names and line numbers.
+- `test_number_ban_flags_singular_and_plural_citations` proves the ban catches `step 6 of` and `steps 7–10`.
+- `test_claude_documents_named_step_rule` requires the rule, its **Prove** example and suite enforcement under "Working in this repo".
+- `test_setup_installs_packs_first_with_one_approval` checks **Packs** before **Pocock** by name and retains the AskUserQuestion token.

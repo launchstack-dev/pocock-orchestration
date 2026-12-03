@@ -9,6 +9,9 @@ from typing import Final
 import pytest
 
 SKILL = Path(__file__).resolve().parents[1] / "skills" / "autopilot" / "SKILL.md"
+T3_GUIDE = SKILL.with_name("T3.md")
+README = SKILL.parents[2] / "README.md"
+CLAUDE = SKILL.parents[2] / "CLAUDE.md"
 HOME = Path.home()
 ROOTS = [HOME / ".claude/skills", HOME / ".agents/skills"]
 # The installed plugin, not the marketplace clone (Cursor-flavoured source).
@@ -29,6 +32,7 @@ STEP_CITATION: Final = re.compile(
     r"|`(?P<pack>[\w-]+)`)'s \*\*(?P<external>[^*\n]+)\*\*"
     r"|\bthe \*\*(?P<local>[^*\n]+)\*\* step\b"
 )
+BARE_STEP: Final = re.compile(r"\bsteps? \d")
 
 
 def found(name, roots):
@@ -143,14 +147,95 @@ def check_citations(source: Path, text: str) -> int:
 
 
 def test_named_step_citations_resolve() -> None:
-    sources = [SKILL, SKILL.with_name("T3.md"), SKILL.parents[2] / "README.md"]
+    sources = [SKILL, T3_GUIDE, README]
     front_door = installed_skill("fable-prompt-engine")
     if front_door is not None:
         sources.append(front_door)
 
     count = sum(check_citations(source, source.read_text()) for source in sources)
 
-    assert count >= 5, f"Expected at least 5 named step citations, found {count}"
+    assert count >= 10, f"Expected at least 10 named step citations, found {count}"
+
+
+def test_step_references_use_names() -> None:
+    plan_auto = section("plan").partition("### `plan --auto`")[2]
+    sources = [
+        (
+            "setup", section("setup"),
+            {
+                ("setup", "Packs"), ("setup", "Verify skill"),
+                ("setup-pstack", "Detect available models"), ("setup-pstack", "Confirm"),
+                ("setup-pstack", "Offer a verification skill"),
+                ("setup-pstack", "Offer a formal verification skill"),
+            },
+        ),
+        (
+            "architecture", section("architecture"),
+            {
+                ("improve-codebase-architecture", "Explore"),
+                ("improve-codebase-architecture", "Present candidates as an HTML report"),
+                ("improve-codebase-architecture", "Grilling loop"),
+                ("plan", "Decide"),
+            },
+        ),
+        ("charter", section("charter"), {("charter", "Interview for gaps only")}),
+        (
+            "plan", plan_auto,
+            {("plan", name) for name in ("Flows", "Decide", "UX", "Architecture", "Spec and slice")},
+        ),
+        ("build", section("build"), {("plan", "Architecture")}),
+        ("run", section("run"), {("charter", "Draft"), ("harden", "Verify map")}),
+        (T3_GUIDE.name, T3_GUIDE.read_text(), {("run", "Stop")}),
+        (README.name, README.read_text(), {("setup", "Packs")}),
+    ]
+    missing = []
+    for source, body, expected in sources:
+        actual = {
+            (citation["owner"] or citation["pack"] or source, citation["external"] or citation["local"])
+            for citation in STEP_CITATION.finditer(body)
+        }
+        missing.extend(f"{source}: {owner}'s **{name}**" for owner, name in sorted(expected - actual))
+
+    assert not missing, "Missing named step citations:\n" + "\n".join(missing)
+
+
+def test_harden_steps_have_names() -> None:
+    harden = section("harden")
+    assert 0 <= step(harden, "Verify map") < step(harden, "Reflect and correct"), (
+        "Harden must declare Verify map before Reflect and correct"
+    )
+
+
+def test_no_bare_step_numbers() -> None:
+    matches = [
+        f"{source.name}:{number}: {line.strip()}"
+        for source in (SKILL, T3_GUIDE, README)
+        for number, line in enumerate(source.read_text().splitlines(), 1)
+        if BARE_STEP.search(line)
+    ]
+    assert not matches, "Cite steps by name:\n" + "\n".join(matches)
+
+
+def test_number_ban_flags_singular_and_plural_citations() -> None:
+    text = "Read step 6 of run, then repeat steps 7–10."
+    assert BARE_STEP.findall(text) == ["step 6", "steps 7"]
+
+
+def test_claude_documents_named_step_rule() -> None:
+    working = CLAUDE.read_text().partition("## Working in this repo\n")[2].split("\n## ", 1)[0]
+    for rule in re.split(r"(?m)^- ", working):
+        if (
+            any(
+                citation["owner"] == "build" and citation["external"] == "Prove"
+                for citation in STEP_CITATION.finditer(rule)
+            )
+            and re.search(r"\b(?:suite|tests?|pytest)\b", rule)
+            and re.search(r"\bname\b", rule)
+            and re.search(r"\bnumber\b", rule)
+        ):
+            break
+    else:
+        pytest.fail("CLAUDE.md must explain the enforced name-over-number rule using build's **Prove**")
 
 
 def test_citation_resolver_flags_a_dangling_build_step() -> None:
@@ -175,9 +260,8 @@ def test_help_routes_every_subcommand():
 
 def test_setup_installs_packs_first_with_one_approval():
     setup = section("setup")
-    assert setup.find("Packs, once per machine") < setup.find("1. **Pocock.**")
+    assert 0 <= step(setup, "Packs") < step(setup, "Pocock")
     assert "AskUserQuestion" in setup
-    assert "Skip its step 7" in setup, "setup-pstack must not build a second verify"
 
 
 def test_verify_subcommand_creates_or_refreshes():

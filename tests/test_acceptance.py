@@ -317,3 +317,11 @@ def test_a_tracked_edit_keeps_the_checkout_with_a_fix_that_fits(repo):
             git(Path(path), "checkout", "--", "f.txt")
             git(repo, "worktree", "remove", path)
 
+
+@pytest.mark.parametrize("entry", ["null", "0", '""', "{}", "[]"])
+def test_a_falsy_check_entry_is_an_error_not_a_crash(repo, entry):
+    # Recheck r2: next(..., None) treated a null entry as "no bad check" and crashed with exit 1 (read as NOT DONE).
+    commit_list(repo, [], raw='{"checks": [%s, {"id": "a", "measure": "m", "check": "true"}]}' % entry)
+    r = accept(repo)
+    assert r.returncode == 2 and ERROR.search(last(r)), r.stdout + r.stderr
+

@@ -37,7 +37,7 @@ def main(ref):
     data = json.loads(git("show", f"{sha}:{LIST}"))
     checks = data.get("checks") if isinstance(data, dict) else None
     if not isinstance(checks, list) or not isinstance(data.get("setup", ""), str): raise ValueError('the list must be {"setup": "<optional>", "checks": [...]}')
-    if (bad := next((c for c in checks if not valid(c)), None)) is not None: raise ValueError(f"invalid check {json.dumps(bad)[:80]}: needs string id (no spaces), measure and check, and a timeout in (0, 86400]")
+    if bad := [c for c in checks if not valid(c)]: raise ValueError(f"invalid check {json.dumps(bad[0])[:80]}: needs string id (no spaces), measure and check, and a timeout in (0, 86400]")
     work = [c for c in checks if c["check"] != "owner"]
     if not work or len({c["id"] for c in checks}) != len(checks): raise ValueError("acceptance list needs unique ids and at least one runnable check")
     root = Path(git("rev-parse", "--path-format=absolute", "--git-common-dir")).parent / ".claude/worktrees"

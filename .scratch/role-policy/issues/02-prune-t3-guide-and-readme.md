@@ -40,3 +40,5 @@ Weight: Lite. It deletes and repoints prose in two documents, with no behaviour 
 ## Comments
 
 Replaced the T3 guide’s duplicated role policy with references to the skill, kept T3 dispatch and recovery mechanics, and trimmed the README’s model and review rules.
+
+- 2026-12-03: selection by weight and diff moved to `## Roles`; T3 restates nothing (ticket 03).

@@ -6,7 +6,7 @@ Each ticket has one implementation session accountable for the candidate sent to
 
 The implementation session writes production code and delegates behavioral tests. It uses a native subagent when that agent can honor the TDD route and workspace requirements, and T3 delegation when the route requires another harness or a separate checkout.
 
-Each ticket candidate receives independent review against its base commit. Integration changes that alter behavior or resolve conflicts receive a further review before merge. Each run, including one that ends early, gets a retrospective by default. The retrospective proposes changes for the user's approval.
+Each ticket candidate receives independent review against its base commit. The PR then receives one independent review before merge, covering integration changes, including those that alter behavior or resolve conflicts. Each run, including one that ends early, gets a retrospective by default. The retrospective proposes changes for the user's approval.
 
 A dependent ticket becomes eligible when its prerequisites land on the integration branch. Record the integration commit and verify the ticket checkout starts there. The orchestrator owns cleanup and resumption. Preserve parked or interrupted work and release landed worktrees once their commits and evidence are recoverable.
 

@@ -47,3 +47,7 @@ A draft of the verify section, about 8 lines, to trim, not to grow:
   "only with `--prove`" and "6. **Build.**"; keep those phrases.
 - Setup step 0's "Skip its step 7" must stay (a test asserts it); ticket 02
   changes only its parenthesis.
+
+## Comments
+
+- Codex updated the README to show that `build --prove` calls `/autopilot verify` before build work and that `verify` owns creation and refresh. The staleness rule appears once, under Proof.

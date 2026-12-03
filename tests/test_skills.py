@@ -618,3 +618,33 @@ def test_readme_setup_sentence_names_pstack_optional() -> None:
     readme = README.read_text()
     sentence = next(p for p in readme.split("\n\n") if p.startswith("For Claude, run `/autopilot setup`"))
     assert "optional" in sentence.lower()
+
+
+ROOT = SKILL.parents[2]
+
+
+def glossary_entry(term: str) -> str:
+    text = (ROOT / "GLOSSARY.md").read_text()
+    return text.split(f"**{term}**")[1].split("\n**")[0]
+
+
+def test_glossary_defines_verify_skill_with_owner_and_reader() -> None:
+    entry = glossary_entry("Verify skill")
+    assert "/autopilot verify" in entry, "Verify skill entry must name /autopilot verify as owner"
+    assert "Prove" in entry, "Verify skill entry must name Prove as its reader"
+    assert "only" in entry.lower(), "Verify skill entry must say Prove is the only reader"
+
+
+def test_glossary_defines_stale_with_thresholds() -> None:
+    entry = glossary_entry("Stale")
+    for threshold in THRESHOLDS:
+        assert threshold in entry, f"Stale entry must state {threshold}"
+
+
+def test_adr_0002_records_the_verify_skill_decision() -> None:
+    files = glob.glob(str(ROOT / "docs/adr/0002-*.md"))
+    assert len(files) == 1, f"expected exactly one docs/adr/0002-*.md, found {files}"
+    text = Path(files[0]).read_text()
+    for token in ("/autopilot verify", "Prove", "harden", "run"):
+        assert token in text, f"ADR-0002 must mention {token}"
+    assert re.search(r"only|not refresh|don't refresh|do not refresh", text), "ADR-0002 must state the decision"

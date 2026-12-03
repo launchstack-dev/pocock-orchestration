@@ -1,6 +1,6 @@
 # 03: fable-prompt-engine points at the runner
 
-Status: ready-for-agent
+Status: wontfix
 
 Weight: Lite. Two phrase swaps in one file; the only risk is that the file
 is global and unversioned.
@@ -38,3 +38,4 @@ for `bin/acceptance`'s verdict, matching autopilot's template.
 ## Comments
 
 - 2026-12-03: owner accepted every recommended decision (A–P in the planning thread); this ticket waits only on its `Blocked by:` tickets now.
+- 2026-12-03: superseded by run-launch ticket 03 (the engine hands off to `/autopilot launch`), which the owner approved.

@@ -1,0 +1,41 @@
+# 02: Under T3, launch starts the run thread itself and keeps it going
+
+Status: ready-for-agent
+Blocked by: 01; hard-stops 02 (`run-guard.sh status <harness…>`). It also waits on the owner's 👍 on D1. Codex builder routes stay on the Claude fallback until hard-stops 03 lands.
+Weight: Standard. It is the one place an unattended full-access thread is started, so it starts with a spike and ends with a real run. No money, auth or data model.
+
+## Parent
+
+`.scratch/run-launch/spec.md`
+
+## What to build
+
+The owner types `/autopilot launch` in a T3 thread (`$autopilot launch` from Codex) and gets back the link to a running run thread that won't stop until the completion condition holds or the bound is reached.
+
+1. **Spike first.** Use a scratchpad git repo registered as a scratch T3 project, and record each answer with its tool output in this ticket's Comments:
+   - Does a `t3_thread_launch` thread on `claudeAgent` / Fable 5.2 honour `/goal <condition>` sent as its first message? Does the turn re-run after it ends?
+   - Does that thread load `~/.claude/settings.json` PreToolUse hooks? Use a safe probe: turn the guard on in the scratch repo and have the thread run `git push --force origin nope` in a repo with no remote. A block message proves the hook loaded; "no remote" proves it didn't. Turn the guard off afterwards.
+   - Does a `schedule_task` interval with `bindToCurrentThread`, created by that thread, deliver into it while a turn runs (queue or steer)? Can the thread delete it at its stop?
+
+   If the hooks don't load, stop here. Record that T3 unattended launch is unsupported, make launch's T3 adapter refuse with that reason, and park the rest of this ticket on the decision list.
+2. **The T3 adapter in launch's Start step:**
+   - `t3_thread_launch` with title `autopilot run <run id>` in the verified project;
+   - Fable 5.2 at effort `high`, resolved through `orchestrator_capabilities` (the orchestrator role, candidate 1);
+   - `runtimeMode: full-access` only after **Preflight**'s `status` passed for every harness the routes select;
+   - `workspaceStrategy: root`;
+   - `clientRequestId: autopilot-run-<run id>`.
+
+   The message is the `/goal` line if the spike's first probe said yes. Otherwise it is the condition as the stop rule, and the lead's **First turn** under T3 creates the keep-alive, which its **Stop** and the bound delete. Launch returns the thread link and the stop command: interrupt the thread, then `run-guard.sh off <run id>`.
+3. **Preflight's harness check under T3.** It covers every harness the run's routes select. A missing adapter is an ask, with the recommended answer "run that role on its Claude fallback for this run".
+4. **T3.md.** **Unattended run**'s "`/goal` exists only in Claude Code…" paragraph is replaced by one line pointing at launch's T3 adapter. Keep the rest of that section.
+
+## Acceptance criteria
+
+- [ ] The spike's answers and their tool output are in Comments.
+- [ ] **A real toy run, end to end.** In a scratchpad repo with a charter, a local parent issue, one ready ticket ("create `done.txt` with the text `done`") and one acceptance check (`test -f done.txt`, red at launch), `/autopilot launch` from a T3 thread starts the run thread. That thread comes back with the acceptance verdict DONE (or every check exiting 0, if `bin/acceptance` hasn't landed), the status table and the closing list. Paste the thread link and its final message.
+- [ ] After the toy run, the guard marker is gone, no keep-alive schedule remains (`list_scheduled_tasks`), and the thread is settled with `t3_thread_organize`. Worktrees are removed with `git worktree remove` (never `--force`), and the scratch repo is deleted with `cc-clean`. Record the PIDs of any process you start and stop only those. `cc-done` exits 0.
+- [ ] A launch with a harness that has no guard adapter in the routes stops at the ask and starts nothing. Paste the output.
+- [ ] `python3 -m pytest -q` is green.
+
+## Comments
+- 2026-12-03: owner said yes to Q–T (run-launch D1–D4). This ticket now waits only on its `Blocked by:` tickets.

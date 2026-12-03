@@ -39,3 +39,4 @@ Prose changes:
 - [ ] SKILL.md contains no `touch …autopilot-run` and no "remove that file". Every stop path of `/autopilot run` (the Stop rule and the turn bound) names `off <slug>`.
 - [ ] `test_skills.py`'s run-section assertions still pass. `python3 -m pytest -q` is green.
 - [ ] fable-prompt-engine's line "the run turns on autopilot's run guard itself" is still true. Don't edit that skill.
+- 2026-12-03: run-launch D2 is approved (no prompt file), so the guard's run id is launch's run id (repo folder name plus date), not the prompt slug.

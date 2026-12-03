@@ -41,7 +41,7 @@ Outside the flow: `/qa-only` and `/qa` test the running app by hand, and `/pstac
 | Command | Attended? | What it does |
 |---|---|---|
 | `help [question]` | yes | Names the command or pack skill that fits, like Pocock's `ask-matt`. |
-| `setup [repo]` | yes, once per repo | Installs missing packs once per machine, after one approval. Then it runs `setup-pstack`, `setup-matt-pocock-skills`, writes autopilot's `## Skill routing` block, builds `verify-<app>`, and opens a draft PR. |
+| `setup [repo]` | yes, once per repo | Installs missing required packs once per machine, after one approval. It offers pstack as optional and configures its model roles when installed. Then it runs `setup-matt-pocock-skills`, writes autopilot's `## Skill routing` block, builds `verify-<app>`, and opens a draft PR. |
 | `architecture [direction]` | yes | Pocock `improve-codebase-architecture` explores the code and writes its HTML report. Then the findings are filed: one parent issue plus one `needs-triage` sub-issue per candidate, with `Blocked by:` order and diagrams, for `triage` to pick up later. |
 | `triage [repo]` | yes | Pocock `triage` labels each issue. The `ready-for-agent` ones get grouped: a standalone issue builds alone, related issues go through `to-spec` and `to-tickets` so they get a build order, and big ones go to `plan`. `build` never takes raw issues. |
 | `plan [repo]` | yes (or `--auto-grill`) | `grill-with-docs` → UX (`/plan-design-review`, `/design-consultation`, `/design-shotgun` or `prototype`) → `codebase-design` + pstack red flags → `/plan-eng-review` → `to-spec` → `to-tickets`. |

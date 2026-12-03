@@ -151,6 +151,30 @@ def test_named_step_citations_resolve() -> None:
     assert count >= 10, f"Expected at least 10 named step citations, found {count}"
 
 
+def front_door_steps() -> tuple[str, str]:
+    engine = installed_skill("fable-prompt-engine")
+    if engine is None:
+        pytest.skip("fable-prompt-engine not installed")
+    door = engine.read_text().partition("## Autopilot front door")[2]
+    steps = dict(re.findall(r"(?m)^(\d)\. (.*)$", door.split("\n## ", 1)[0]))
+    return steps["1"], steps["2"]
+
+
+def test_front_door_cites_build_setup_check_instead_of_listing_it() -> None:
+    step1, _ = front_door_steps()
+
+    assert "build's **Setup check**" in step1
+    for item in ("## Agent skills", "<!-- autopilot", "CONTEXT.md"):
+        assert item not in step1, f"step 1 lists a setup-check item: {item}"
+
+
+def test_front_door_charter_step_has_no_sentence_fragment() -> None:
+    _, step2 = front_door_steps()
+
+    fragments = re.findall(r"[.!?] ([a-z][^.]{0,40})", step2)
+    assert not fragments, f"step 2 has sentence fragments: {fragments}"
+
+
 def test_step_references_use_names() -> None:
     plan_auto = section("plan").partition("### `plan --auto`")[2]
     sources = [
@@ -246,7 +270,6 @@ def test_citation_resolves_a_heading_with_an_optional_qualifier() -> None:
     assert check_citations(Path("fixture.md"), text) == 1
 
 
-@pytest.mark.xfail(strict=True, reason="routes has no help-table row until ticket 05 adds it")
 def test_every_subcommand_has_a_section_and_a_help_row() -> None:
     hint = re.search(r'(?m)^argument-hint: "(.*)"$', SKILL.read_text())
     assert hint is not None, "SKILL.md has no argument-hint"
@@ -256,6 +279,19 @@ def test_every_subcommand_has_a_section_and_a_help_row() -> None:
         section(cmd)
         if cmd != "help":
             assert any(f"`/autopilot {cmd}`" in cell for cell in rows), f"help table has no row for {cmd}"
+
+
+def test_help_table_defers_to_the_routing_block() -> None:
+    text = SKILL.read_text()
+    routing = text.split("## Skill routing\n", 1)[1].split("```", 1)[0]
+    lines = [x for x in routing.splitlines() if x.startswith("- ") and not x.startswith("- Not used")]
+    owned = {t.lstrip("/") for x in lines for t in re.findall(r"/?[\w:-]+", x)}
+    rows = [r.split("|")[-2] for r in section("help").splitlines() if r.startswith("| ")]
+    for cell in rows:
+        if "`/autopilot " in cell:
+            continue
+        skills = {t.lstrip("/") for t in re.findall(r"`(/?[\w:-]+)`", cell)}
+        assert not skills & owned, f"help row answers with a routed skill: {cell.strip()}"
 
 
 def named_pack_skills(text: str) -> set[str]:
@@ -339,7 +375,8 @@ def test_builders_escalate_and_can_be_overridden():
 
 def test_qa_routed_by_hand_and_waves_avoid_file_collisions():
     text = SKILL.read_text()
-    assert "/qa-only" in text.split("## `/autopilot setup`")[0]
+    routing = text.split("## Skill routing\n", 1)[1].split("```", 1)[0]
+    assert "/qa-only" in routing
     assert "/qa-only" not in section("build")
     assert "Collisions" in section("build")
 
@@ -414,3 +451,22 @@ def test_skill_flags_match_readme_options() -> None:
         f"only in SKILL.md: {sorted(skill_flags - readme_flags)}; "
         f"only in README.md: {sorted(readme_flags - skill_flags)}"
     )
+
+
+SKIP_RULE = "pstack isn't installed"
+
+
+def test_pstack_is_optional_with_one_skip_rule() -> None:
+    text = SKILL.read_text()
+    assert text.count(SKIP_RULE) == 1, "the pstack skip rule must be stated exactly once"
+    top = text.split("\n## `/autopilot help", 1)[0]
+    assert SKIP_RULE in top, "the skip rule belongs before ## /autopilot help"
+    rule = next(p for p in top.split("\n\n") if SKIP_RULE in p)
+    assert "skip" in rule and "report" in rule
+
+
+def test_setup_offers_pstack_as_optional() -> None:
+    text = SKILL.read_text()
+    setup = text.split("## `/autopilot setup`", 1)[1].split("\n## ", 1)[0]
+    pstack_lines = [l for l in setup.split("\n") if "pstack" in l.lower() and "optional" in l.lower()]
+    assert pstack_lines, "setup's pack check must offer pstack as optional"

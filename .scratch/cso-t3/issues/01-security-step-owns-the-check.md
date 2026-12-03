@@ -12,7 +12,7 @@ See the spec's "The module: build's Security step" and self-accepted answers 1â€
 
 Blocked by: None (can start immediately). If candidate 6 (`named-steps`) has landed, cite steps by its names. If candidate 2 (`ask-module`) has landed, the park entry uses its decision-list format.
 
-Status: ready-for-agent
+Status: resolved (merged to integration)
 
 Weight: Standard, because it is prose plus two small tests, though it changes what the merge gate accepts for auth and payments PRs.
 

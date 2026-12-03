@@ -519,10 +519,25 @@ def run_turn_steps() -> str:
 
 
 def test_run_keeps_a_turn_tally_that_stops_dispatch_at_n_minus_3() -> None:
-    each_turn = run_turn_steps()
-    assert "turn tally" in each_turn, "the lead keeps a running turn tally in its wave report"
-    assert "N minus 3" in each_turn or "N − 3" in each_turn, "it stops dispatching and writes the table at N minus 3"
-    assert "check-ins" in each_turn, "the tally counts background-task notices and check-ins"
+    report = next(l for l in run_turn_steps().splitlines() if l.startswith("5. **Report"))
+    assert "turn tally" in report, "the tally sits in the wave-report step"
+    assert "N minus 3" in report or "N − 3" in report, "it stops dispatching and writes the table at N minus 3"
+    assert "check-ins" in report, "the tally counts background-task notices and check-ins"
+    assert "**Launcher**" in report, "the Report step names the Launcher so 'about N' and (b) resolve"
+
+
+def test_run_launcher_branch_a_updates_the_parent_checklist() -> None:
+    a = run_launcher().partition("EITHER")[2].partition("OR (b)")[0]
+    assert "checklist is updated" in a
+
+
+def test_run_launcher_names_its_scope_by_checklist_not_in_scope_spec() -> None:
+    goal = run_launcher()
+    assert "in-scope spec" not in goal and "checklist" in goal
+
+
+def test_run_launcher_has_no_curly_apostrophe() -> None:
+    assert "\u2019" not in run_launcher()
 
 
 def test_turn_sizing_rule_is_stated_once() -> None:
@@ -533,7 +548,7 @@ def test_turn_sizing_rule_is_stated_once() -> None:
 
 def test_run_stop_reports_no_takeable_unit_as_an_early_stop() -> None:
     stop = next(l for l in run_turn_steps().splitlines() if l.startswith("6. **Stop**"))
-    assert "(b)" in stop or "early" in stop, "no unit takeable is an early stop under (b), not completion"
+    assert "(b)" in stop, "no unit takeable is an early stop under (b), not completion"
 
 
 def test_plan_maps_flows_before_grilling():
@@ -803,3 +818,18 @@ def test_make_heredoc_launcher_has_two_exits(tmp_path: Path) -> None:
                          capture_output=True, text=True, check=True)
     assert "EITHER" in res.stdout and "about 60 turns" in res.stdout
     assert "Stop after" not in res.stdout
+
+
+@pytest.mark.parametrize("doc", GOAL_TEMPLATE_DOCS)
+def test_engine_goal_templates_branch_a_updates_the_checklist(doc: str) -> None:
+    text = (engine_dir() / "references" / f"{doc}.md").read_text()
+    goals = [l.strip() for l in text.splitlines() if l.strip().startswith("/goal ")]
+    assert goals, f"{doc}.md has no /goal template line"
+    for g in goals:
+        a = g.partition("EITHER")[2].partition("OR (b)")[0]
+        assert "checklist is updated" in a, f"{doc}.md: branch (a) lacks 'checklist is updated': {g[:80]}"
+
+
+def test_engine_keeps_the_constraint_that_guards_rule() -> None:
+    text = (engine_dir() / "references" / "cli-goal-output.md").read_text()
+    assert "the constraint that guards it" in text and "no test file modified" in text

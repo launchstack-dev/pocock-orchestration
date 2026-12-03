@@ -16,7 +16,7 @@ review per PR everywhere, per ticket for Heavy only), this ticket instead amends
 ADR-0001 ¶4 and the T3 guide's per-ticket review lines, and leaves the Claude build
 as it is.
 
-Status: ready-for-agent
+Status: resolved
 
 Weight: Standard. It changes what the merge gate consumes and adds a review session per ticket on the Claude path, a token-cost change.
 

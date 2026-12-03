@@ -3,7 +3,7 @@
 **What to build:** the builder and TDD-worker split from ADR-0001 is stated once, in the role policy (`## Roles` after ticket 01), and both adapters follow it. For each agreed behaviour, the TDD worker writes one failing test at the ticket's seams and shows the expected failure; the builder then makes it pass and verifies green; repeat. That keeps Pocock `tdd`'s vertical slices (one test, one implementation), split across two sessions so the person writing a test never wrote the code it checks. The TDD worker gets its own route, which by default runs on a different harness from the builder.
 
 Blocked by: 02
-Status: ready-for-agent
+Status: resolved
 
 Weight: Standard. It changes who writes tests on every ticket in both adapters, and the owner's routes.
 

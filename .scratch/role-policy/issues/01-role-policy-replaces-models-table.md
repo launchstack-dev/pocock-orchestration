@@ -18,7 +18,7 @@ See the spec's "The module", "The seam" and "One model table" decisions.
 
 Blocked by: None (can start immediately). It assumes D0 and D3 as recommended (pending owner).
 
-Status: ready-for-agent
+Status: resolved
 
 Weight: Standard. It is prose and one test file with no runtime code, but it changes which model runs the merge-gating review on this machine (D3).
 

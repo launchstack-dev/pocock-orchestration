@@ -13,7 +13,7 @@ A thin sequencer. Each step calls one skill from a pack. Every rule here belongs
 
 **Calling skills.** gstack skills run through the Skill tool. Pocock and pstack skills are user-only (`disable-model-invocation`), so read their `SKILL.md` and follow it. That is Pocock's `chief-of-staff` pattern, and it is what pstack's Claude Code adapter prescribes.
 
-If pstack isn't installed, skip every `/pstack:` step and name each skipped step in a one-line note in the report.
+If pstack isn't installed, skip every `/pstack:` step and name each skipped step in a one-line note in the report. When `ketchup` is skipped, write the build report directly with the same items. Skip pstack's design red flags in plan's **Architecture** too.
 
 ```bash
 skill() { for d in ~/.claude/skills ~/.agents/skills ~/.claude/plugins/cache/*/pstack/*/skills; do [ -f "$d/$1/SKILL.md" ] && echo "$d/$1/SKILL.md" && return; done; echo "missing: $1" >&2; return 1; }
@@ -232,8 +232,6 @@ If the skill exists, check whether it is stale. Find the last commit that touche
    - **Re-slice first:** run `to-tickets` on the spec, so every ticket gets its edges, then continue.
    - **Build them as independent:** only if the user is sure no ticket depends on another.
 
-<!-- Build steps -->
-
 1. **Build.** Run Pocock `implement-spec`: each ticket goes through `tdd` in its own worktree, lands on one integration branch, gets `code-review` and one fixer pass, and ends up in a PR.
 2. **Design review** (UI tickets only). Run gstack `/design-review` in the gstack browser. Its fixes are committed, so it runs before the **Prove** step and the **Independent review** step.
 3. **Prove.** OFF by default (owner, 2026-11-04: too many tokens). Run it only when the user passes `--prove` or asks for it; otherwise say "Prove off" in the build report and go on to the **Independent review** step. When it runs, both halves run:
@@ -359,6 +357,6 @@ Record the weight and a one-line reason on each ready ticket.
 - **Heavy** covers changes to money, auth or the data model.
 - **Standard** covers all other work.
 
-Lite and Standard run the same build and merge gate. Heavy adds `codebase-design`'s DESIGN-IT-TWICE in plan's **Architecture** and `/pstack:interrogate` in build's **Independent review**. Interrogate reports findings without fixing them.
+Lite and Standard run the same build, including the **Independent review**, and the same merge gate. Heavy adds `codebase-design`'s DESIGN-IT-TWICE in plan's **Architecture** and `/pstack:interrogate` in build's **Independent review**. Interrogate reports findings without fixing them.
 
 **Simplicity wins.** pstack's "smallest change that fixes it" overrides gstack's "build the complete version".

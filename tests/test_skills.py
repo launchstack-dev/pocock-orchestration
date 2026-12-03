@@ -818,6 +818,8 @@ def test_make_heredoc_launcher_has_two_exits(tmp_path: Path) -> None:
                          capture_output=True, text=True, check=True)
     assert "EITHER" in res.stdout and "about 60 turns" in res.stdout
     assert "Stop after" not in res.stdout
+    assert "(a) x. The prompt file's checklist is updated. The last message shows a status table for the named items," in res.stdout
+    assert "each unfinished named item's current state" in res.stdout
 
 
 @pytest.mark.parametrize("doc", GOAL_TEMPLATE_DOCS)

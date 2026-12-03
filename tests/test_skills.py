@@ -1448,3 +1448,9 @@ def test_run_guard_is_driven_by_on_off_and_status() -> None:
     guard_step = section("setup").split("**Run guard, once per machine.**", 1)[1].split("\n   - Re-check", 1)[0]
     assert "status claude" in guard_step, "setup's Run guard step must check status claude"
     assert re.search(r"status[^\n]*each selected harness", T3_GUIDE.read_text()), "T3.md must say to run status for each selected harness"
+
+
+def test_setup_guard_step_adds_the_codex_hook_in_the_same_ask() -> None:
+    step = section("setup").split("**Run guard, once per machine.**", 1)[1].split("\n   - Re-check", 1)[0]
+    assert "hooks.json" in step and "codex" in step.lower(), "setup's Run guard step must show and add the Codex hooks.json entry"
+    assert "status codex" in step, "setup's Run guard step must check status codex"

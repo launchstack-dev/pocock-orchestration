@@ -41,17 +41,26 @@ detail="run: ${run:-unknown}, started: ${started:-unknown}"
 recovery='Cannot read run ownership'
 [[ -z $clear ]] || printf -v recovery 'To clear it, run:\n%q off %q' "$0" "$clear"
 
+registered() {
+  local file
+  case "$1" in
+    claude) file="$HOME/.claude/settings.json";;
+    codex) file="${CODEX_HOME:-$HOME/.codex}/hooks.json";;
+    *) return 1;;
+  esac
+  jq -e 'any(.hooks.PreToolUse[]?;
+    (.matcher // "") as $matcher |
+    ($matcher == "" or $matcher == "*" or ("Bash" | test("^(" + $matcher + ")$"))) and
+    any(.hooks[]?; .type == "command" and
+      (.command | strings | test("^([[:space:]]*)([\u0027\"]?)([^[:space:]]*/)?run-guard\\.sh[\u0027\"]?[[:space:]]*$"))))' \
+    "$file" >/dev/null 2>&1
+}
 case ${1:-} in
   status)
     if exists; then printf '%s\n' "$detail"; else echo 'run: none'; fi
     missing=0
     for harness in "${@:2}"; do
-      if [[ $harness == claude ]] && jq -e 'any(.hooks.PreToolUse[]?;
-        (.matcher // "") as $matcher |
-        ($matcher == "" or $matcher == "*" or ("Bash" | test("^(" + $matcher + ")$"))) and
-        any(.hooks[]?; .type == "command" and
-          (.command | strings | test("^([[:space:]]*)([\u0027\"]?)([^[:space:]]*/)?run-guard\\.sh[\u0027\"]?[[:space:]]*$"))))' \
-        "$HOME/.claude/settings.json" >/dev/null 2>&1; then
+      if registered "$harness"; then
         printf '%s: registered\n' "$harness"
       else
         printf '%s: missing\n' "$harness"

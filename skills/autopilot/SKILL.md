@@ -57,8 +57,12 @@ Each pack writes its own config into a repo. gstack's write collides with autopi
      - **Pocock:** `npx skills@latest add mattpocock/skills -g -y`, plus `-s implement-spec`.
    - **pstack (optional).** If `skill blast-radius` fails, offer to install pstack with `claude plugin marketplace add cursor/plugins && claude plugin install pstack@cursor-plugins`. It adds about 4.8k tokens to every session.
    - **If pstack is installed and `~/.claude/rules/pstack-models.md` is missing,** choose a model and budget per role by following `setup-pstack`'s **Detect available models** through `setup-pstack`'s **Confirm**. Recommend the `medium — high reasoning` budget. The default, `large`, runs every pstack judge at xhigh, which makes `blast-radius` in build's **Prove** slow and costly for little gain. Skip its verification offers, `setup-pstack`'s **Offer a verification skill** and `setup-pstack`'s **Offer a formal verification skill**. With `--prove`, the **Verify skill** step below calls `/autopilot verify`.
-   - **Run guard, once per machine.** Run `~/.claude/skills/autopilot/bin/run-guard.sh status claude`. If it exits nonzero, show the user the hook entry and the deny rules below and ask: Register the run guard and deny rules? (recommended: yes: they enforce the run's hard stops). On yes, add them with the `update-config` skill. The hook only acts in a repo where `/autopilot run` is active, so interactive deploys elsewhere still work. The deny rules below are an always-on subset of the guard’s `force-push` and `push-to-main` categories.
-     - PreToolUse hook, matcher `Bash`, command `~/.claude/skills/autopilot/bin/run-guard.sh`
+   - **Run guard, once per machine.** Run `~/.claude/skills/autopilot/bin/run-guard.sh status claude codex`. If it exits nonzero, show both hook entries and the deny rules below and ask: Register the run guard and deny rules? (recommended: yes: they enforce the run's hard stops). On yes, merge them into the two files, using `update-config` for Claude. The hooks act only where `/autopilot run` is active. The Claude deny rules are an always-on subset of the guard’s `force-push` and `push-to-main` categories.
+     - Claude `~/.claude/settings.json` PreToolUse hook, matcher `Bash`, command `~/.claude/skills/autopilot/bin/run-guard.sh`
+     - Codex `${CODEX_HOME:-$HOME/.codex}/hooks.json` (default `~/.codex/hooks.json`). Append the entry to `hooks.PreToolUse`. Use `run-guard.sh status codex` to check this file alone.
+       ```json
+       {"hooks":{"PreToolUse":[{"matcher":"^Bash$","hooks":[{"type":"command","command":"~/.claude/skills/autopilot/bin/run-guard.sh"}]}]}}
+       ```
      - `permissions.deny`: `Bash(git push --force *)`, `Bash(git push -f *)`, `Bash(git push origin main *)`, `Bash(git push origin main)`
    - Re-check the required packs with `skill` before going on.
 

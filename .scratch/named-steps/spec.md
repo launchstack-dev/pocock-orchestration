@@ -218,4 +218,6 @@ The owner accepted every recommended answer on this spec's decision list. Items 
 | PR #7 | independent review | claude sonnet-5-5 high | 1 | f553f41...063810f | pr7-independent-review-r1 | pr7-independent-review-r1 (T3) | 063810f | changes requested (4 findings) |
 | PR #7 | arbiter | claude opus | 1 | 063810f | native Agent | ad9299a5d31748a87 | | continue (fixer round 2/5): fix 1–4; spec's disposition table governs over ticket 04's prose; reject per-step skip notes and 'pins exact words'; defer regex/citation-list cleanup to review-debt |
 | PR #7 fix 2 | TDD worker | claude sonnet (run override) | 2 | ad515d0 | native Agent | ad05a0e89bb4b38c7 | f15d0f2 | dropped 4 asserts + 1 test per disposition table; 7 red as intended |
-| PR #7 fix 2 | builder | codex gpt-6.2-sol medium | 2 | f15d0f2 | pr7-fix2-build-r1 | pr7-fix2-build-r1 (T3) | | running |
+| PR #7 fix 2 | builder | codex gpt-6.2-sol medium | 2 | f15d0f2 | pr7-fix2-build-r1 | pr7-fix2-build-r1 (T3) | none | stopped: README row selector couldn't match the requested label (test bug) |
+| PR #7 fix 2 | TDD worker | claude sonnet (run override) | 2 | f15d0f2 | native Agent | ac9ce312b16604773 | 5402cb2 | selector fixed; same 7 red |
+| PR #7 fix 2 | builder | codex gpt-6.2-sol medium | 2 | 5402cb2 | pr7-fix2-build-r2 | pr7-fix2-build-r2 (T3) | | running |

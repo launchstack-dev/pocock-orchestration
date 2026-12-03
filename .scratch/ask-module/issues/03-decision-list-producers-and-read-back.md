@@ -1,6 +1,6 @@
 # 03: Every decision-list producer uses the one format, and runs read replies each turn
 
-Status: ready-for-agent
+Status: resolved (merged to integration)
 Blocked by: 01
 Weight: Standard. It changes the run's state reading (Reload state) and one line of run-guard.sh's message, but not its patterns or exit codes.
 

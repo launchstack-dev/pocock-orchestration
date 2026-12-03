@@ -1,6 +1,6 @@
 # 04: The arbiter is one interface with six callers
 
-Status: ready-for-agent
+Status: resolved (merged to integration)
 Blocked by: 01
 Weight: Standard. It redefines a glossary term and the arbiter's input and output at six call sites. No money, auth or data model.
 
@@ -30,3 +30,7 @@ Weight: Standard. It redefines a glossary term and the arbiter's input and outpu
 - [ ] GLOSSARY.md's Arbiter entry matches the interface. ADR-0002 exists and doesn't contradict ADR-0001.
 - [ ] The Models table is untouched. If candidate 1 has landed, its arbiter row is checked to still cover every caller.
 - [ ] New test: one arbiter definition, and the build, plan and run sections each mention the arbiter. `python3 -m pytest -q` passes.
+
+## Comments
+
+- 2026-12-03 orchestrator: `## Models` became `## Roles` (role-policy) before this was built, so the "Models table untouched" check reads "the Roles seed row's arbiter route covers every caller" (it does: Planner, heavy-review, arbiter). ADR-0002 was taken, so the ADR is `docs/adr/0003-the-arbiter-is-one-interface.md`.

@@ -29,7 +29,7 @@ A fresh agent that receives a question, options with one recommended, and eviden
 The one rule for putting a question to whoever answers it. Attended, that is the user via AskUserQuestion. Unattended, it is the charter's Autonomy tier. Every ask carries a recommended answer.
 
 **Attended / Unattended**  
-Whether a user started this command and is answering. Unattended is `/autopilot run`, `plan --auto`, `--auto-grill`, or a brief that says so.
+Whether a user started this command and is answering. Unattended is `/autopilot run`, `plan --auto`, `--auto-grill`, `/autopilot build` after its preflight checks, or a brief that says so.
 
 **Autonomy tier**  
 `agent`, `panel`, `returned` or `human`, the charter line that answers an unattended ask.

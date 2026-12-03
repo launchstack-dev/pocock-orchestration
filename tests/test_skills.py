@@ -1340,3 +1340,10 @@ def test_own_rules_lists_name_ask_in_place_of_arbiter_and_panel() -> None:
     for text, where in ((intro, "SKILL.md"), (bullet, "CLAUDE.md")):
         assert "the **arbiter**, " not in text and "the arbiter (build fix loop" not in text, f"{where} still lists the arbiter separately"
         assert "**charter** and **panel**" not in text and "the charter and panel (" not in text, f"{where} still lists charter and panel separately"
+
+
+# PR #11 recheck: the no-charter default must cover every unattended question, not one case.
+def test_ask_no_charter_default_covers_every_unattended_question() -> None:
+    ask = ask_section()
+    assert re.search(r"[Ww]ith no charter, every unattended question[^.]*`human`", ask), "Ask: with no charter, every unattended question is human"
+    assert "every such question" not in ask, "Ask: 'such' narrows the no-charter default to one case"

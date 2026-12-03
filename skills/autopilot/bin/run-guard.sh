@@ -27,9 +27,6 @@ if [[ ${1:-} == on || ${1:-} == off ]]; then
   [[ $# == 2 && -n $2 && $2 != *[$'\t\n\r']* && -n $common ]] || {
     echo "Usage inside a Git repository: $0 $1 <run id>" >&2; exit 1;
   }
-  # The shell retains fd 9 and its advisory lock until exit.
-  exec 9>>"$marker.lock" || exit 1
-  perl -e 'flock(STDIN, 2) or die "Cannot lock run marker: $!\n"' <&9 || exit 1
 fi
 
 run= started= clear=

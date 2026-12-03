@@ -213,3 +213,9 @@ The owner accepted every recommended answer on this spec's decision list. Items 
 | 01 b1 | builder | codex gpt-6.2-sol medium | 1 | 807b1e2 | verify-lifecycle-01-b1-build-r1 (T3) | 297eaab | green, 110 passed, tests/ untouched |
 | 01 b2 | TDD worker | claude sonnet | 1 | 297eaab | native Agent | 8ffc5e3 | 1 red as intended |
 | 01 b2 | builder | codex gpt-6.2-sol medium | 1 | 8ffc5e3 | verify-lifecycle-01-b2-build-r1 (T3) | ae9ab8f | merged, 112 passed, tests/ untouched |
+| 02 b1 | TDD worker | claude sonnet | 1 | a1b958e | native Agent | d22b19c | 4 red as intended |
+| 02 b1 | builder | codex gpt-6.2-sol medium | 1 | d22b19c | verify-lifecycle-02-b1-build-r1 (T3) | 6070157 | green, 115 passed, tests/ untouched |
+| 02 b2 | TDD worker | claude sonnet | 1 | 6070157 | native Agent | 7d5c189 | 1 red as intended |
+| 02 b2 | builder | codex gpt-6.2-sol medium | 1 | 7d5c189 | verify-lifecycle-02-b2-build-r1 (T3) | 4707391 | green, 116 passed, tests/ untouched |
+| 02 b3 | TDD worker | claude sonnet | 1 | 4707391 | native Agent | ba69bf8 | 3 red as intended |
+| 02 b3 | builder | codex gpt-6.2-sol medium | 1 | ba69bf8 | verify-lifecycle-02-b3-build-r1 (T3) | 914da96 | merged, 119 passed, tests/ untouched |

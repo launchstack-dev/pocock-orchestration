@@ -15,7 +15,7 @@ Every step calls a skill from one of those packs. Autopilot adds only three rule
 /autopilot triage    # sort raw issues into ready work, with a build order
 /autopilot plan      # design a feature and turn it into tickets
 /autopilot build     # unattended: build, review, merge (add --prove for runtime proof)
-/autopilot harden    # refresh the proof map, turn repeat mistakes into checks
+/autopilot harden    # reflect on repeat mistakes and propose checks
 /autopilot help      # which command or skill fits your situation
 ```
 
@@ -41,13 +41,13 @@ Outside the flow: `/qa-only` and `/qa` test the running app by hand, and `/pstac
 | Command | Attended? | What it does |
 |---|---|---|
 | `help [question]` | yes | Names the command or pack skill that fits, like Pocock's `ask-matt`. |
-| `setup [repo]` | yes, once per repo | Installs missing required packs once per machine, after one approval. It offers pstack as optional and configures its model roles when installed. Then it runs `setup-matt-pocock-skills`, writes autopilot's `## Skill routing` block, builds `verify-<app>`, and opens a draft PR. |
+| `setup [repo]` | yes, once per repo | Installs missing required packs once per machine, after one approval. It offers pstack as optional and configures its model roles when installed. Then it runs `setup-matt-pocock-skills`, writes autopilot's `## Skill routing` block, and opens a draft PR. When setup is given `--prove`, it runs `/autopilot verify` on the setup branch before opening the PR. |
 | `architecture [direction]` | yes | Pocock `improve-codebase-architecture` explores the code and writes its HTML report. Then the findings are filed: one parent issue plus one `needs-triage` sub-issue per candidate, with `Blocked by:` order and diagrams, for `triage` to pick up later. |
 | `triage [repo]` | yes | Pocock `triage` labels each issue. The `ready-for-agent` ones get grouped: a standalone issue builds alone, related issues go through `to-spec` and `to-tickets` so they get a build order, and big ones go to `plan`. `build` never takes raw issues. |
 | `plan [repo]` | yes (or `--auto-grill`) | `grill-with-docs` → UX (`/plan-design-review`, `/design-consultation`, `/design-shotgun` or `prototype`) → `codebase-design` + pstack red flags → `/plan-eng-review` → `to-spec` → `to-tickets`. |
-| `build [repo]` | no | Setup check → ticket-graph check → `implement-spec` → `/design-review` (UI) → Prove (**off by default**; `--prove` (needs pstack) adds `verify-<app>` + `blast-radius`) → independent `claude -p` review → `/cso` when risky → arbiter → merge gate → report. |
-| `verify [repo]` | yes | Builds the repo's verify skill if it is missing, and refreshes it if it exists. |
-| `harden` | yes | `maintain-verification-skill` → `reflect` → `correct`. |
+| `build [repo]` | no | Setup check → call `/autopilot verify` first when build is given `--prove` (needs pstack) → ticket-graph check → `implement-spec` → `/design-review` (UI) → Prove (**off by default**; `--prove` adds `verify-<app>` + `blast-radius`) → independent `claude -p` review → `/cso` when risky → arbiter → merge gate → report. |
+| `verify [repo]` | yes | Creates the repo's verify skill if it is missing and refreshes it if stale. When called directly, it refreshes existing skills regardless of age. `build` calls it with `--prove`. |
+| `harden` | yes | Runs `reflect` and `correct` to propose types, lint rules, or tests for repeat mistakes. |
 
 Options for the commands above
 
@@ -85,12 +85,11 @@ Each pack writes config into a repo. gstack offers its own `## Skill routing` bl
 
 ## Proof (the verify skill)
 
-Each repo gets a pstack verification skill, `.claude/skills/verify-<app>/`, plus a feature map. Agents use it to drive the real app and capture evidence.
+Prove uses a repo-specific pstack verification skill, `.claude/skills/verify-<app>/`, and its feature map to drive the real app and capture evidence.
 
 Prove is **off by default**, because it costs a lot of tokens. Add `--prove` to a build to turn it on.
 
-- **Created** by `setup --prove` or `verify`. With `--prove`, `build` creates it first if it's still missing, never part-way through a run.
-- **Refreshed** by `harden` or `verify`. `build` also offers a refresh up front when the skill is 3+ days or 10+ commits stale.
+- **Owned by `/autopilot verify`.** Setup and build call it with `--prove`. It creates a missing skill with `/pstack:create-verification-skill` and uses `/pstack:maintain-verification-skill` to refresh it when the last commit touching its directory is 3+ days or 10+ commits stale, or when the skill has never been committed. The commit count is relative to the base HEAD.
 - **Runs** in build's **Prove** with `--prove`, alongside `blast-radius`. It runs against local dev only.
 
 ## Installing

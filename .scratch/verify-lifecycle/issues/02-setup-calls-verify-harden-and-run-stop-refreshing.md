@@ -39,3 +39,4 @@ decision 1 = c: harden step 11 becomes "if the repo has a verify skill, run
 ## Comments
 
 - 2026-12-03: owner accepted every recommended decision (A–P in the planning thread); this ticket waits only on its `Blocked by:` tickets now.
+- 2026-12-03: Completed behaviours 1–3. Setup delegates to `/autopilot verify` under `--prove`, and harden and run leave refreshes to verify. The README reflects that ownership. The glossary defines Verify skill and Stale, and ADR-0002 records the decision to maintain the skill only for Prove.

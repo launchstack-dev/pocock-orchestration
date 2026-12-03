@@ -8,10 +8,11 @@ from typing import Final
 
 import pytest
 
-SKILL = Path(__file__).resolve().parents[1] / "skills" / "autopilot" / "SKILL.md"
+ROOT = Path(__file__).resolve().parents[1]
+SKILL = ROOT / "skills" / "autopilot" / "SKILL.md"
 T3_GUIDE = SKILL.with_name("T3.md")
-README = SKILL.parents[2] / "README.md"
-CLAUDE = SKILL.parents[2] / "CLAUDE.md"
+README = ROOT / "README.md"
+CLAUDE = ROOT / "CLAUDE.md"
 HOME = Path.home()
 ROOTS = [HOME / ".claude/skills", HOME / ".agents/skills"]
 # The installed plugin, not the marketplace clone (Cursor-flavoured source).
@@ -84,14 +85,73 @@ def test_build_checks_run_before_build_in_order() -> None:
     assert 0 <= setup < verify < graph < start, f"Expected step order: {names}"
 
 
-def test_verify_map_refresh_only_up_front_or_in_harden():
+THRESHOLDS = ("3 or more days", "10 or more commits")
+
+
+def test_verify_section_holds_the_staleness_rule_once() -> None:
+    verify = section("verify")
+    text = SKILL.read_text()
+    for threshold in THRESHOLDS:
+        assert threshold in verify, f"verify must state the staleness rule: {threshold}"
+        assert text.count(threshold) == 1, f"{threshold!r} must appear only in verify"
+
+
+def test_build_leaves_the_verify_lifecycle_to_verify() -> None:
     build = section("build")
-    start = step(build, "Build")
-    preflight, after_start = build[:start], build[start:]
-    harden = section("harden")
-    assert "maintain-verification-skill" not in after_start, "maintain runs mid-build"
-    assert "stale" in preflight.lower(), "build must offer a stale-map refresh up front"
-    assert "maintain-verification-skill" in harden
+    check = build[step(build, "Verify-skill check") : step(build, "Ticket-graph check")]
+    assert "/autopilot verify" in check, "build's Verify-skill check must call /autopilot verify"
+
+
+def test_verify_section_owns_creation_commit_and_regression_rules() -> None:
+    verify = section("verify")
+    for name in ("/pstack:create-verification-skill", "/pstack:maintain-verification-skill"):
+        assert name in verify, f"verify must name {name}"
+    assert "caller" in verify and "draft PR" in verify, "verify must state the commit rule"
+    assert "regression" in verify and "never patched" in verify, "regressions are reported, not patched"
+
+
+def readme_row(name: str) -> str:
+    return next(x for x in README.read_text().splitlines() if x.startswith(f"| `{name} "))
+
+
+def test_readme_says_build_calls_verify() -> None:
+    build, verify = readme_row("build"), readme_row("verify")
+    assert "verify" in build.replace("`verify-<app>`", ""), "README build row must name verify"
+    assert "build" in verify and "--prove" in verify, "README verify row must say build calls it with --prove"
+    proof = README.read_text().split("## Proof")[1].split("\n## ")[0]
+    assert "build" in proof and "/autopilot verify" in proof, "Proof section must say build calls /autopilot verify"
+
+
+def test_readme_staleness_rule_appears_once_in_the_verify_part() -> None:
+    text = README.read_text()
+    days = re.findall(r"3\+ days|3 or more days", text)
+    commits = re.findall(r"10\+ commits|10 or more commits", text)
+    assert len(days) == 1 and len(commits) == 1, "README must state the staleness rule exactly once"
+    proof = text.split("## Proof")[1].split("\n## ")[0]
+    assert re.search(r"3\+ days|3 or more days", proof) and re.search(r"10\+ commits|10 or more commits", proof), "both thresholds must sit in README's Proof section"
+    assert not re.search(r"3\+ days|10\+ commits|or more", readme_row("build")), "build row must not hold the rule"
+
+
+def test_readme_leaves_the_verify_skill_to_verify() -> None:
+    text = README.read_text()
+    owned = ("proof map", "verify map", "maintain-verification", "create-verification")
+    harden_line = next(x for x in text.splitlines() if x.lstrip().startswith("/autopilot harden"))
+    for where, line in (("quick-start harden line", harden_line), ("harden row", next(x for x in text.splitlines() if x.startswith("| `harden`")))):
+        assert not any(t in line.lower() for t in owned), f"{where} must not claim harden refreshes the verify skill"
+
+
+def test_readme_setup_row_routes_through_verify_with_prove() -> None:
+    setup = readme_row("setup")
+    assert "verify" in setup.replace("`verify-<app>`", "") and "--prove" in setup, "setup row must say it routes through verify with --prove"
+    assert not re.search(r"\bbuilds?\b", setup), "setup row must not say setup builds the verify skill itself"
+
+
+def test_readme_names_the_verification_skills_only_in_proof() -> None:
+    text = README.read_text()
+    head, _, rest = text.partition("## Proof")
+    outside = head + rest.partition("\n## ")[2]
+    for name in ("create-verification-skill", "maintain-verification-skill"):
+        assert name not in outside, f"README must name {name} only in the Proof section"
 
 
 def test_routing_names_one_owner_per_job():
@@ -207,7 +267,7 @@ def test_step_references_use_names() -> None:
             {("plan", name) for name in ("Flows", "Decide", "UX", "Architecture", "Spec and slice")},
         ),
         ("build", section("build"), {("plan", "Architecture")}),
-        ("run", section("run"), {("charter", "Draft"), ("harden", "Verify map")}),
+        ("run", section("run"), {("charter", "Draft"), ("harden", "Reflect and correct")}),
         (T3_GUIDE.name, T3_GUIDE.read_text(), {("run", "Stop")}),
         (README.name, README.read_text(), {("setup", "Packs")}),
     ]
@@ -224,9 +284,27 @@ def test_step_references_use_names() -> None:
 
 def test_harden_steps_have_names() -> None:
     harden = section("harden")
-    assert 0 <= step(harden, "Verify map") < step(harden, "Reflect and correct"), (
-        "Harden must declare Verify map before Reflect and correct"
-    )
+    assert step(harden, "Reflect and correct") >= 0, "Harden must name its Reflect and correct step"
+    assert step(harden, "Verify map") < 0, "Harden must not have a Verify map step; verify owns it"
+
+
+def test_only_verify_names_the_pstack_verification_skills() -> None:
+    text = SKILL.read_text()
+    outside = text.replace(section("verify"), "")
+    for name in ("create-verification-skill", "maintain-verification-skill"):
+        assert name not in outside, f"{name} must appear only in the verify section"
+
+
+def test_setup_calls_verify_for_the_verify_skill() -> None:
+    setup = section("setup")
+    verify_step = setup[step(setup, "Verify skill") : step(setup, "Commit and push")]
+    assert "/autopilot verify" in verify_step, "setup's Verify skill step must call /autopilot verify"
+
+
+def test_harden_and_run_leave_the_verify_map_to_verify() -> None:
+    for name in ("harden", "run"):
+        body = section(name)
+        assert "verify map" not in body.lower(), f"{name} must not mention the verify map"
 
 
 def test_no_bare_step_numbers() -> None:
@@ -547,3 +625,79 @@ def test_readme_setup_sentence_names_pstack_optional() -> None:
     readme = README.read_text()
     sentence = next(p for p in readme.split("\n\n") if p.startswith("For Claude, run `/autopilot setup`"))
     assert "optional" in sentence.lower()
+
+
+def glossary_entry(term: str) -> str:
+    text = (ROOT / "GLOSSARY.md").read_text()
+    return text.split(f"**{term}**")[1].split("\n**")[0]
+
+
+def test_glossary_defines_verify_skill_with_owner_and_reader() -> None:
+    entry = glossary_entry("Verify skill")
+    assert "/autopilot verify" in entry, "Verify skill entry must name /autopilot verify as owner"
+    assert "Prove" in entry, "Verify skill entry must name Prove as its reader"
+
+
+def test_glossary_defines_stale_with_thresholds() -> None:
+    entry = glossary_entry("Stale")
+    for threshold in THRESHOLDS:
+        assert threshold in entry, f"Stale entry must state {threshold}"
+
+
+def test_adr_0002_records_the_verify_skill_decision() -> None:
+    files = glob.glob(str(ROOT / "docs/adr/0002-*.md"))
+    assert len(files) == 1, f"expected exactly one docs/adr/0002-*.md, found {files}"
+    text = Path(files[0]).read_text()
+    for token in ("/autopilot verify", "harden", "--prove", "refresh"):
+        assert token in text, f"ADR-0002 must mention {token}"
+
+
+def test_no_proof_or_verify_map_in_skill_files() -> None:
+    for path in (SKILL, T3_GUIDE, README):
+        text = path.read_text().lower()
+        for term in ("proof map", "verify map"):
+            assert term not in text, f"{path.name} must not use {term!r}; GLOSSARY says avoid it"
+
+
+def test_verify_section_states_trigger_scope_and_staleness_measure() -> None:
+    verify = section("verify")
+    for token in ("missing or stale", "local dev", "git log", "git rev-list"):
+        assert token in verify, f"verify section must state: {token}"
+
+
+def test_glossary_stale_covers_never_committed_and_base() -> None:
+    entry = glossary_entry("Stale").lower()
+    for token in ("never", "base"):
+        assert token in entry, f"Stale entry must cover: {token}"
+
+
+def test_verify_section_states_the_lifecycle() -> None:
+    verify = section("verify")
+    for token in ("check each one", "never been committed", "stops before any work", "goes on", "Autopilot's own"):
+        assert token in verify, f"/autopilot verify must say {token!r}"
+    assert re.search(r"git log[^`]*%c[rdt]", verify), "/autopilot verify must give the git log command for the commit's age"
+
+
+def test_build_report_lists_ended_blocked() -> None:
+    build = section("build")
+    report = build.split("**Report** with `/pstack:ketchup`", 1)[1]
+    assert "ended blocked" in report, "build's Report list must include runs that ended blocked"
+
+
+def test_build_prove_step_does_not_run_harden() -> None:
+    build = section("build")
+    prove = build[step(build, "Prove"):step(build, "Independent review")]
+    assert prove.strip() and "harden" not in prove, "build's Prove step must not mention harden"
+
+
+def test_plan_commit_bullet_does_not_name_the_verify_skill() -> None:
+    plan = SKILL.read_text().split("### `plan --auto`", 1)[1].split("\n## ", 1)[0]
+    bullet = next(x for x in plan.splitlines() if x.startswith("- **Commit the plan's files.**"))
+    assert "verify skill" not in bullet, "plan's commit bullet must not mention the verify skill"
+
+
+def test_own_rules_lists_name_the_staleness_rule() -> None:
+    opening = SKILL.read_text().split("# Autopilot", 1)[1].split("\n\n", 2)[1]
+    assert "staleness rule" in opening, "SKILL.md's own-rules paragraph must name the staleness rule"
+    bullet = CLAUDE.read_text().split("- Add a rule to `SKILL.md` only when", 1)[1].split("\n- ", 1)[0]
+    assert "staleness rule" in bullet, "CLAUDE.md's own-rules bullet must name the staleness rule"

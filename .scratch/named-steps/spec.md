@@ -210,4 +210,4 @@ The owner accepted every recommended answer on this spec's decision list. Items 
 | 05 b2 | TDD worker | claude sonnet (run override) | 1 | f4c1d31 | native Agent | ae48ee53c013e4e64 | 396afa3 | 2 red as intended |
 | 05 b2 | builder | codex gpt-6.2-sol medium | 1 | 396afa3 | named-steps-05-b2-build-r1 | named-steps-05-b2-build-r1 (T3) | e77fc4f | green, 95 passed, tests/ untouched; engine diff in ticket |
 | 05 b3 | TDD worker | claude sonnet (run override) | 1 | e77fc4f | native Agent | a6cb42793e584178c | ae50c22 | 2 red as intended |
-| 05 b3 | builder | codex gpt-6.2-sol medium | 1 | ae50c22 | named-steps-05-b3-build-r1 | named-steps-05-b3-build-r1 (T3) | | running |
+| 05 b3 | builder | codex gpt-6.2-sol medium | 1 | ae50c22 | named-steps-05-b3-build-r1 | named-steps-05-b3-build-r1 (T3) | 0d28e68 | merged, 97 passed, tests/ untouched |

@@ -204,21 +204,9 @@ Set `GSTACK_SESSION_KIND=spawned`. Keep a decision trail with `/pstack:show-me-y
 
 If any check fails, ask once with AskUserQuestion before any work: "**`<repo>` isn't set up for autopilot. Run setup now, then continue the build?**" Recommend yes. On yes, run every **`/autopilot setup`** step yourself, then go on with this build. On no, stop.
 
-**Verify-skill check.** Run this check and the stale check below only with `--prove`. Prove is off by default, so without the flag, build never creates or refreshes `verify-<app>`. Building the verify skill starts and stops the app's dev processes, so it happens here, before any build work is running. It must never happen part-way through a run.
-1. If `skill blast-radius` fails, stop the run before any build work: `--prove` needs pstack.
-2. Look for a `verify-*` skill under the repo's `.claude/skills/` or `.cursor/skills/`. A skill pstack made under Cursor counts.
-3. If there is none:
-   - Make this the first thing the user sees: "**`<repo>` has no verification skill. Building `verify-<app>` now with `/pstack:create-verification-skill` (local dev only), before the build starts.**"
-   - Also send it as a push notification when the session can.
-4. Build it against the base branch with `/pstack:create-verification-skill`. That skill proves itself end to end once and cleans up only what it started.
-5. Create the integration branch now, and commit the skill there as its first commit, so the independent review sees it. `implement-spec` then uses that branch instead of creating its own.
-6. If it cannot be built (no dev environment, a missing secret), stop the run before any build work, and tell the user what is missing.
-
-If the skill exists, check whether it is stale. Find the last commit that touched it (`git log -1 --format='%h %cr' -- '<skill dir>'`), then count the commits since (`git rev-list --count <that>..HEAD`).
-- **Stale** means 3 or more days old, or 10 or more commits behind. When it is stale, ask the user once, before the build goes unattended. Recommend the refresh, because a stale map proves against screens that may have changed:
-  - **Refresh first.** Run `/pstack:maintain-verification-skill` now. Instead of its own PR, its corrections go in as the first commit of the integration branch.
-  - **Build with the current map.**
-- If there is no answer, build with the current map and note it in the report.
+**Verify-skill check.** Run only with `--prove`.
+If `skill blast-radius` fails, stop the run before any build work: `--prove` needs pstack.
+Check out or create the spec's integration branch and run `/autopilot verify` there before any build work. The verify commit lands before any ticket lands. Pass that branch to `implement-spec`.
 
 **Ticket-graph check.** `implement-spec` runs every ticket on its frontier at once. A ticket with no blocking edges is on the frontier, so a backlog without edges gets built all in parallel, in no order.
 1. **Find the work.** `build` takes exactly one of:
@@ -276,9 +264,14 @@ Then run `gh pr merge <n> --squash --match-head-commit <sha>`. Deploys stay with
 - decisions waiting on the user;
 - hard stops hit.
 
-## `/autopilot verify` — attended
+## `/autopilot verify` — attended, or called by setup and build with `--prove`
 
-Run the verify-skill work on its own, between builds. If there is no `verify-*` skill under `.claude/skills/` or `.cursor/skills/`, build one with `/pstack:create-verification-skill`. Otherwise refresh it with `/pstack:maintain-verification-skill`. Either way, commit the result on a branch and push it as a draft PR.
+Owns the verify skill. Only Prove uses it. Run only before work starts because it starts and stops the app's dev processes.
+Look for `verify-*` skills under the repo's `.claude/skills/` or `.cursor/skills/` and check each one.
+- **Missing.** First announce that the repo has no verify skill and you're building one, with a push notification when possible. Build against the base branch with `/pstack:create-verification-skill`. If creation fails, the caller stops before any work and names what is missing.
+- **Refresh.** A skill is stale if the last commit touching its directory is 3 or more days old or 10 or more commits behind the base HEAD, or if the skill has never been committed. Refresh stale skills with `/pstack:maintain-verification-skill`. When called directly, refresh each existing skill regardless of age.
+- **Refresh results.** If blocked, keep the current skill and report the blocker. Any product regression is reported to the user and never patched into the skill.
+- **Commit.** Commit changes on the caller's branch. When called directly, use a separate branch, push it, and open a draft PR.
 
 ## `/autopilot harden` — attended
 

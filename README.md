@@ -45,8 +45,8 @@ Outside the flow: `/qa-only` and `/qa` test the running app by hand, and `/pstac
 | `architecture [direction]` | yes | Pocock `improve-codebase-architecture` explores the code and writes its HTML report. Then the findings are filed: one parent issue plus one `needs-triage` sub-issue per candidate, with `Blocked by:` order and diagrams, for `triage` to pick up later. |
 | `triage [repo]` | yes | Pocock `triage` labels each issue. The `ready-for-agent` ones get grouped: a standalone issue builds alone, related issues go through `to-spec` and `to-tickets` so they get a build order, and big ones go to `plan`. `build` never takes raw issues. |
 | `plan [repo]` | yes (or `--auto-grill`) | `grill-with-docs` → UX (`/plan-design-review`, `/design-consultation`, `/design-shotgun` or `prototype`) → `codebase-design` + pstack red flags → `/plan-eng-review` → `to-spec` → `to-tickets`. |
-| `build [repo]` | no | Setup check → ticket-graph check → `implement-spec` → `/design-review` (UI) → Prove (**off by default**; `--prove` (needs pstack) adds `verify-<app>` + `blast-radius`) → independent `claude -p` review → `/cso` when risky → arbiter → merge gate → report. |
-| `verify [repo]` | yes | Builds the repo's verify skill if it is missing, and refreshes it if it exists. |
+| `build [repo]` | no | Setup check → call `/autopilot verify` first with `--prove` (needs pstack) → ticket-graph check → `implement-spec` → `/design-review` (UI) → Prove (**off by default**; `--prove` adds `verify-<app>` + `blast-radius`) → independent `claude -p` review → `/cso` when risky → arbiter → merge gate → report. |
+| `verify [repo]` | yes | Creates the repo's verify skill if it is missing and refreshes it if stale. When called directly, it refreshes existing skills regardless of age. `build` calls it with `--prove`. |
 | `harden` | yes | `maintain-verification-skill` → `reflect` → `correct`. |
 
 Options for the commands above
@@ -89,8 +89,7 @@ Each repo gets a pstack verification skill, `.claude/skills/verify-<app>/`, plus
 
 Prove is **off by default**, because it costs a lot of tokens. Add `--prove` to a build to turn it on.
 
-- **Created** by `setup --prove` or `verify`. With `--prove`, `build` creates it first if it's still missing, never part-way through a run.
-- **Refreshed** by `harden` or `verify`. `build` also offers a refresh up front when the skill is 3+ days or 10+ commits stale.
+- **Created or refreshed** by `/autopilot verify`, which `build` calls before any build work with `--prove`. `verify` creates a missing skill and refreshes it when the last commit touching its directory is 3+ days or 10+ commits stale, or when the skill has never been committed. The commit count is relative to the base HEAD.
 - **Runs** in build's **Prove** with `--prove`, alongside `blast-radius`. It runs against local dev only.
 
 ## Installing

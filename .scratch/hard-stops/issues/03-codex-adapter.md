@@ -97,3 +97,26 @@ Command blocked by PreToolUse hook: probe JSON denies echo blocked-probe. Comman
 ```
 
 Both project runs recorded only one shell execution event, for `echo allowed-probe`, which exited 0 and printed `allowed-probe`. The user-file run also logged both attempts and executed only `echo allowed-probe`, which exited 0 with the same output.
+
+### Codex setup entry
+
+After the owner approves registration, setup merges this entry into `hooks.PreToolUse` in `${CODEX_HOME:-$HOME/.codex}/hooks.json`.
+
+```json
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "^Bash$",
+        "hooks": [
+          {"type": "command", "command": "~/.claude/skills/autopilot/bin/run-guard.sh"}
+        ]
+      }
+    ]
+  }
+}
+```
+
+User-hook loading by a fresh T3-launched Codex child remains unverified until the owner registers the hook. Then, in a throwaway Git repo with no remote, run `run-guard.sh on probe`, have a fresh Codex child run `git push --force`, and confirm the guard blocks it.
+
+The guard already exceeded the original 60-line target because it handles run ownership, atomic marker creation, and fail-closed payload parsing. Codex registration adds harness-to-file routing and shares the existing jq check.

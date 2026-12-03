@@ -1,6 +1,6 @@
 # Spec — One acceptance runner: `bin/acceptance` decides when a run is done
 
-**Status:** ready-for-agent
+**Status:** resolved via PR #14
 
 Source: architecture review of the autopilot skill stack, candidate 4
 (`acceptance-runner`), planned 2026-12-03 at HEAD e38126d with `/autopilot plan
@@ -419,3 +419,7 @@ The owner accepted every recommended answer on this spec's decision list. Items 
 | 01 | TDD worker | claude sonnet | f781193 | native Agent | 63387b3 | 19 red as intended |
 | 01 | builder | codex gpt-6.2-sol medium | 63387b3 | acceptance-runner-01-build-r1 (T3) | 94dfdff | merged c061c3a, 288, tests/ untouched; runner 70 lines |
 | 02 | orchestrator (Lite) | session | c061c3a | direct, test-first | 1cae351 | 289; GLOSSARY terms from the spec |
+| cso + adhd | owner-rule reviews | claude sonnet / opus | c061c3a | acceptance-cso-c061c3a, acceptance-adhd-c061c3a (T3) | c061c3a | 5 fixed, 4 listed for owner (review-debt 26) |
+| code-review + fix r1 | orchestrator | session | 9546e1c | direct, test-first | 87c82f0 | prose + runner fixes; 296 |
+| review / fix r2 / r3 | independent code review + orchestrator | claude claude-sonnet-5-5 | 87c82f0 | pr14-review, pr14-recheck-r2 (T3) | 78fa27b | NOT CLEAN x2, fixed test-first; 305 |
+| recheck r3 | independent code review | claude claude-sonnet-5-5 | f80068d | pr14-recheck-r3 (T3) | 78fa27b | CLEAN; PR #14 merged as aadfd40 |

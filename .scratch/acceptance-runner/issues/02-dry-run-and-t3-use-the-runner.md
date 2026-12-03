@@ -1,6 +1,6 @@
 # 02: The charter dry run and T3's unattended run use the runner
 
-Status: resolved (merged to integration)
+Status: resolved via PR #14
 
 Weight: Lite. Prose consolidation in two files against a runner that
 already exists and is tested; clear acceptance criteria.

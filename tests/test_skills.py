@@ -451,3 +451,22 @@ def test_skill_flags_match_readme_options() -> None:
         f"only in SKILL.md: {sorted(skill_flags - readme_flags)}; "
         f"only in README.md: {sorted(readme_flags - skill_flags)}"
     )
+
+
+SKIP_RULE = "pstack isn't installed"
+
+
+def test_pstack_is_optional_with_one_skip_rule() -> None:
+    text = SKILL.read_text()
+    assert text.count(SKIP_RULE) == 1, "the pstack skip rule must be stated exactly once"
+    top = text.split("\n## `/autopilot help", 1)[0]
+    assert SKIP_RULE in top, "the skip rule belongs before ## /autopilot help"
+    rule = next(p for p in top.split("\n\n") if SKIP_RULE in p)
+    assert "skip" in rule and "report" in rule
+
+
+def test_setup_offers_pstack_as_optional() -> None:
+    text = SKILL.read_text()
+    setup = text.split("## `/autopilot setup`", 1)[1].split("\n## ", 1)[0]
+    pstack_lines = [l for l in setup.split("\n") if "pstack" in l.lower() and "optional" in l.lower()]
+    assert pstack_lines, "setup's pack check must offer pstack as optional"

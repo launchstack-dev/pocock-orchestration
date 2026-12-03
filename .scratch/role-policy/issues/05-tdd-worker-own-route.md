@@ -19,3 +19,5 @@ Weight: Standard. It changes who writes tests on every ticket in both adapters, 
 ## Comments
 
 - 2026-12-03: filed by the orchestrator after the owner kept the split (see ticket 04).
+
+- 2026-12-03: Centralized the TDD handoff and test ownership in Roles, wired both adapters to it, and seeded separate primary harnesses.

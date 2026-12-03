@@ -844,3 +844,58 @@ def test_t3_guide_and_build_agree_on_which_reviews_the_gate_needs() -> None:
 def test_review_kinds_flags_a_dropped_ticket_review() -> None:
     assert review_kinds("every ticket review and the PR review") == {"ticket", "pr"}
     assert review_kinds("the PR review is clean") == {"pr"}
+
+
+# role-policy 05: the TDD worker is its own role, stated once in `## Roles`.
+def roles_text() -> str:
+    return re.search(r"(?ms)^## Roles\n(.*?)(?=^## |\Z)", SKILL.read_text()).group(1)
+
+
+def seed_rows() -> dict[str, list[str]]:
+    seed = re.search(r"(?ms)Routes, once per machine.*?\n\n  \| Role.*?\n((?:  \|[^\n]*\n)+)", SKILL.read_text()).group(1)
+    rows = [[c.strip().lower() for c in r.strip().strip("|").split("|")] for r in seed.splitlines()[1:]]
+    return {role.strip(): cells for cells in rows for role in cells[0].split(",")}
+
+
+def test_roles_states_the_tdd_worker_handoff_once() -> None:
+    roles = roles_text()
+    assert "**TDD worker**" in roles, "## Roles must name the TDD worker"
+    assert "ADR-0001" in roles, "## Roles must cite ADR-0001 for the split"
+    assert "one failing test" in roles or "one test" in roles, "## Roles must say the TDD worker writes one failing test per behaviour"
+    assert "builder" in roles.split("**TDD worker**", 1)[1], "## Roles must say the builder then makes it pass"
+
+
+def test_builder_may_not_edit_the_tdd_workers_tests() -> None:
+    roles = roles_text()
+    assert "may not edit" in roles, "## Roles must say the builder may not edit the TDD worker's tests"
+    assert "arbiter" in roles.split("may not edit", 1)[1], "a disagreement must go to the arbiter"
+    review = step_text(section("build"), "Independent review")
+    assert "unchanged" in review or "unchanged" in roles, "the independent review must check the builder's diff leaves the tests unchanged"
+
+
+def test_claude_adapter_runs_the_tdd_worker_as_its_own_native_subagent() -> None:
+    native = re.search(r"\*\*Claude native\.\*\*[^\n]*", roles_text()).group(0)
+    assert "TDD worker" in native, "Claude native must cover the TDD worker"
+    assert "fresh native subagent" in native, "the TDD worker runs as a fresh native subagent"
+
+
+def test_seed_tdd_worker_defaults_to_another_harness_than_the_builder() -> None:
+    rows = seed_rows()
+    builder, tdd = rows["builder"], rows["tdd worker"]
+    assert tdd[1].split()[0] != builder[1].split()[0], "TDD worker must default to a different harness from the builder"
+    assert tdd[1].split()[0] == "claude" or builder[1].split()[0] != "codex", "with a Codex builder the TDD worker target is a Claude model"
+    assert builder[1] in tdd[2], "the builder's route is the TDD worker's availability fallback"
+
+
+def test_setup_shows_the_tdd_default_and_never_edits_existing_routes() -> None:
+    bullet = re.search(r"(?ms)^- \*\*Routes, once per machine\.\*\*.*?(?=^1\. )", SKILL.read_text()).group(0)
+    assert re.search(r"(?i)ask(s|ing)? the owner", bullet), "setup must ask the owner before writing the seed"
+    assert re.search(r"(?i)never edit", bullet), "setup must never edit an existing routes file"
+
+
+def test_the_builder_tdd_worker_handoff_lives_only_in_roles() -> None:
+    t3 = T3_GUIDE.read_text()
+    outside = SKILL.read_text().replace(roles_text(), "")
+    for phrase in ("one failing test", "expected failure", "writes one test"):
+        assert phrase not in t3, f"T3.md restates the TDD handoff: '{phrase}'"
+        assert phrase not in outside, f"SKILL.md restates the TDD handoff outside ## Roles: '{phrase}'"

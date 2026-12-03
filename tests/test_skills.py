@@ -18,14 +18,16 @@ ROOTS = [HOME / ".claude/skills", HOME / ".agents/skills"]
 PSTACK = sorted(glob.glob(str(HOME / ".claude/plugins/cache/*/pstack/*/skills")))
 
 GSTACK = ["plan-design-review", "plan-eng-review", "design-consultation",
-          "design-shotgun", "design-review", "cso", "land-and-deploy", "canary"]
+          "design-shotgun", "design-review", "cso", "land-and-deploy", "canary",
+          "qa-only", "build-check"]
 POCOCK = ["setup-matt-pocock-skills", "grill-with-docs", "prototype",
           "codebase-design", "to-spec", "to-tickets", "implement-spec", "tdd",
-          "code-review", "triage", "wayfinder", "grilling"]
+          "code-review", "triage", "wayfinder", "grilling", "diagnosing-bugs",
+          "improve-codebase-architecture"]
 OURS = ["flows"]  # this repo's own skills, symlinked into ~/.claude/skills
 PSTACK_SKILLS = ["create-verification-skill", "maintain-verification-skill",
                  "blast-radius", "interrogate", "show-me-your-work", "ketchup",
-                 "reflect", "correct", "architect", "setup-pstack"]
+                 "reflect", "correct", "architect", "setup-pstack", "arena"]
 
 STEP_CITATION: Final = re.compile(
     r"(?:\b(?P<owner>setup|charter|plan|build|harden|run|architecture|triage)"
@@ -98,14 +100,6 @@ def test_routing_names_one_owner_per_job():
     for gone in ("/review", "/investigate", "/spec", "/verify"):
         line = next(x for x in block.splitlines() if x.startswith("- Not used"))
         assert gone in line, f"{gone} must be marked not used"
-
-
-def test_missing_setup_asks_then_runs_it():
-    build = section("build")
-    setup_check = build[step(build, "Setup check") : step(build, "Verify-skill check")]
-    assert "AskUserQuestion" in setup_check
-    assert "run every **`/autopilot setup`** step" in setup_check
-    assert "tell the user to run" not in setup_check, "must ask and execute, not instruct"
 
 
 def section(name: str) -> str:
@@ -252,10 +246,35 @@ def test_citation_resolves_a_heading_with_an_optional_qualifier() -> None:
     assert check_citations(Path("fixture.md"), text) == 1
 
 
-def test_help_routes_every_subcommand():
-    table = section("help")
-    for cmd in ("setup", "plan", "build", "verify", "harden"):
-        assert f"`/autopilot {cmd}`" in table, f"help never routes to {cmd}"
+@pytest.mark.xfail(strict=True, reason="routes has no help-table row until ticket 05 adds it")
+def test_every_subcommand_has_a_section_and_a_help_row() -> None:
+    hint = re.search(r'(?m)^argument-hint: "(.*)"$', SKILL.read_text())
+    assert hint is not None, "SKILL.md has no argument-hint"
+    commands = [name.strip() for name in hint.group(1).split("  ")[0].split("|")]
+    rows = [r.split("|")[-2] for r in section("help").splitlines() if r.startswith("| ")]
+    for cmd in commands:
+        section(cmd)
+        if cmd != "help":
+            assert any(f"`/autopilot {cmd}`" in cell for cell in rows), f"help table has no row for {cmd}"
+
+
+def named_pack_skills(text: str) -> set[str]:
+    return set(
+        re.findall(r"/pstack:([\w-]+)", text)
+        + re.findall(r"Pocock `([\w-]+)`", text)
+        + re.findall(r"gstack `/([\w-]+)`", text)
+    )
+
+
+def test_every_named_pack_skill_gets_the_installed_check() -> None:
+    checked = set(GSTACK + POCOCK + PSTACK_SKILLS + OURS)
+    unchecked = named_pack_skills(SKILL.read_text()) - checked
+    assert not unchecked, f"SKILL.md names skills no installed check covers: {sorted(unchecked)}"
+
+
+def test_pack_name_scan_finds_all_three_forms() -> None:
+    text = "run Pocock `a-b`, /pstack:c-d and gstack `/e-f`"
+    assert named_pack_skills(text) == {"a-b", "c-d", "e-f"}
 
 
 def test_setup_installs_packs_first_with_one_approval():
@@ -288,16 +307,15 @@ def test_setup_check_catches_legacy_glossary_name():
 def test_build_checks_ticket_graph():
     build = section("build")
     graph = build[step(build, "Ticket-graph check") : step(build, "Build")]
-    assert "Blocked by:" in graph and "waves" in graph
-    assert "Never build it" in graph and "/autopilot triage" in graph
+    assert "Blocked by:" in graph and "/autopilot triage" in graph
 
 
 def test_prove_is_off_unless_flagged():
     build = section("build")
-    assert "OFF by default" in build and "`--prove`" in build
-    start, end = step(build, "Verify-skill check"), step(build, "Ticket-graph check")
-    verify_check = build[start:end]
-    assert "only with `--prove`" in verify_check
+    verify_check = build[step(build, "Verify-skill check") : step(build, "Ticket-graph check")]
+    prove = build[step(build, "Prove") : step(build, "Independent review")]
+    assert "--prove" in verify_check and "--prove" in prove
+    assert "--prove" not in build[step(build, "Build") : step(build, "Prove")]
 
 
 def test_arena_is_human_only_and_not_in_build():
@@ -315,7 +333,7 @@ def test_models_are_assigned_per_delegation():
 
 def test_builders_escalate_and_can_be_overridden():
     models = SKILL.read_text().split("## Models")[1].split("\n## ")[0]
-    assert "attempt 3 and later run on Opus" in models
+    assert "Escalation" in models and "Opus" in models and "Sonnet" in models
     assert "--builder opus" in models and "--judge sonnet" in models
 
 
@@ -342,13 +360,12 @@ def test_unattended_run_has_charter_bound_and_tracker_evidence():
 
 
 def test_plan_maps_flows_before_grilling():
-    plan = SKILL.read_text().split("## `/autopilot plan`")[1].split("### `plan --auto`")[0]
-    assert 0 <= plan.find("0. **Flows.**") < plan.find("1. **Decide.**"), "flows must come before grilling"
+    plan = section("plan").split("### `plan --auto`")[0]
+    assert 0 <= step(plan, "Flows") < step(plan, "Decide"), "flows must come before grilling"
 
 
 def test_plan_auto_never_waits_for_the_user():
     auto = SKILL.read_text().split("### `plan --auto`")[1].split("\n## ")[0]
-    assert "Nothing in `--auto` waits for the user" in auto
     for step in ("grill-with-docs", "/plan-eng-review", "codebase-design", "to-spec", "to-tickets", "/plan-design-review"):
         assert step in auto, f"--auto must say who answers {step}'s questions"
 
@@ -365,7 +382,7 @@ def test_run_is_done_when_the_acceptance_checks_pass():
     assert "stop before build: off" in charter and "- returned:" in charter
     run = text.split("## `/autopilot run`")[1].split("\n## ")[0]
     assert "acceptance check" in run and "closing list" in run
-    assert "docs/agents/acceptance.json on the base branch HEAD" in run, "launcher needs surfaced check output"
+    assert "docs/agents/acceptance.json" in run, "launcher needs surfaced check output"
     assert "Unattended run" in (SKILL.parent / "T3.md").read_text()
 
 

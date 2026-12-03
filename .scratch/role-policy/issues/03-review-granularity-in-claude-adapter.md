@@ -31,3 +31,4 @@ Weight: Standard. It changes what the merge gate consumes and adds a review sess
 ## Comments
 
 - 2026-12-03: owner accepted every recommended decision (A–P in the planning thread); this ticket waits only on its `Blocked by:` tickets now.
+- 2026-12-03: Applied D1 to the Claude build and T3 adapter. The baseline reproduced all three expected failures. All 144 tests passed after the prose edits.

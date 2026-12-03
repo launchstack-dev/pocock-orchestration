@@ -1,6 +1,6 @@
 ---
 name: autopilot
-description: Runs in Codex or Claude under T3 with cross-harness delegation, per-ticket worktrees, recovery and review. Sequences gstack, Matt Pocock and pstack skills through plan → build → harden. Plan is mostly attended; build runs unattended to a merged PR when proof and an independent review pass. `/autopilot run` lets Fable drive the whole loop unattended under `/goal`, organizing its work through tracker tickets and deciding against a charter.
+description: Runs in Codex or Claude under T3 with cross-harness delegation, per-ticket worktrees, recovery and review. Sequences gstack, Matt Pocock and pstack skills through plan → build → harden. Plan is mostly attended; build runs unattended to a merged PR when the merge gate passes. `/autopilot run` lets Fable drive the whole loop unattended under `/goal`, organizing its work through tracker tickets and deciding against a charter.
 argument-hint: "help | routes | setup | architecture | triage | charter | plan | build | verify | harden | run  [repo]  [--auto-grill]  [--auto]  [--prove]  [--builder sonnet|opus]  [--judge sonnet|opus]"
 disable-model-invocation: true
 ---
@@ -237,7 +237,7 @@ Check out or create the spec's integration branch and run `/autopilot verify` th
    - **Re-slice first:** run `to-tickets` on the spec, so every ticket gets its edges, then continue.
    - **Build them as independent:** only if the user is sure no ticket depends on another.
 
-1. **Build.** Run Pocock `implement-spec` with the builder and TDD worker routes in each ticket worktree. Use the [review policy](#roles) before the builder-route merger integrates each candidate. Use the selected review route for the PR's `code-review` and the fixer route for its first fix pass.
+1. **Build.** Run Pocock `implement-spec` with the builder and TDD worker routes in each ticket worktree. After each ticket implementer returns a candidate, dispatch the per-ticket review on the independent code review route (heavy-review for Heavy) under [Roles](#roles). Send a non-clean review to the fixer with the findings under Roles' attempt rule and review the revised candidate. Require a clean review before the builder-route merger integrates the candidate.
 2. **Design review** (UI tickets only). Run gstack `/design-review` in the gstack browser. Its fixes are committed, so it runs before the **Prove** step and the **Independent review** step.
 3. **Prove.** OFF by default (owner, 2026-11-04: too many tokens). Run it only when the user passes `--prove` or asks for it; otherwise say "Prove off" in the build report and go on to the **Independent review** step. When it runs, both halves run:
    - **Runtime proof.** Run the repo's `verify-<app>` against the running app, checking it against the approved mockup.
@@ -246,7 +246,7 @@ Check out or create the spec's integration branch and run `/autopilot verify` th
    - **Blast radius.** Run `/pstack:blast-radius` on the diff, every time. It needs no verify skill.
    - **Cannot run it?** Report that as a Prove miss. The arbiter decides what happens next, and nothing merges.
    - Never use gstack `/build-check` here (it was `/verify`); it edits code.
-4. **Independent review.** Dispatch a fresh session on the PR review route in [Roles](#roles). The Claude adapter uses `claude -p`. Have it run Pocock `code-review` against the PR base, including integration edits, and post the result with `gh pr review`. Apply [Ticket weight](#ticket-weight).
+4. **Independent review.** Confirm every ticket review is clean. Dispatch a fresh session on the PR review route in [Roles](#roles). The PR review must also be clean before merge. The Claude adapter uses `claude -p`. Have it run Pocock `code-review` against the PR base, including integration edits, and post the result with `gh pr review`. Apply [Ticket weight](#ticket-weight).
 5. **Security.** Dispatch gstack `/cso --diff` on the independent code review route when the diff touches auth, payments, email or secrets. Its findings go to the user and are never fixed automatically.
 
 **The arbiter** (autopilot's own). When proof, review or security fails, a fresh arbiter gets the spec, tickets and findings and chooses:
@@ -258,7 +258,7 @@ There are at most **5** fixer runs per PR; the next failure parks it.
 
 **The merge gate** (autopilot's own). Merge only when every one of these holds on the PR's current head:
 - Prove passed, when it ran (it is off unless `--prove`);
-- the independent review is clean;
+- every ticket review is clean and the PR review is clean;
 - `/cso` is clean, if it ran;
 - the repo's CI entry point is green locally.
 
@@ -335,11 +335,11 @@ The run never asks with AskUserQuestion.
 
 Autopilot owns dispatch because packs leave it to callers. Brief each delegate with its role and resolved route. The session is the **orchestrator** (start `run` on Fable at high effort). Steps without a role stay in the session that reaches them. Red team and delegated design inherit **planner**. Implementation, diagnosis and mergers use **builder**, repairs use **fixer**, and weighting inherits **triage**. The **TDD worker** has its own route and shares the ticket checkout with the builder (ADR-0001 ¶2–3). Use **arbiter** for rulings, **retrospective** for hardening and **small read-only tasks** for lookups. T3's stage table governs delegate inheritance. Only pstack's internal roles use `~/.claude/rules/pstack-models.md`.
 
-**Review.** Review each candidate against its base before integration, then review the PR including integration edits before the merge gate (ADR-0001). Use **heavy-review** for Heavy work, behavioral integration edits or conflict resolutions. Otherwise use **independent code review**. Both review axes inherit that route.
+**Review.** Dispatch a fresh independent review of each ticket candidate against its base before integration. Then dispatch one independent PR review covering integration edits before the merge gate (ADR-0001). Use **heavy-review** for Heavy work, behavioral integration edits or conflict resolutions. Otherwise use **independent code review**. Both review axes inherit that route unless individually overridden.
 
 **Resolution.** At dispatch, layer `~/.config/autopilot/routes.md`, repo overrides from `docs/agents/autopilot-routes.md`, then run overrides from flags or `routes set … for this run`. Store only overrides in the repo. `--builder <model>` sets builder, fixer and their escalation route for this run. `--judge <model>` sets arbiter and independent code review. Use T3's shorthand rule there. Report flags that changed routes.
 
-**Attempts.** Count completed failures per builder ticket, fixer PR or run unit. Failures include blocked implementation, tests left red, a fixer round failing proof, review or security, and blocked or infeasible units. Expected TDD red is progress. Retry fresh with failure evidence. Attempt 2 keeps the route. Attempt 3 and later fixer rounds use the escalation route if set. Park tickets and units after attempt 3 fails. Fixers follow [the arbiter's cap](#autopilot-build--unattended). Quota, token or runtime limits advance to the next availability fallback within the attempt.
+**Attempts.** Count completed failures per ticket during implementation and review, per PR during repairs, or per run unit. Failures include blocked implementation, tests left red, a non-clean ticket review, a fixer round failing proof, review or security, and blocked or infeasible units. Expected TDD red is progress. Retry fresh with failure evidence. Attempt 2 keeps the route. Attempt 3 and later fixer rounds use the escalation route if set. Park tickets and units after attempt 3 fails. PR fixers follow [the arbiter's cap](#autopilot-build--unattended). Quota, token or runtime limits advance to the next availability fallback within the attempt.
 
 **Record.** Checkpoint ticket, unit or PR, role, resolved route, attempt and base SHA on the tracker parent before dispatch. Add candidate and verified SHAs and evidence on return. T3 adds its IDs.
 

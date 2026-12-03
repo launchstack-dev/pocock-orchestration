@@ -179,3 +179,13 @@ Security findings park the PR every time, including under unattended runs, and t
 ## Owner decisions (2026-12-03)
 
 The owner accepted every recommended answer on this spec's decision list. Items marked `(pending owner)` are settled as recommended.
+
+## Build record
+
+| Ticket | Role | Route | Base | Dispatch | Candidate | Result |
+|---|---|---|---|---|---|---|
+| 01 | TDD worker | claude sonnet | 1b01617 | native Agent | 4ecb5b4 | 3 red as intended; launcher test shown red via copy |
+| 01 | builder | codex gpt-6.2-sol medium | 4ecb5b4 | cso-t3-01-build-r1 (T3) | 5aebbce | merged, 191; SKILL.md 363→369; e2e proof in ticket |
+| 02 | TDD worker | claude sonnet | 11a5673 | native Agent | 3993a61 | 2 red as intended; Codex launcher test shown red via copy |
+| 02 | builder | codex gpt-6.2-sol medium | 3993a61 | cso-t3-02-build-r1 (T3) | 41f01b9 | merged 5006eb4, 196 |
+| 02 proof | security check | codex gpt-6.2-astra high | fixture 0f74d25 | cso-t3-02-live-proof-astra (T3) | f61bd31 | complete, 1 supported finding (high) |

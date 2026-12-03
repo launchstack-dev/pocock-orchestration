@@ -240,9 +240,15 @@ Check out or create the spec's integration branch and run `/autopilot verify` th
    - **Cannot run it?** Report that as a Prove miss. The arbiter decides what happens next, and nothing merges.
    - Never use gstack `/build-check` here (it was `/verify`); it edits code.
 4. **Independent review.** Confirm every ticket review is clean. Dispatch a fresh session for the PR review on the review route chosen under [Roles](#roles) **Review**: heavy-review for Heavy work, behavioral integration edits or conflict resolutions, otherwise independent code review. The PR review must also be clean before merge. The Claude adapter uses `claude -p --model <that route's Claude target>`. Have it run Pocock `code-review` against the PR base, including integration edits, and post the result with `gh pr review`. Apply [Ticket weight](#ticket-weight).
-5. **Security.** Dispatch gstack `/cso --diff` on the review route selected under [Roles](#roles) when the diff touches auth, payments, email or secrets. Its findings go to the user and are never fixed automatically.
+5. **Security.** Autopilot's own, as part of the merge gate: `/cso` reports but never says what a non-clean result does to a merge. Run gstack `/cso` when the PR holds a Heavy ticket or its diff touches auth, payments, email or secrets. Re-decide at every head.
+   Use the review route selected under [Roles](#roles) and a clean checkout of exactly the head SHA.
+   Run the static audit with the `gstack-cso-launcher` your harness's `/cso` skill names: `gstack-cso-launcher start --repo <clean checkout> --diff --base <merge-base SHA>`, using the merge-base of the PR's base branch and head. Never pass `--comprehensive`.
+   Record the run ID, first status line, and base and head SHAs.
+   Any result other than clean parks the PR without calling the arbiter. Post a human entry per [Ask](#ask) that waits on the PR.
+   Include only each supported finding's ID, severity, file:line and `gstack-cso inspect <run>`. Keep the attack scenario in the private report. Recommend `/cso`'s repair. A 👍 sends one fixer the finding privately, then reruns the steps from **Design review** onward; that fixer counts toward the five-fixer cap, and with the cap spent the PR stays parked.
+   For a **partial** or **not assessed** result, name the missing prerequisite and recommend rerunning the check once it is met. For a budget overrun, recommend a rerun with `--paths` covering the changed paths.
 
-When proof, review or security fails, the [arbiter](#ask) uses the spec, tickets and every round's findings to choose continue, park or scrap.
+When proof or review fails, the [arbiter](#ask) uses the spec, tickets and every round's findings to choose continue, park or scrap.
 - **continue**: dispatch a fresh delegate on the fixer route under [Roles](#roles), then rerun from **Design review**;
 - **park**: post a human entry for the PR per [Ask](#ask) with the findings, and wait for the user;
 - **scrap**: go back to plan's **Architecture**. This is `/architect`'s scrap rule: two departures of the same kind, or casts needed to compile.
@@ -252,7 +258,7 @@ After **5** fixer runs per PR, the next failure follows **park**.
 **The merge gate** (autopilot's own). Merge only when every one of these holds on the PR's current head:
 - Prove passed, when it ran (it is off unless `--prove`);
 - every ticket review is clean and the PR review is clean;
-- `/cso` is clean, if it ran;
+- the security check is clean for this head, if triggered. `/cso` must report **complete** and “No supported findings in the assessed scope”. List hypotheses, which do not block merge.
 - the repo's CI entry point is green locally.
 
 Then run `gh pr merge <n> --squash --match-head-commit <sha>`. Deploys stay with the user: `/land-and-deploy`, then `/canary`.
@@ -266,7 +272,7 @@ Then run `gh pr merge <n> --squash --match-head-commit <sha>`. Deploys stay with
 
 **Report** with `/pstack:ketchup`:
 - PRs merged;
-- PRs parked, with the arbiter's reason;
+- PRs parked, with the arbiter's or the security check's reason;
 - verify skills built this run, refreshes that ended blocked, and proofs that could not run;
 - decisions waiting on the user, drawn from open entries in the decision list from [Ask](#ask). Group them in order by kind (human, hard stop, returned).
 
@@ -308,7 +314,7 @@ Autopilot's own, because no pack sequences plan → build → harden unattended.
    - **At most 3 units at once.** Every unit's worktree and dev processes share this machine, and disk is the constraint. When a unit finishes, check that its worktree is removed and its processes stopped before starting the next. The lead does not work units itself.
 4. **No questions mid-run.** Route questions through [Ask](#ask).
    - **Return labels.** When a PR shaped by a `returned` decision merges, follow up on its returned entry with the return label. Include the decision and its ADR, the PRs it shaped, the redo ticket and the count of later merges that touched the same files (what a ✗ costs).
-5. **Report** on the parent issue at each wave: the acceptance table (each check, its exit code on the base HEAD), merged, parked (with the arbiter's reason), decided, returned, and waiting on the user. Under waiting on the user, group the open entries from [Ask](#ask) in this order: human, hard stop, returned. The lead keeps a running turn tally in its wave report on the parent issue, counting every turn including background-task notices and check-ins. Use the bound N from the **Launcher** below. When the tally reaches N minus 3, stop dispatching and write the final status table. If work is unfinished, report the turn bound under the Launcher's branch (b).
+5. **Report** on the parent issue at each wave: the acceptance table (each check, its exit code on the base HEAD), merged, parked (with the arbiter's or the security check's reason), decided, returned, and waiting on the user. Under waiting on the user, group the open entries from [Ask](#ask) in this order: human, hard stop, returned. The lead keeps a running turn tally in its wave report on the parent issue, counting every turn including background-task notices and check-ins. Use the bound N from the **Launcher** below. When the tally reaches N minus 3, stop dispatching and write the final status table. If work is unfinished, report the turn bound under the Launcher's branch (b).
 6. **Stop** when every acceptance check other than `owner` exits 0 on the base HEAD, or stop early under (b) when no unit is takeable. This happens when each red check waits on a `human` decision, a user-assigned wayfinder ticket or a hard stop, or the charter's stop before build holds the builds. Before the final status, a fresh delegate on the **independent code review** route gets the charter, the acceptance list and the base HEAD and confirms that each green check tests its Success measure as worded; a disputed check counts as red until the arbiter chooses between `holds` and `red` using the charter, Success measure, check and verifier's objection. Surface the final status table (below) either way, ending with the **closing list**. Put the `owner` checks from `acceptance.json` first, then the open entries from [Ask](#ask) in this order: human decisions, hard-stop actions with exact commands, and returns to 👍 or ✗.
 
 **Steering the lead** (keep the wording):
@@ -319,7 +325,7 @@ Autopilot's own, because no pack sequences plan → build → harden unattended.
 **Launcher.** Size N at about 10 turns per ticket per expected review round, plus 5 per long gate run it must wait for, minimum 40. The `/goal` evaluator sees only the conversation and runs no tools, so the condition asks for check output the lead ran and surfaced:
 
 ```text
-/goal Read ./prompts/<slug>.md, then follow ~/.claude/skills/autopilot/SKILL.md `/autopilot run` for <parent issue>. Completion means EITHER (a) the conversation shows the last turn's output of running every check in docs/agents/acceptance.json on the base branch HEAD, with every non-owner check exiting 0 or each red check naming the human decision, user-assigned ticket or hard stop it waits on. The conversation also shows the tracker query output for <parent issue>, a status table showing each spec on <parent issue>'s checklist as merged (PR link and merge-gate results), parked (arbiter's reason) or waiting on a named decision, and the closing list (owner checks, human decisions with a recommended answer each, hard-stop commands, and returns to 👍 or ✗). <parent issue>'s checklist is updated. The last message states whether any merge, tag or hard-stop action was taken and lists each one with the command and its effect. OR (b) the run has stopped early for its turn bound, a hard stop it would have had to take, a constraint it broke, or another stop rule in the skill, and the last message shows the same table with every unfinished item's current state, the reason for stopping, and anything that was done against a constraint. If not done by about <N> turns, stop under (b). Start now.
+/goal Read ./prompts/<slug>.md, then follow ~/.claude/skills/autopilot/SKILL.md `/autopilot run` for <parent issue>. Completion means EITHER (a) the conversation shows the last turn's output of running every check in docs/agents/acceptance.json on the base branch HEAD, with every non-owner check exiting 0 or each red check naming the human decision, user-assigned ticket or hard stop it waits on. The conversation also shows the tracker query output for <parent issue>, a status table showing each spec on <parent issue>'s checklist as merged (PR link and merge-gate results), parked (arbiter's or security check's reason) or waiting on a named decision, and the closing list (owner checks, human decisions with a recommended answer each, hard-stop commands, and returns to 👍 or ✗). <parent issue>'s checklist is updated. The last message states whether any merge, tag or hard-stop action was taken and lists each one with the command and its effect. OR (b) the run has stopped early for its turn bound, a hard stop it would have had to take, a constraint it broke, or another stop rule in the skill, and the last message shows the same table with every unfinished item's current state, the reason for stopping, and anything that was done against a constraint. If not done by about <N> turns, stop under (b). Start now.
 ```
 
 ## Ask

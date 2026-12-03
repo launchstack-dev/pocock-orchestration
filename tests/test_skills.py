@@ -1347,3 +1347,97 @@ def test_ask_no_charter_default_covers_every_unattended_question() -> None:
     ask = ask_section()
     assert re.search(r"[Ww]ith no charter, every unattended question[^.]*`human`", ask), "Ask: with no charter, every unattended question is human"
     assert "every such question" not in ask, "Ask: 'such' narrows the no-charter default to one case"
+
+
+CSO_LAUNCHER = HOME / ".claude/skills/gstack/bin/gstack-cso-launcher"
+
+
+def check_cso_launcher(path: Path) -> None:
+    import subprocess
+
+    assert path.is_file() and os.access(path, os.X_OK), f"{path} must exist and be executable"
+    help_text = subprocess.run([str(path), "--help"], capture_output=True, text=True, timeout=10).stdout
+    for token in ("start", "--diff", "--base"):
+        assert token in help_text, f"{path} --help must list {token}"
+
+
+def test_cso_launcher_contract() -> None:
+    check_cso_launcher(CSO_LAUNCHER)
+
+
+def build_paragraph(start: str) -> str:
+    build = section("build")
+    at = build.index(start)
+    return build[at:].split("\n\n", 1)[0]
+
+
+def test_cso_invocation_is_defined_once_in_the_security_step() -> None:
+    text = SKILL.read_text()
+    build = section("build")
+    security = step_text(build, "Security")
+    for flag in ("--diff", "--base"):
+        assert text.count(flag) == security.count(flag) >= 1, f"{flag} must appear only in build's Security step"
+    assert "--comprehensive" in security and re.search(r"never[^.]*--comprehensive", security)
+    assert "merge-base" in security
+    assert re.search(r"clean checkout of exactly the head sha", security)
+    assert "gstack-cso inspect" in security
+
+
+def test_merge_gate_security_line_cites_cso_clean() -> None:
+    gate = build_paragraph("**The merge gate**")
+    line = next((x for x in gate.splitlines() if "cso" in x.lower() or "security" in x.lower()), "")
+    assert "No supported findings in the assessed scope" in line, "gate must cite /cso's own clean wording"
+    assert re.search(r"hypothes[ie]s", line) and re.search(r"not blocking|don't block|do not block", line)
+
+
+def test_arbiter_trigger_excludes_security() -> None:
+    # ask-module (PR #11) moved the arbiter into Ask; build keeps only its trigger sentence.
+    arbiter = next(x for x in section("build").splitlines() if "[arbiter](#ask)" in x and "fails" in x)
+    assert "proof or review fails" in arbiter.lower()
+    assert "security" not in arbiter.lower()
+
+
+CODEX_CSO = HOME / ".codex/skills/gstack-cso/SKILL.md"
+
+
+def check_codex_cso(skill: Path) -> None:
+    assert skill.is_file(), f"{skill} must exist"
+    named = re.search(r"~/[^\s`'\"]*gstack-cso-launcher", skill.read_text())
+    assert named, f"{skill} must name the launcher path"
+    launcher = Path(named.group(0).replace("~", str(HOME), 1))
+    assert launcher.is_file() and os.access(launcher, os.X_OK), f"{launcher} must exist and be executable"
+
+
+@pytest.mark.skipif(not (HOME / ".codex/skills").is_dir(), reason="Codex skills not installed")
+def test_codex_gstack_cso_names_an_executable_launcher() -> None:
+    check_codex_cso(CODEX_CSO)
+
+
+def t3_review_dispatch() -> str:
+    return next(p for p in T3_GUIDE.read_text().split("\n\n") if "delegate_task" in p and "reviewer" in p)
+
+
+def test_t3_cso_stage_row_inherits_the_review_route_and_names_the_security_step() -> None:
+    row = next(x for x in T3_GUIDE.read_text().splitlines() if x.startswith("| `cso` |"))
+    cells = [c.strip() for c in row.strip("|").split("|")]
+    assert cells[1] == "selected review route", f"cso must inherit the selected review route: {cells[1]}"
+    assert "Security" in cells[2], f"cso work column must name build's Security step: {cells[2]}"
+
+
+def test_t3_route_editor_security_review_inherits_the_selected_review_route() -> None:
+    assert re.search(r"security review inheriting the selected review route", T3_GUIDE.read_text())
+
+
+def test_t3_review_dispatch_covers_the_security_step() -> None:
+    para = t3_review_dispatch()
+    for needle in ("Security", "isolation=worktree", "candidate SHA", "HEAD", "clean tree",
+                   "~/.codex/skills/gstack-cso/SKILL.md", "`cso`"):
+        assert needle in para, f"T3 review dispatch must mention {needle}"
+    assert re.search(r"(three|3) nested", para), "must authorize up to three nested challenge reviewers"
+    assert re.search(r"post(ed)? nowhere|nowhere", para), "findings are returned and posted nowhere"
+
+
+def test_t3_restates_nothing_from_the_security_step() -> None:
+    t3 = T3_GUIDE.read_text()
+    for stale in ("--base", "No supported findings", "auth, payments, email or secrets"):
+        assert stale not in t3, f"T3.md restates build's Security step: '{stale}'"

@@ -45,7 +45,7 @@ Outside the flow: `/qa-only` and `/qa` test the running app by hand, and `/pstac
 | `architecture [direction]` | yes | Pocock `improve-codebase-architecture` explores the code and writes its HTML report. Then the findings are filed: one parent issue plus one `needs-triage` sub-issue per candidate, with `Blocked by:` order and diagrams, for `triage` to pick up later. |
 | `triage [repo]` | yes | Pocock `triage` labels each issue. The `ready-for-agent` ones get grouped: a standalone issue builds alone, related issues go through `to-spec` and `to-tickets` so they get a build order, and big ones go to `plan`. `build` never takes raw issues. |
 | `plan [repo]` | yes (or `--auto-grill`) | `grill-with-docs` → UX (`/plan-design-review`, `/design-consultation`, `/design-shotgun` or `prototype`) → `codebase-design` + pstack red flags → `/plan-eng-review` → `to-spec` → `to-tickets`. |
-| `build [repo]` | no | Setup check → ticket-graph check → `implement-spec` → `/design-review` (UI) → Prove (**off by default**; `--prove` adds `verify-<app>` + `blast-radius`) → independent `claude -p` review → `/cso` when risky → arbiter → merge gate → report. |
+| `build [repo]` | no | Setup check → ticket-graph check → `implement-spec` → `/design-review` (UI) → Prove (**off by default**; `--prove` (needs pstack) adds `verify-<app>` + `blast-radius`) → independent `claude -p` review → `/cso` when risky → arbiter → merge gate → report. |
 | `verify [repo]` | yes | Builds the repo's verify skill if it is missing, and refreshes it if it exists. |
 | `harden` | yes | `maintain-verification-skill` → `reflect` → `correct`. |
 
@@ -105,13 +105,13 @@ ln -s ~/Projects/pocock-orchestration/skills/flows ~/.claude/skills/flows
 
 For Codex, link both skill directories under `~/.agents/skills/` using the same commands with that destination. Open a fresh T3 Codex session in the target repository and invoke `$autopilot setup`. Machine-wide model choices carry into each project. Use `$autopilot routes` to see effective roles, then ask for a change such as `$autopilot routes set triage to Sonnet for this repo`. Ticket weighting inherits triage until overridden. See the [T3 execution guide](skills/autopilot/T3.md).
 
-For Claude, run `/autopilot setup` in any repo. On a machine without the packs, it lists what's missing, asks once, and installs them:
+For Claude, run `/autopilot setup` in any repo. Setup lists any missing required packs (gstack and Pocock), asks once, and installs them with your approval. It also offers pstack as optional.
 
 | Pack | Installed with |
 |---|---|
 | gstack | `git clone … ~/.claude/skills/gstack && ./setup` (needs Bun ≥ 1.3.3; registers hooks) |
 | Pocock | `npx skills@latest add mattpocock/skills -g` plus `implement-spec` |
-| pstack | `claude plugin install pstack@cursor-plugins`, then `setup-pstack` for model roles |
+| pstack (optional) | `claude plugin install pstack@cursor-plugins`, then `setup-pstack` for model roles |
 
 Updates to the packs are manual. gstack's `update_check` and `auto_upgrade` are kept off, so a skill can't change in the middle of a run.
 

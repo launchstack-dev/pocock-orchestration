@@ -199,14 +199,14 @@ Run it in one context. Don't compact before `to-tickets`, because `to-spec` buil
 
 Set `GSTACK_SESSION_KIND=spawned`. Keep a decision trail with `/pstack:show-me-your-work`.
 
-**First, before any other work: the setup check.** Look in `CLAUDE.md` or `AGENTS.md` for both:
+**Setup check.** Before any other work, check `CLAUDE.md` or `AGENTS.md` for:
 - an `## Agent skills` block;
 - an `## Skill routing` block carrying the `<!-- autopilot` marker;
 - no legacy `CONTEXT.md` still in place of `GLOSSARY.md`.
 
-If either is missing, ask once with AskUserQuestion before any work: "**`<repo>` isn't set up for autopilot. Run setup now, then continue the build?**" Recommend yes. On yes, run every **`/autopilot setup`** step yourself, then go on with this build. On no, stop.
+If any check fails, ask once with AskUserQuestion before any work: "**`<repo>` isn't set up for autopilot. Run setup now, then continue the build?**" Recommend yes. On yes, run every **`/autopilot setup`** step yourself, then go on with this build. On no, stop.
 
-**Then the verify-skill check — only with `--prove`.** Prove is off by default, so without the flag skip this check and the stale check below; build never creates or refreshes `verify-<app>`. Building the verify skill starts and stops the app's dev processes, so it happens here, before any build work is running. It must never happen part-way through a run.
+**Verify-skill check.** Run this check and the stale check below only with `--prove`. Prove is off by default, so without the flag, build never creates or refreshes `verify-<app>`. Building the verify skill starts and stops the app's dev processes, so it happens here, before any build work is running. It must never happen part-way through a run.
 1. Look for a `verify-*` skill under the repo's `.claude/skills/` or `.cursor/skills/`. A skill pstack made under Cursor counts.
 2. If there is none:
    - Make this the first thing the user sees: "**`<repo>` has no verification skill. Building `verify-<app>` now with `/pstack:create-verification-skill` (local dev only), before the build starts.**"
@@ -221,7 +221,7 @@ If the skill exists, check whether it is stale. Find the last commit that touche
   - **Build with the current map.**
 - If there is no answer, build with the current map and note it in the report.
 
-**Then the ticket-graph check.** `implement-spec` runs every ticket on its frontier at once. A ticket with no blocking edges is on the frontier, so a backlog without edges gets built all in parallel, in no order.
+**Ticket-graph check.** `implement-spec` runs every ticket on its frontier at once. A ticket with no blocking edges is on the frontier, so a backlog without edges gets built all in parallel, in no order.
 1. **Find the work.** `build` takes exactly one of:
    - a spec and its tickets, from `/autopilot plan` or `/autopilot triage`;
    - one `ready-for-agent` issue, `#<n>`. It runs as a one-ticket graph.
@@ -234,22 +234,24 @@ If the skill exists, check whether it is stale. Find the last commit that touche
    - **Re-slice first:** run `to-tickets` on the spec, so every ticket gets its edges, then continue.
    - **Build them as independent:** only if the user is sure no ticket depends on another.
 
-6. **Build.** Run Pocock `implement-spec`: each ticket goes through `tdd` in its own worktree, lands on one integration branch, gets `code-review` and one fixer pass, and ends up in a PR.
-7. **Design review** (UI tickets only). Run gstack `/design-review` in the gstack browser. Its fixes are committed, so it runs before Prove and before the independent review.
-8. **Prove.** OFF by default (owner, 2026-11-04: too many tokens). Run it only when the user passes `--prove` or asks for it; otherwise say "Prove off" in the build report and go on to step 9. When it runs, both halves run:
+<!-- Build steps -->
+
+1. **Build.** Run Pocock `implement-spec`: each ticket goes through `tdd` in its own worktree, lands on one integration branch, gets `code-review` and one fixer pass, and ends up in a PR.
+2. **Design review** (UI tickets only). Run gstack `/design-review` in the gstack browser. Its fixes are committed, so it runs before the **Prove** step and the **Independent review** step.
+3. **Prove.** OFF by default (owner, 2026-11-04: too many tokens). Run it only when the user passes `--prove` or asks for it; otherwise say "Prove off" in the build report and go on to the **Independent review** step. When it runs, both halves run:
    - **Runtime proof.** Run the repo's `verify-<app>` against the running app, checking it against the approved mockup.
      - Never refresh it here. The feature map is updated in `harden`.
      - Local dev only, never against production.
    - **Blast radius.** Run `/pstack:blast-radius` on the diff, every time. It needs no verify skill.
    - **Cannot run it?** Report that as a Prove miss. The arbiter decides what happens next, and nothing merges.
    - Never use gstack `/build-check` here (it was `/verify`); it edits code.
-9. **Independent review.** Start a **separate session**, fresh with `claude -p` and carrying no context from this run.
+4. **Independent review.** Start a **separate session**, fresh with `claude -p` and carrying no context from this run.
    - It runs Pocock `code-review` on the PR against its base and posts the result with `gh pr review`.
    - For Heavy tickets it also runs `/pstack:interrogate`, which reports and never fixes.
-10. **Security.** Run gstack `/cso --diff` when the diff touches auth, payments, email or secrets. Its findings go to the user and are never fixed automatically.
+5. **Security.** Run gstack `/cso --diff` when the diff touches auth, payments, email or secrets. Its findings go to the user and are never fixed automatically.
 
 **The arbiter** (autopilot's own). After any failed Prove, review or security check, a fresh agent gets the spec, the tickets and every round's findings, then chooses one of:
-- **continue**: run one fresh fixer, then steps 7–10 again;
+- **continue**: run one fresh fixer, then rerun from the **Design review** step on;
 - **park**: the PR waits for the user, along with the findings;
 - **scrap**: go back to plan step 3. This is `/architect`'s scrap rule: two departures of the same kind, or casts needed to compile.
 
@@ -290,7 +292,7 @@ Run the verify-skill work on its own, between builds. If there is no `verify-*` 
 
 Fable drives the whole loop and organizes itself through the tracker: tickets are its delegation and its memory, and the gates are its brakes. Autopilot's own, because no pack sequences plan → build → harden unattended. Start the session on Fable at high effort, and launch it with the `/goal` that `fable-prompt-engine` writes (template below). Under T3, also follow T3.md's Unattended run section. The hard stops are mechanical: `bin/run-guard.sh` is a PreToolUse hook that blocks deploys, remote migrations, secrets, live Stripe, force pushes or pushes to main, and admin merges, including inside subagents and `bash -c`, in any repo where a run is active. The hook is registered once per machine (see Setup). If it isn't registered, tell the user and stop: prose alone doesn't hold a hard stop in bypass mode.
 
-**First turn.** Turn the guard on: `touch "$(git rev-parse --path-format=absolute --git-common-dir)/autopilot-run"`. Remove that file whenever the run stops, for any reason. Then run build's setup check; if setup is missing, stop and report, because setup is attended. Then read `docs/agents/charter.md` on the base branch, its `## Parent` and `docs/agents/acceptance.json`, and run every acceptance check on the base branch HEAD to get the baseline. The charter, the acceptance list and the parent are made attended, by `/autopilot charter`, never during a run; a run that thinks a check is wrong reports it rather than editing it. Then process returns: a `returned` decision the user marked ✗ on the parent since the last run moves its redo ticket to `ready-for-agent`; a 👍 closes the redo ticket.
+**First turn.** Turn the guard on: `touch "$(git rev-parse --path-format=absolute --git-common-dir)/autopilot-run"`. Remove that file whenever the run stops, for any reason. Then run build's **Setup check**; if setup is missing, stop and report, because setup is attended. Then read `docs/agents/charter.md` on the base branch, its `## Parent` and `docs/agents/acceptance.json`, and run every acceptance check on the base branch HEAD to get the baseline. The charter, the acceptance list and the parent are made attended, by `/autopilot charter`, never during a run; a run that thinks a check is wrong reports it rather than editing it. Then process returns: a `returned` decision the user marked ✗ on the parent since the last run moves its redo ticket to `ready-for-agent`; a 👍 closes the redo ticket.
 - **Charter merged:** run the full loop below.
 - **No charter yet** (its PR not merged, or none): the run may still build specs that are already triaged with ready tickets and named in the prompt file, since that is ordinary `build` work and needs no charter. It does no `plan --auto` and makes no panel decisions; every decision goes on the decision list. Status comments go on the first named spec until a parent exists. Reload the charter each turn, and switch to the full loop once it lands.
 - **Nothing to build without a charter:** stop and report.

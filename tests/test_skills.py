@@ -1098,3 +1098,43 @@ def test_run_unit_briefs_pass_on_the_no_questions_rule() -> None:
     run = section("run")
     delegate = run[run.index("**Delegate one unit per fresh subagent.**"):run.index("**No questions mid-run.**")]
     assert "not to AskUserQuestion" in delegate, "run's unit briefs must pass on the no-questions rule"
+
+
+def ask_section() -> str:
+    text = SKILL.read_text()
+    heading = re.search(r"(?m)^## Ask$", text)
+    assert heading is not None, "Missing ## Ask section"
+    assert heading.start() < text.index("\n## Roles"), "Ask must come before Roles"
+    return text[heading.end():].split("\n## ", 1)[0]
+
+
+def plan_auto_section() -> str:
+    body = section("plan")
+    return body[body.index("### `plan --auto`"):]
+
+
+def test_ask_section_sits_before_roles() -> None:
+    ask_section()
+
+
+def test_decision_list_entry_template_is_defined_once_in_ask() -> None:
+    entry = re.compile(r"(?m)^\*\*D<n> ·")
+    assert len(entry.findall(SKILL.read_text())) == 1
+    assert len(entry.findall(ask_section())) == 1
+
+
+def test_tier_semantics_are_defined_in_ask_and_plan_auto_points_there() -> None:
+    ask, plan_auto = ask_section(), plan_auto_section()
+    for tier in ("agent", "panel", "returned", "human"):
+        assert f"**{tier}:**" in ask, f"Ask must define the {tier} tier"
+        assert f"**{tier}:**" not in plan_auto, f"plan --auto restates the {tier} tier"
+    assert "red team" in ask and "red team" not in plan_auto
+    assert "Ask" in plan_auto
+
+
+def test_ask_states_tier_selection_order_and_the_defaults() -> None:
+    ask = ask_section()
+    assert re.search(r"human\W+(?:→\W*)?returned\W+(?:→\W*)?panel\W+(?:→\W*)?agent", ask)
+    assert re.search(r"no line matches[^.]*`agent`", ask)
+    assert re.search(r"setup, triage,? (?:or |and )?charter[^.]*`human`", ask)
+    assert re.search(r"no charter[^.]*`human`", ask)

@@ -475,8 +475,65 @@ def test_unattended_run_has_charter_bound_and_tracker_evidence():
     text = SKILL.read_text()
     assert text.find("## `/autopilot charter`") < text.find("## `/autopilot plan`"), "charter before plan"
     run = text.split("## `/autopilot run`")[1].split("\n## ")[0]
-    assert "charter.md" in run and "Stop after <N> turns" in run, "run needs a charter and a turn bound"
+    assert "charter.md" in run and "about <N> turns" in run, "run needs a charter and a turn bound"
     assert "tracker query" in run, "the /goal evaluator must see tracker output"
+
+
+def run_launcher() -> str:
+    run = SKILL.read_text().split("## `/autopilot run`")[1].split("\n## ")[0]
+    return next(line for line in run.splitlines() if line.startswith("/goal "))
+
+
+def test_run_launcher_has_two_exits() -> None:
+    goal = run_launcher()
+    assert "EITHER" in goal and "OR" in goal, "completion is an either/or"
+    _, _, rest = goal.partition("EITHER")
+    either, _, or_ = rest.partition("OR")
+    assert "(a)" in either and "(b)" in or_, "branch (a) done, branch (b) early stop"
+
+
+def test_run_launcher_has_no_clause_that_can_turn_permanently_false() -> None:
+    goal = run_launcher()
+    assert "No hard-stop action executed" not in goal
+    assert "Stop after <N> turns" not in goal
+
+
+def test_run_launcher_reports_merges_tags_and_hard_stops() -> None:
+    a = run_launcher().partition("EITHER")[2].partition("OR")[0]
+    assert "merge, tag or hard-stop" in a and "command" in a, "branch (a) reports actions with command and effect"
+
+
+def test_run_launcher_turn_bound_sits_under_the_early_stop_branch() -> None:
+    goal = run_launcher()
+    assert "about <N> turns" in goal.partition("OR")[2], "bound is 'about <N> turns' under (b)"
+
+
+def test_run_launcher_scope_is_closed() -> None:
+    goal = run_launcher()
+    assert "no takeable unit" not in goal and "nothing left to take" not in goal
+
+
+def run_turn_steps() -> str:
+    run = SKILL.read_text().split("## `/autopilot run`")[1].split("\n## ")[0]
+    return run.split("**Each turn:**")[1].split("**Steering the lead**")[0]
+
+
+def test_run_keeps_a_turn_tally_that_stops_dispatch_at_n_minus_3() -> None:
+    each_turn = run_turn_steps()
+    assert "turn tally" in each_turn, "the lead keeps a running turn tally in its wave report"
+    assert "N minus 3" in each_turn or "N − 3" in each_turn, "it stops dispatching and writes the table at N minus 3"
+    assert "check-ins" in each_turn, "the tally counts background-task notices and check-ins"
+
+
+def test_turn_sizing_rule_is_stated_once() -> None:
+    text = SKILL.read_text()
+    assert text.count("10 turns per ticket") == 1, "one sizing rule in SKILL.md"
+    assert text.count("minimum 40") == 1
+
+
+def test_run_stop_reports_no_takeable_unit_as_an_early_stop() -> None:
+    stop = next(l for l in run_turn_steps().splitlines() if l.startswith("6. **Stop**"))
+    assert "(b)" in stop or "early" in stop, "no unit takeable is an early stop under (b), not completion"
 
 
 def test_plan_maps_flows_before_grilling():

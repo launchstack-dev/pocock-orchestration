@@ -8,7 +8,7 @@ See the spec's "The seam" and "Pass-throughs deleted" decisions.
 
 Blocked by: 01
 
-Status: resolved
+Status: ready-for-agent
 
 Weight: Lite. It deletes and repoints prose in two documents, with no behaviour change beyond what 01 already made.
 

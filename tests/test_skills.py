@@ -535,8 +535,12 @@ def test_own_rules_list_names_weight_and_skip_rule() -> None:
 
 def test_readme_marks_pstack_optional() -> None:
     readme = README.read_text()
-    row = next(l for l in readme.splitlines() if l.startswith("| pstack |"))
+    row = next(l for l in readme.splitlines() if l.startswith("| pstack"))
     assert "optional" in row.split("|")[1].lower()
+    # selector fixture: matches the labelled row, and the bare one fails the check
+    labelled = "| pstack (optional) | x |"
+    assert labelled.startswith("| pstack") and "optional" in labelled.split("|")[1]
+    assert "optional" not in "| pstack | x |".split("|")[1]
 
 
 def test_readme_setup_sentence_names_pstack_optional() -> None:

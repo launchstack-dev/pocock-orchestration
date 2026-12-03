@@ -1640,9 +1640,12 @@ def test_launch_start_has_a_t3_adapter_that_starts_the_run_thread() -> None:
     # Ticket 02 spike (2026-12-03): a launched claudeAgent thread honours /goal and loads the guard hook.
     start = step_text(section("launch"), "Start")
     for token in ("t3_thread_launch", "autopilot run <run id>", "full-access", "workspacestrategy: root",
-                  "clientrequestid: autopilot-run-<run id>", "orchestrator_capabilities", "/goal",
-                  "t3_thread_interrupt", "run-guard.sh off <run id>"):
+                  "clientrequestid: autopilot-run-<run id>", "/goal",
+                  "t3_thread_interrupt", "run-guard.sh off <run id>", "<confirm time>", "stop: true", "task_cancel"):
         assert token in start, f"launch's Start T3 adapter must name {token}"
+    # The lead is chosen before Confirm, and only on the Claude provider (another provider reads /goal as text).
+    brief = step_text(section("launch"), "Brief")
+    assert "orchestrator_capabilities" in brief and "claude provider" in brief
 
 
 def test_t3_guide_points_unattended_start_at_launch() -> None:

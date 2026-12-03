@@ -65,7 +65,7 @@ Starting an unattended run through Preflight, Brief and one confirmation, then s
 _Avoid_: kickoff, front door.
 
 **Completion condition**  
-The one text that says when a run is done, including the acceptance verdict, tracker output, status table and closing list, or the turn bound. It is the `/goal` condition on Claude Code and the stop rule elsewhere.  
+The one text that says when a run is done, including the acceptance verdict, tracker output, status table and closing list, or the turn bound. The run lead receives it as a `/goal` line.  
 _Avoid_: launcher (the whole `/goal` line), goal prompt.
 
 **Run id**  

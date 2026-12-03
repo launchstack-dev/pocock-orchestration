@@ -100,6 +100,8 @@ What the owner types:
 
 ### Adapters
 
+> 2026-12-03, ticket 02 spike: a launched T3 thread honours `/goal`, so the keep-alive below was dropped. See ticket 02's Comments.
+
 **Claude Code adapter.** It prints the filled `/goal` line, and says to start a session in the repo on Fable at high effort (`/model fable`, effort high) and type it. Launch can't type a slash command itself. The `/goal` evaluator reads only the conversation, so the condition asks for surfaced runner output, tracker output and the closing list, as e38126d settled.
 
 **T3 adapter.**

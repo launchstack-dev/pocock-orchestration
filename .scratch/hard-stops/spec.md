@@ -173,3 +173,11 @@ The owner accepted every recommended answer on this spec's decision list. Items 
 | 01 b1 | builder | codex gpt-6.2-sol medium | c609e4a | hard-stops-01-b1-build-r1 (T3) | b6e4e66 | green, 197; guard 51 lines |
 | 01 b2 | TDD worker | claude sonnet | b6e4e66 | native Agent | ed6e616 | 4 red as intended |
 | 01 b2 | builder | codex gpt-6.2-sol medium | ed6e616 | hard-stops-01-b2-build-r1 (T3) | 43b1aae | merged, 203; SKILL.md 363→358 |
+| 02 | TDD worker | claude sonnet | 2833240 | native Agent | 432841c | red as intended |
+| 02 | builder | codex gpt-6.2-sol medium | 432841c | hard-stops-02-build-r1 (T3) | d1f2422 | green; speculative perl lock removed in 3c493a8 |
+| 02 | orchestrator | session | d1f2422 | direct | 3c493a8 | merged beab6d5 |
+| 03 | probe | codex | beab6d5 | direct | df7d273 | Codex PreToolUse payload matches Claude's |
+| 03 | TDD worker | claude sonnet | df7d273 | native Agent | 1353424 | red as intended |
+| 03 | builder | codex gpt-6.2-sol medium | 1353424 | hard-stops-03-build-r1 (T3) | 845d5a2 | 219, tests/ untouched; guard 102 lines (reason in ticket) |
+| base merge | orchestrator | session | beab6d5 + t3 df38b3b | direct | 8ca44ab | ask-module conflicts resolved, 240 |
+| 03 merge | orchestrator | session | 8ca44ab | direct | 9e8a6a9 | setup ask kept Ask's form, 245 |

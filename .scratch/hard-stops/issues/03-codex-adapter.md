@@ -1,6 +1,6 @@
 # 03: Codex adapter for the run guard (pending owner)
 
-Status: ready-for-agent
+Status: resolved (merged to integration)
 Blocked by: 02; the owner's yes on decision 1 in the spec (it adds a new seam and a global Codex config change)
 Weight: Heavy — it adds a new seam, is security-critical, crosses harnesses, edits global config, and starts from unverified hook semantics.
 

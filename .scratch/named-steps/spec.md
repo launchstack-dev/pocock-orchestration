@@ -212,4 +212,6 @@ The owner accepted every recommended answer on this spec's decision list. Items 
 | 05 b3 | TDD worker | claude sonnet (run override) | 1 | e77fc4f | native Agent | a6cb42793e584178c | ae50c22 | 2 red as intended |
 | 05 b3 | builder | codex gpt-6.2-sol medium | 1 | ae50c22 | named-steps-05-b3-build-r1 | named-steps-05-b3-build-r1 (T3) | 0d28e68 | merged, 97 passed, tests/ untouched |
 | review fix | TDD worker | claude sonnet (run override) | 1 | 8cc3ece | native Agent | a7c86f12251842f4a | 70e47a8 | 3 red as intended |
-| review fix | builder | codex gpt-6.2-sol medium | 1 | 70e47a8 | named-steps-fix-build-r1 | named-steps-fix-build-r1 (T3) | | running |
+| review fix | builder | codex gpt-6.2-sol medium | 1 | 70e47a8 | named-steps-fix-build-r1 | named-steps-fix-build-r1 (T3) | none | stopped: comment test also matched the charter template's intended placeholders (test bug, back to TDD worker) |
+| review fix | TDD worker | claude sonnet (run override) | 2 | 70e47a8 | native Agent | aa82e1c9f607f599a | ff007d5 | comment test ignores fenced blocks; 3 red as intended |
+| review fix | builder | codex gpt-6.2-sol medium | 2 | ff007d5 | named-steps-fix-build-r2 | named-steps-fix-build-r2 (T3) | | running |

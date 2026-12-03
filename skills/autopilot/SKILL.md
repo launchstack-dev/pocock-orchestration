@@ -36,7 +36,7 @@ This is the stack's `ask-matt`. Read the user's situation, then name the one sub
 | Goals or a feature list, and you want Fable to plan and build them unattended | `fable-prompt-engine` (writes the charter and the `/goal`), which launches `/autopilot run` |
 | Write or revise the decision standard for unattended planning | `/autopilot charter` |
 | Tickets are ready | `/autopilot build` |
-| The app changed and the proof map may be out of date | `/autopilot verify` |
+| The app changed and the verify skill may be out of date | `/autopilot verify` |
 | After a few builds, or the same mistakes keep coming back | `/autopilot harden` |
 | Test the running app for bugs | gstack `/qa-only` (report only, feed the findings to `/autopilot triage`) |
 | Codebase upkeep, not a feature | `/autopilot architecture`, then `/autopilot triage` |
@@ -65,7 +65,7 @@ Each pack writes its own config into a repo. gstack's write collides with autopi
 2. **Routing.** Write the block below into the same `CLAUDE.md` or `AGENTS.md`.
    - In the **Packs** step, turn off gstack's routing hook so autopilot's block is the only router.
    - If gstack's block is already there, replace it, and show the user the diff first.
-3. **Verify skill** (only with `--prove`; Prove is off by default). Run `/autopilot verify` on the setup branch so its commit lands there.
+3. **Verify skill** (only with `--prove`; Prove is off by default). Run `/autopilot verify` on the setup branch and include its changes in the same `chore: autopilot setup` commit.
 4. **Commit and push.** Commit it all as `chore: autopilot setup` on a branch, and push it as a draft PR.
 
 ```markdown
@@ -267,11 +267,11 @@ Then run `gh pr merge <n> --squash --match-head-commit <sha>`. Deploys stay with
 ## `/autopilot verify` — attended, or called by setup and build with `--prove`
 
 Owns the verify skill. Only Prove uses it. Run only before work starts because it starts and stops the app's dev processes.
-Look for `verify-*` skills under the repo's `.claude/skills/` or `.cursor/skills/` and check each one.
-- **Missing.** First announce that the repo has no verify skill and you're building one, with a push notification when possible. Build against the base branch with `/pstack:create-verification-skill`. If creation fails, the caller stops before any work and names what is missing.
-- **Refresh.** A skill is stale if the last commit touching its directory is 3 or more days old or 10 or more commits behind the base HEAD, or if the skill has never been committed. Refresh stale skills with `/pstack:maintain-verification-skill`. When called directly, refresh each existing skill regardless of age.
+Look for `verify-*` skills under the repo's `.claude/skills/` or `.cursor/skills/` and check each one. When called from setup or build, act only when a skill is missing or stale.
+- **Missing.** First announce that the repo has no verify skill and you're building one, with a push notification when possible. Build against the base branch with `/pstack:create-verification-skill` (local dev only). If creation fails, the caller stops before any work and names what is missing.
+- **Refresh.** A skill is stale if the last commit touching its directory is 3 or more days old or 10 or more commits behind the base HEAD, or if the skill has never been committed. Find that commit with `git log -1 --format=%h -- <skill dir>` and count how far it is behind the base HEAD with `git rev-list --count <that commit>..<base>`. Refresh stale skills with `/pstack:maintain-verification-skill`. When called directly, refresh each existing skill regardless of age.
 - **Refresh results.** If blocked, keep the current skill and report the blocker. Any product regression is reported to the user and never patched into the skill.
-- **Commit.** Commit changes on the caller's branch. When called directly, use a separate branch, push it, and open a draft PR.
+- **Commit.** Commit changes on the caller's branch, including them in the `chore: autopilot setup` commit when called from setup. When called directly, use a separate branch, push it, and open a draft PR.
 
 ## `/autopilot harden` — attended
 

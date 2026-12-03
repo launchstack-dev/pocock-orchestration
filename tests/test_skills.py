@@ -131,6 +131,21 @@ def test_readme_staleness_rule_appears_once_in_the_verify_part() -> None:
     assert not re.search(r"3\+ days|10\+ commits|or more", readme_row("build")), "build row must not hold the rule"
 
 
+def test_readme_leaves_the_verify_skill_to_verify() -> None:
+    text = README.read_text()
+    owned = ("proof map", "verify map", "maintain-verification", "create-verification")
+    harden_line = next(x for x in text.splitlines() if x.lstrip().startswith("/autopilot harden"))
+    for where, line in (("quick-start harden line", harden_line), ("harden row", next(x for x in text.splitlines() if x.startswith("| `harden`")))):
+        assert not any(t in line.lower() for t in owned), f"{where} must not claim harden refreshes the verify skill"
+    setup = readme_row("setup")
+    assert "builds `verify-<app>`" not in setup, "setup row must not say setup builds verify-<app> itself"
+    assert "verify" in setup.replace("`verify-<app>`", "") and "--prove" in setup, "setup row must say it routes through verify with --prove"
+    head, _, rest = text.partition("## Proof")
+    outside = head + rest.partition("\n## ")[2]
+    for name in ("create-verification-skill", "maintain-verification-skill"):
+        assert name not in outside, f"README must name {name} only in the Proof section"
+
+
 def test_routing_names_one_owner_per_job():
     text = SKILL.read_text()
     setup = text.split("## `/autopilot setup`")[1].split("## `/autopilot plan`")[0]
@@ -244,7 +259,7 @@ def test_step_references_use_names() -> None:
             {("plan", name) for name in ("Flows", "Decide", "UX", "Architecture", "Spec and slice")},
         ),
         ("build", section("build"), {("plan", "Architecture")}),
-        ("run", section("run"), {("charter", "Draft"), ("harden", "Verify map")}),
+        ("run", section("run"), {("charter", "Draft"), ("harden", "Reflect and correct")}),
         (T3_GUIDE.name, T3_GUIDE.read_text(), {("run", "Stop")}),
         (README.name, README.read_text(), {("setup", "Packs")}),
     ]
@@ -261,9 +276,28 @@ def test_step_references_use_names() -> None:
 
 def test_harden_steps_have_names() -> None:
     harden = section("harden")
-    assert 0 <= step(harden, "Verify map") < step(harden, "Reflect and correct"), (
-        "Harden must declare Verify map before Reflect and correct"
-    )
+    assert step(harden, "Reflect and correct") >= 0, "Harden must name its Reflect and correct step"
+    assert step(harden, "Verify map") < 0, "Harden must not have a Verify map step; verify owns it"
+
+
+def test_only_verify_names_the_pstack_verification_skills() -> None:
+    text = SKILL.read_text()
+    outside = text.replace(section("verify"), "")
+    for name in ("create-verification-skill", "maintain-verification-skill"):
+        assert name not in outside, f"{name} must appear only in the verify section"
+
+
+def test_setup_calls_verify_for_the_verify_skill() -> None:
+    setup = section("setup")
+    verify_step = setup[step(setup, "Verify skill") : step(setup, "Commit and push")]
+    assert "/autopilot verify" in verify_step, "setup's Verify skill step must call /autopilot verify"
+
+
+def test_harden_and_run_leave_the_verify_map_to_verify() -> None:
+    for name in ("harden", "run"):
+        body = section(name)
+        assert "verification-skill" not in body, f"{name} must not name a pstack verification skill"
+        assert "verify map" not in body.lower(), f"{name} must not mention the verify map"
 
 
 def test_no_bare_step_numbers() -> None:
@@ -584,3 +618,33 @@ def test_readme_setup_sentence_names_pstack_optional() -> None:
     readme = README.read_text()
     sentence = next(p for p in readme.split("\n\n") if p.startswith("For Claude, run `/autopilot setup`"))
     assert "optional" in sentence.lower()
+
+
+ROOT = SKILL.parents[2]
+
+
+def glossary_entry(term: str) -> str:
+    text = (ROOT / "GLOSSARY.md").read_text()
+    return text.split(f"**{term}**")[1].split("\n**")[0]
+
+
+def test_glossary_defines_verify_skill_with_owner_and_reader() -> None:
+    entry = glossary_entry("Verify skill")
+    assert "/autopilot verify" in entry, "Verify skill entry must name /autopilot verify as owner"
+    assert "Prove" in entry, "Verify skill entry must name Prove as its reader"
+    assert "only" in entry.lower(), "Verify skill entry must say Prove is the only reader"
+
+
+def test_glossary_defines_stale_with_thresholds() -> None:
+    entry = glossary_entry("Stale")
+    for threshold in THRESHOLDS:
+        assert threshold in entry, f"Stale entry must state {threshold}"
+
+
+def test_adr_0002_records_the_verify_skill_decision() -> None:
+    files = glob.glob(str(ROOT / "docs/adr/0002-*.md"))
+    assert len(files) == 1, f"expected exactly one docs/adr/0002-*.md, found {files}"
+    text = Path(files[0]).read_text()
+    for token in ("/autopilot verify", "Prove", "harden", "run"):
+        assert token in text, f"ADR-0002 must mention {token}"
+    assert re.search(r"only|not refresh|don't refresh|do not refresh", text), "ADR-0002 must state the decision"

@@ -20,3 +20,7 @@ While in the setup check, fix "If either is missing" (three bullets) to "If any 
 - [ ] A fixture test proves the resolver flags `build's **Nope**`.
 - [ ] No test contains the literal `6. **Build.**`; the ordering tests use `step()`.
 - [ ] `python3 -m pytest -q` is green. Mutation check: rename **Prove** to **Proof** in the build section and the suite turns red, naming the dangling citation; restore it from a scratchpad backup, never `git checkout --`.
+
+## Comments
+
+- Named the build checks, renumbered the workflow, and updated its prose references. The citation resolver checks both reference shapes with a floor of five, and the build ordering tests use `step()`. `python3 -m pytest -q` passed with 79 tests. Renaming **Prove** to **Proof** produced one failure naming the dangling **Prove** citation. Restoring from the scratchpad backup returned the suite to green.

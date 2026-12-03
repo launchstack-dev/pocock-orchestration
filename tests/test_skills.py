@@ -443,7 +443,7 @@ def test_arena_is_human_only_and_not_in_build():
     assert "arena" not in section("build").lower()
 
 
-MODEL_NAME = re.compile(r"(?i)\b(opus|sonnet|haiku)\b|\bgpt-|\bclaude-[a-z0-9]")
+MODEL_NAME = re.compile(r"(?i)\b(opus|sonnet|haiku)\b|\bfable\b(?!-prompt)|\bgpt-|\bclaude-[a-z0-9]")
 T3 = ROOT / "skills" / "autopilot" / "T3.md"
 
 
@@ -470,10 +470,8 @@ def test_no_model_names_outside_the_allowed_regions() -> None:
 
 
 def test_roles_keep_escalation_and_run_overrides() -> None:
-    roles = re.search(r"(?ms)^## Roles\n(.*?)(?=^## |\Z)", SKILL.read_text())
-    assert roles, "Missing ## Roles"
     for token in ("escalation route", "--builder", "--judge"):
-        assert token in roles.group(1), token
+        assert token in roles_text(), token
 
 
 def test_qa_routed_by_hand_and_waves_avoid_file_collisions():
@@ -725,15 +723,14 @@ def test_own_rules_lists_name_the_staleness_rule() -> None:
 
 def test_every_role_has_a_seed_row() -> None:
     text = SKILL.read_text()
-    roles = re.search(r"(?ms)^## Roles\n(.*?)(?=^## |\Z)", text).group(1)
+    roles = roles_text()
     # Bold paragraph labels ("**Review.**") end in a period; role names do not.
     named = {r.lower() for r in re.findall(r"\*\*([^*]+)\*\*", roles) if not r.endswith(".")}
     # The orchestrator is the session itself, so it has no seed route.
     named.discard("orchestrator")
     floor = {"builder", "fixer", "tdd worker", "arbiter", "independent code review", "heavy-review", "planner"}
     assert floor <= named, f"## Roles lost: {floor - named}"
-    seed = re.search(r"(?ms)Routes, once per machine.*?\n\n  \| Role.*?\n((?:  \|[^\n]*\n)+)", text).group(1)
-    covered = {c.strip().lower() for row in seed.splitlines()[1:] for c in row.split("|")[1].split(",")}
+    covered = set(seed_rows())
     inherits = {m.lower() for m in re.findall(r"inherits? \*\*([^*]+)\*\*", roles)}
     missing = named - covered - inherits
     assert not missing, f"roles with no seed row: {sorted(missing)}"
@@ -899,3 +896,38 @@ def test_the_builder_tdd_worker_handoff_lives_only_in_roles() -> None:
     for phrase in ("one failing test", "expected failure", "writes one test"):
         assert phrase not in t3, f"T3.md restates the TDD handoff: '{phrase}'"
         assert phrase not in outside, f"SKILL.md restates the TDD handoff outside ## Roles: '{phrase}'"
+
+
+def roles_sentence(token: str) -> str:
+    return next(x for x in re.split(r"(?<=[.])\s+", roles_text()) if token in x)
+
+
+def test_own_rules_lists_name_the_role_policy() -> None:
+    opening = SKILL.read_text().split("# Autopilot", 1)[1].split("\n\n", 2)[1]
+    assert "role policy" in opening, "SKILL.md's own-rules paragraph must name the role policy"
+    bullet = CLAUDE.read_text().split("- Add a rule to `SKILL.md` only when", 1)[1].split("\n- ", 1)[0]
+    assert "role policy" in bullet, "CLAUDE.md's own-rules bullet must name the role policy"
+
+
+def test_roles_build_report_names_the_route_of_each_attempt() -> None:
+    assert re.search(r"report[^.]*each attempt|each attempt[^.]*report", roles_text()), "## Roles: the build report names the route that ran each attempt"
+
+
+def test_roles_review_route_is_rechosen_on_every_recheck() -> None:
+    assert "recheck" in roles_text(), "## Roles: the review route is re-chosen on every recheck"
+
+
+def test_judge_flag_covers_heavy_review() -> None:
+    assert "heavy-review" in roles_sentence("--judge"), "## Roles: --judge must cover heavy-review"
+
+
+def test_roles_count_ticket_and_pr_fixers_and_name_the_no_escalation_case() -> None:
+    roles = roles_text()
+    assert re.search(r"ticket[^.]*attempt[^.]*fixer|fixer[^.]*ticket[^.]*attempt", roles), "ticket-review fixers count toward the ticket's attempts"
+    assert "five-fixer" in roles or "fixer cap" in roles, "PR fixers count toward the arbiter's five-fixer cap"
+    assert "no escalation route" in roles, "## Roles: say what attempt 3 does with no escalation route"
+
+
+def test_readme_auto_grill_keeps_arbiter_signoff_and_new_seam() -> None:
+    bullet = next(x for x in README.read_text().splitlines() if x.startswith("- `--auto-grill`"))
+    assert "arbiter" in bullet and "seam" in bullet, "README --auto-grill: the arbiter signs off drafted answers; a new seam goes to the owner"

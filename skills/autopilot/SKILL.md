@@ -62,19 +62,19 @@ Each pack writes its own config into a repo. gstack's write collides with autopi
      - `permissions.deny`: `Bash(git push --force *)`, `Bash(git push -f *)`, `Bash(git push origin main *)`, `Bash(git push origin main)`
    - Re-check the required packs with `skill` before going on.
 
-- **Routes, once per machine.** During **Packs**, if `~/.config/autopilot/routes.md` is missing, write this seed there. Under T3, save the adapter's exact IDs.
+- **Routes, once per machine.** During **Packs**, if `~/.config/autopilot/routes.md` is missing, show the seed below, including the TDD worker default, and ask the owner before writing it. Never edit an existing routes file during setup. Under T3, save the adapter's exact IDs.
 
   | Role | Primary harness and model | Availability fallback |
   |---|---|---|
   | Planner, heavy-review, arbiter | claude opus | |
   | independent code review | claude opus | |
-  | Builder, fixer | claude sonnet | |
-  | TDD worker | claude sonnet | |
+  | Builder, fixer | codex gpt-6.2-sol reasoningEffort=medium | claude sonnet |
+  | TDD worker | claude sonnet | codex gpt-6.2-sol reasoningEffort=medium |
   | Triage | claude sonnet | |
   | Retrospective | claude sonnet | |
   | Small read-only tasks | claude haiku | |
 
-  Builder and fixer attempt three uses claude opus. Use harness defaults for unspecified options.
+  Builder and fixer escalate to claude opus on attempt three. Use harness defaults for unspecified options.
 
 1. **Pocock.** Follow `setup-matt-pocock-skills`; the user answers its questions. It writes the `## Agent skills` block and `docs/agents/*`, and creates the tracker labels.
    - **Glossary name.** Pocock now calls the glossary `GLOSSARY.md`, not `CONTEXT.md`. When setup offers to `git mv` a legacy `CONTEXT.md` (or `CONTEXT-MAP.md`) to its `GLOSSARY` name, answer yes. A repo with both names makes skills disagree about which one to read.
@@ -333,9 +333,11 @@ The run never asks with AskUserQuestion.
 
 ## Roles
 
-Autopilot owns dispatch because packs leave it to callers. Brief each delegate with its role and resolved route. The session is the **orchestrator** (start `run` on Fable at high effort). Steps without a role stay in the session that reaches them. Red team and delegated design inherit **planner**. Implementation, diagnosis and mergers use **builder**, repairs use **fixer**, and weighting inherits **triage**. The **TDD worker** has its own route and shares the ticket checkout with the builder (ADR-0001 ¶2–3). Use **arbiter** for rulings, **retrospective** for hardening and **small read-only tasks** for lookups. T3's stage table governs delegate inheritance. Only pstack's internal roles use `~/.claude/rules/pstack-models.md`.
+Autopilot owns dispatch because packs leave it to callers. Brief each delegate with its role and resolved route. The session is the **orchestrator** (start `run` on Fable at high effort). Steps without a role stay in the session that reaches them. Red team and delegated design inherit **planner**. Implementation, diagnosis and mergers use **builder**, repairs use **fixer**, and weighting inherits **triage**. Use **arbiter** for rulings, **retrospective** for hardening and **small read-only tasks** for lookups. T3's stage table governs delegate inheritance. Only pstack's internal roles use `~/.claude/rules/pstack-models.md`.
 
-**Review.** Dispatch a fresh independent review of each ticket candidate against its base before integration. Then dispatch one independent PR review covering integration edits before the merge gate (ADR-0001). Use **heavy-review** for Heavy work, behavioral integration edits or conflict resolutions. Otherwise use **independent code review**. Both review axes inherit that route unless individually overridden.
+**TDD worker** uses its own route and shares the ticket checkout with the builder (ADR-0001 ¶2–3). For each agreed behaviour, the TDD worker writes one failing test at the ticket's seams and shows the expected failure. The builder then makes it pass and verifies green before the pair moves to the next behaviour. The builder may not edit tests the TDD worker wrote. If the builder disputes a test, record the disagreement in the builder's report for the arbiter to rule on.
+
+**Review.** Dispatch a fresh independent review of each ticket candidate against its base before integration. Have the reviewer check that the builder's diff leaves the TDD worker's tests unchanged. Then dispatch one independent PR review covering integration edits before the merge gate (ADR-0001). Use **heavy-review** for Heavy work, behavioral integration edits or conflict resolutions. Otherwise use **independent code review**. Both review axes inherit that route unless individually overridden.
 
 **Resolution.** At dispatch, layer `~/.config/autopilot/routes.md`, repo overrides from `docs/agents/autopilot-routes.md`, then run overrides from flags or `routes set … for this run`. Store only overrides in the repo. `--builder <model>` sets builder, fixer and their escalation route for this run. `--judge <model>` sets arbiter and independent code review. Use T3's shorthand rule there. Report flags that changed routes.
 
@@ -343,7 +345,7 @@ Autopilot owns dispatch because packs leave it to callers. Brief each delegate w
 
 **Record.** Checkpoint ticket, unit or PR, role, resolved route, attempt and base SHA on the tracker parent before dispatch. Add candidate and verified SHAs and evidence on return. T3 adds its IDs.
 
-**Claude native.** Take the first Claude target in route order via Agent `model` or `claude -p --model` for PR review. On availability limits, advance to the next Claude target. Report use of the session model when the route lacks a Claude target, or the setup seed when the machine file is missing or unreadable.
+**Claude native.** Run the TDD worker as a fresh native subagent on its own route. Take the first Claude target in route order via Agent `model` or `claude -p --model` for PR review. On availability limits, advance to the next Claude target. Report use of the session model when the route lacks a Claude target, or the setup seed when the machine file is missing or unreadable.
 
 ## Ticket weight
 

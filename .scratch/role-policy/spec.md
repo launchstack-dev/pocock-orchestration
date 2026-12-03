@@ -312,3 +312,5 @@ The owner accepted every recommended answer on this spec's decision list. Items 
 | 03 | builder | codex gpt-6.2-sol medium | a58ca7e | role-policy-03-build-r1 (T3) | 273e557 | merged, 144, tests/ untouched |
 | 05 | TDD worker | claude sonnet | e346c83 | native Agent | b71e015 | 6 red as intended |
 | 05 | builder | codex gpt-6.2-sol medium | b71e015 | role-policy-05-build-r1 (T3) | 53f9130 | merged, 150, tests/ untouched |
+| review fix | TDD worker | claude sonnet | 1d47e34 | native Agent | 7c58b58 | 6 red as intended; fable added to the scan |
+| review fix | builder | codex gpt-6.2-sol medium | 7c58b58 | role-policy-fix-build-r1 (T3) | 00c026c | merged, 156, tests/ untouched |

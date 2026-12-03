@@ -1328,3 +1328,15 @@ def test_adr_records_the_arbiter_as_one_interface() -> None:
     body = adrs[0].read_text().lower()
     assert "arbiter" in body and "one interface" in body, "ADR-0003 says the arbiter is one interface"
     assert "reopen" in body and "route" in body, "ADR-0003 says when to reopen it"
+
+
+# ask-module 05 (D1): Ask replaces the separate arbiter and charter-and-panel entries.
+def test_own_rules_lists_name_ask_in_place_of_arbiter_and_panel() -> None:
+    intro = next(p for p in SKILL.read_text().split("\n\n") if p.startswith("A thin sequencer"))
+    bullet = CLAUDE.read_text().split("- Add a rule to `SKILL.md` only when", 1)[1].split("\n- ", 1)[0]
+    assert "**Ask**" in intro, "SKILL.md's own-rules list must name **Ask**"
+    assert "no pack decides who answers" in intro, "SKILL.md must say why Ask is autopilot's own"
+    assert "Ask" in bullet, "CLAUDE.md's own-rules list must name Ask"
+    for text, where in ((intro, "SKILL.md"), (bullet, "CLAUDE.md")):
+        assert "the **arbiter**, " not in text and "the arbiter (build fix loop" not in text, f"{where} still lists the arbiter separately"
+        assert "**charter** and **panel**" not in text and "the charter and panel (" not in text, f"{where} still lists charter and panel separately"

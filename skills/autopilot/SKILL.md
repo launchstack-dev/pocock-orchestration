@@ -7,7 +7,7 @@ disable-model-invocation: true
 
 # Autopilot
 
-A thin sequencer. Each step calls one skill from a pack. Every rule here belongs to a pack except these, which are autopilot's own: the **arbiter**, the **merge gate**, filing architecture findings (`/autopilot architecture`), the **charter** and **panel** (`/autopilot charter`, `plan --auto`), the unattended loop (`/autopilot run`), the **pstack skip rule**, **ticket weight**, the role policy (`## Roles`: dispatch, attempts and escalation, the run record, the TDD-worker handoff), and the verify skill's staleness rule (`/autopilot verify`).
+A thin sequencer. Each step calls one skill from a pack. Every rule here belongs to a pack except these, which are autopilot's own: **Ask** (`## Ask`, because no pack decides who answers a question when the user isn't there: the charter's Autonomy tiers, the panel and the arbiter), the **merge gate**, filing architecture findings (`/autopilot architecture`), the unattended loop (`/autopilot run`), the **pstack skip rule**, **ticket weight**, the role policy (`## Roles`: dispatch, attempts and escalation, the run record, the TDD-worker handoff), and the verify skill's staleness rule (`/autopilot verify`).
 
 **T3 execution.** When T3 delegation is available, read its [adapter for Roles](T3.md) before any command. It governs T3 dispatch and checkouts. In Codex, invoke `$autopilot` and resolve skills from the catalog or their installed SKILL.md.
 

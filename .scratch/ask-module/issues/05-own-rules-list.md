@@ -1,6 +1,6 @@
 # 05: Ask joins autopilot's own-rules list
 
-Status: ready-for-agent
+Status: resolved (merged to integration)
 Blocked by: 02, 03, 04, and owner decision D1 (spec's Decision list)
 Weight: Lite. It is a three-line wording change in three files, with no behavior change.
 

@@ -81,7 +81,7 @@ case ${1:-} in
 esac
 
 block() {
-  printf "autopilot run hard stop [%s] (%s): don't run this. Put it on the decision list with the exact command and a recommended answer.\n%s\n%s\n" \
+  printf "autopilot run hard stop [%s] (%s): don't run this. Post a hard-stop entry on the decision list (autopilot SKILL.md, Ask) with this exact command and a recommended answer.\n%s\n%s\n" \
     "$1" "$detail" "$2" "$recovery" >&2
   exit 2
 }

@@ -260,7 +260,7 @@ Then run `gh pr merge <n> --squash --match-head-commit <sha>`. Deploys stay with
 **Report** with `/pstack:ketchup`:
 - PRs merged;
 - PRs parked, with the arbiter's reason;
-- verify skills built this run, and proofs that could not run;
+- verify skills built this run, refreshes that ended blocked, and proofs that could not run;
 - decisions waiting on the user;
 - hard stops hit.
 

@@ -209,3 +209,68 @@ def test_script_is_small_executable_and_stdlib_only():
         elif isinstance(node, ast.ImportFrom) and node.module:
             mods.add(node.module.split(".")[0])
     assert mods <= set(sys.stdlib_module_names), mods - set(sys.stdlib_module_names)
+
+
+def gone(pid, wait=3.0):
+    deadline = time.monotonic() + wait
+    while True:
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return True
+        if time.monotonic() >= deadline:
+            return False
+        time.sleep(0.1)
+
+
+def worktrees(repo):
+    return [x for x in git(repo, "worktree", "list").splitlines() if "acceptance-" in x]
+
+
+def test_terminating_the_runner_stops_its_check_and_removes_the_checkout(repo, tmp_path):
+    # adhd P1: a caller's tool timeout sends SIGTERM; the check and checkout must not outlive the runner.
+    pidfile = tmp_path / "pid"
+    commit_list(repo, [chk("slow", f"sleep 30 & echo $! > {pidfile}; wait")])
+    proc = subprocess.Popen([str(SCRIPT), "HEAD"], cwd=repo, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    deadline = time.monotonic() + 10
+    while not (pidfile.exists() and pidfile.read_text().strip()) and time.monotonic() < deadline:
+        time.sleep(0.1)
+    pid = int(pidfile.read_text())
+    proc.terminate()
+    out, _ = proc.communicate(timeout=15)
+    try:
+        assert proc.returncode == 2 and ERROR.search(out.rstrip("\n").splitlines()[-1]), out
+        assert gone(pid), "the check's sleep outlived the runner"
+        assert worktrees(repo) == []
+    finally:
+        if not gone(pid, 0):
+            os.kill(pid, 9)
+
+
+def test_a_straggler_that_ignores_sigterm_is_killed_after_a_green_check(repo, tmp_path):
+    # adhd P2: the success path escalates to SIGKILL too.
+    pidfile = tmp_path / "pid"
+    commit_list(repo, [chk("up", f"(trap '' TERM; sleep 30) & echo $! > {pidfile}; echo up")])
+    r = accept(repo)
+    pid = int(pidfile.read_text())
+    try:
+        assert r.returncode == 0, r.stdout + r.stderr
+        assert gone(pid), "a TERM-ignoring child outlived its green check"
+    finally:
+        if not gone(pid, 0):
+            os.kill(pid, 9)
+
+
+def test_a_failure_inside_a_pipeline_is_red(repo):
+    # adhd P7: without pipefail, `false | tee log` reads as green.
+    commit_list(repo, [chk("piped", "false | cat")])
+    r = accept(repo)
+    assert r.returncode == 1 and NOT_DONE.search(last(r)), r.stdout
+
+
+def test_an_id_with_a_space_is_invalid(repo):
+    # The verdict's red list is space-separated, so an id with a space would garble it.
+    commit_list(repo, [chk("two words", "true")])
+    r = accept(repo)
+    assert r.returncode == 2 and ERROR.search(last(r)), r.stdout
+

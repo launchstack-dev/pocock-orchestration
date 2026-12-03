@@ -475,8 +475,42 @@ def test_unattended_run_has_charter_bound_and_tracker_evidence():
     text = SKILL.read_text()
     assert text.find("## `/autopilot charter`") < text.find("## `/autopilot plan`"), "charter before plan"
     run = text.split("## `/autopilot run`")[1].split("\n## ")[0]
-    assert "charter.md" in run and "Stop after <N> turns" in run, "run needs a charter and a turn bound"
+    assert "charter.md" in run and "about <N> turns" in run, "run needs a charter and a turn bound"
     assert "tracker query" in run, "the /goal evaluator must see tracker output"
+
+
+def run_launcher() -> str:
+    run = SKILL.read_text().split("## `/autopilot run`")[1].split("\n## ")[0]
+    return next(line for line in run.splitlines() if line.startswith("/goal "))
+
+
+def test_run_launcher_has_two_exits() -> None:
+    goal = run_launcher()
+    assert "EITHER" in goal and "OR" in goal, "completion is an either/or"
+    _, _, rest = goal.partition("EITHER")
+    either, _, or_ = rest.partition("OR")
+    assert "(a)" in either and "(b)" in or_, "branch (a) done, branch (b) early stop"
+
+
+def test_run_launcher_has_no_clause_that_can_turn_permanently_false() -> None:
+    goal = run_launcher()
+    assert "No hard-stop action executed" not in goal
+    assert "Stop after <N> turns" not in goal
+
+
+def test_run_launcher_reports_merges_tags_and_hard_stops() -> None:
+    a = run_launcher().partition("EITHER")[2].partition("OR")[0]
+    assert "merge, tag or hard-stop" in a and "command" in a, "branch (a) reports actions with command and effect"
+
+
+def test_run_launcher_turn_bound_sits_under_the_early_stop_branch() -> None:
+    goal = run_launcher()
+    assert "about <N> turns" in goal.partition("OR")[2], "bound is 'about <N> turns' under (b)"
+
+
+def test_run_launcher_scope_is_closed() -> None:
+    goal = run_launcher()
+    assert "no takeable unit" not in goal and "nothing left to take" not in goal
 
 
 def test_plan_maps_flows_before_grilling():

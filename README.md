@@ -52,6 +52,7 @@ Outside the flow: `/qa-only` and `/qa` test the running app by hand, and `/pstac
 Options for the commands above
 
 - `--auto-grill` (plan): the agent drafts the decision answers and the arbiter signs them off. Any new architecture seam still comes to you.
+- `--auto` (plan): run planning unattended against the charter. Requires `docs/agents/charter.md`.
 - `--prove`: turn on Prove (the verify-skill check, `verify-<app>` and `blast-radius`). It is off by default because it costs a lot of tokens.
 - `--builder sonnet|opus`: the model for implementers and fixers. Sonnet is the default, and it escalates to Opus on the third attempt at the same ticket or PR.
 - `--judge sonnet|opus`: the model for the arbiter, `/cso` and both code reviews. Opus is the default.

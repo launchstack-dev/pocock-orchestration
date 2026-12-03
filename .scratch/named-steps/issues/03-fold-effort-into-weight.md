@@ -30,3 +30,4 @@ Plan's **Spec and slice** cites the section instead of defining Heavy. In the T3
 ## Comments
 
 - 2026-12-03: owner accepted every recommended decision (A–P in the planning thread); this ticket waits only on its `Blocked by:` tickets now.
+- 2026-12-03 (Codex) — Recorded ticket weight replaces `--effort`, with the same build and merge gate for Lite and Standard. README documents unattended `plan --auto` and its charter requirement, so its options match the skill's argument hint.

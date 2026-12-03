@@ -926,6 +926,20 @@ def test_roles_count_ticket_and_pr_fixers_and_name_the_no_escalation_case() -> N
     assert re.search(r"ticket[^.]*attempt[^.]*fixer|fixer[^.]*ticket[^.]*attempt", roles), "ticket-review fixers count toward the ticket's attempts"
     assert "five-fixer" in roles or "fixer cap" in roles, "PR fixers count toward the arbiter's five-fixer cap"
     assert "no escalation route" in roles, "## Roles: say what attempt 3 does with no escalation route"
+    sentence = roles_sentence("no escalation route")
+    assert "same route" in sentence, "## Roles: with no escalation route attempt 3 uses the same route (a fallback is not an attempt)"
+    assert "next target" not in sentence, "## Roles: no 'next target' escalation; attempt 3 uses the same route"
+
+
+def test_t3_recorded_weight_links_to_roles_instead_of_described_above() -> None:
+    line = next(x for x in (ROOT / "skills/autopilot/T3.md").read_text().splitlines() if "recorded weight" in x)
+    assert "SKILL.md#roles" in line, "T3.md recorded-weight line must link SKILL.md#roles"
+    assert "described above" not in line, "T3.md recorded-weight line must not say 'described above'"
+
+
+def test_adr_0001_says_one_independent_review() -> None:
+    text = next((ROOT / "docs" / "adr").glob("0001-*.md")).read_text()
+    assert "one independent review" in text, "ADR-0001 must say 'one independent review'"
 
 
 def test_readme_auto_grill_keeps_arbiter_signoff_and_new_seam() -> None:

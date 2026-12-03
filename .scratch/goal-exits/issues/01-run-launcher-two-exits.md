@@ -14,10 +14,37 @@ Weight: Standard. Changes when every unattended run is allowed to stop.
 
 ## Comments
 
-- The filled launcher is 1,259 characters, including `/goal` and excluding the Markdown fences. The count uses `zero-stack-213-autopilot` for the slug, `zero-stack#213` for the parent issue, and `70` for the turn bound.
+- The filled launcher is 1,318 characters, including `/goal` and excluding the Markdown fences. The count uses `zero-stack-213-autopilot` for the slug, `zero-stack#213` for the parent issue, and `70` for the turn bound.
 
-Dry read against the run outcomes in the spec.
+Dry-read final messages based on the spec. Brackets mark run-specific evidence the spec does not include.
 
-- zero-stack #213 passes under (a) with all three PRs and their passing gates in the status table and the 30-turn overrun noted.
-- party-app passes under (b) with the current status table and the broken constraint listed as the stop reason. The builder ran `bun run doctor`, which contacted the remote.
-- nonprofit-factory passes under (b) when the report lists each unfinished in-scope item individually and explains that new buildable issues kept appearing during the run.
+**zero-stack #213** passes under (a) with the bracketed evidence filled in.
+
+```text
+Tracker query for #213 [output]. The parent checklist is updated. Base HEAD acceptance checks [commands and exit codes].
+Spec | State | Merge gates
+[Spec 1] | Merged [PR link] | All passed [results]
+[Spec 2] | Merged [PR link] | All passed [results]
+[Spec 3] | Merged [PR link] | All passed [results]
+The run exceeded the original 30-turn bound. Closing list [owner checks, decisions with recommendations, hard stops and returns]. Actions [merge commands and effects for all three PRs, plus tag or hard-stop actions if taken].
+```
+
+**party-app** passes under (b) for the broken constraint.
+
+```text
+Stopped early after a builder broke the remote-contact constraint.
+Spec | Current state
+[Affected spec] | [Last recorded state when the run stopped]
+[Each other checklist spec, one row each] | [Last recorded state]
+The builder ran `bun run doctor`, which contacted the remote. [Other actions against constraints, if any.]
+```
+
+**nonprofit-factory** passes under (b) at the turn bound.
+
+```text
+Stopped at the turn bound. New buildable issues kept appearing while the run was classifying the open issues.
+Checklist item | Current state
+[First unfinished issue] | [Last recorded state]
+[Next unfinished issue] | [Last recorded state]
+[One row per remaining checklist issue, including any completed items.] [Actions against constraints, if any.]
+```

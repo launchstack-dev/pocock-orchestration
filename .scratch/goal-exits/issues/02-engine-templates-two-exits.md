@@ -1,6 +1,6 @@
 # 02: fable-prompt-engine's launcher templates get the same two exits
 
-Status: needs-info
+Status: ready-for-agent
 Blocked by: 01, and the owner's yes to edit the global ~/.claude/skills/fable-prompt-engine (back up first; not under git, so record the diff in this ticket's Comments)
 Weight: Lite. Same wording as ticket 01 in the engine's references, examples, SKILL.md lines and make_heredoc.py.
 
@@ -206,4 +206,82 @@ Then run this /goal from the repo root:
 
 /goal Read ./prompts/goal-exits-smoke.md and execute everything below the divider line as the goal. Completion means EITHER (a) GOAL-01, GOAL-02, and GOAL-03 are complete and the conversation shows their smoke check results and python3 -m pytest -q exiting 0. The last message shows a status table for the items named in the prompt file, states whether any merge, tag or hard-stop action was taken, lists each one with the command and its effect, and reports any other actions taken against a constraint. OR (b) the run has stopped early for its turn bound, a hard stop it would have had to take, or a constraint it broke, and the last message shows the same table with each unfinished item's current state, the reason for stopping, and anything that was done against a constraint. If a safety-stop action is required, stop under (b) and report the exact plan/diff/command, expected effect, rollback, and remaining safe work. If not done by about 60 turns, stop under (b). Start now.
 FABLE_GOAL_LAUNCHER_EOF
+~~~~~
+
+The diff below records the review fixes against the backup taken before this pass.
+
+~~~~~diff
+diff -ru /private/tmp/claude-501/-Users-jensencarlsen-Projects-pocock-orchestration/4e0b4207-8c22-41c0-884e-bbd8ce32f43a/scratchpad/fable-prompt-engine.before-goal-exits-fix/references/cli-goal-output.md /Users/jensencarlsen/.claude/skills/fable-prompt-engine/references/cli-goal-output.md
+--- /private/tmp/claude-501/-Users-jensencarlsen-Projects-pocock-orchestration/4e0b4207-8c22-41c0-884e-bbd8ce32f43a/scratchpad/fable-prompt-engine.before-goal-exits-fix/references/cli-goal-output.md	2026-12-03 10:58:44
++++ /Users/jensencarlsen/.claude/skills/fable-prompt-engine/references/cli-goal-output.md	2026-12-03 11:00:48
+@@ -55,7 +55,7 @@
+ ## `/goal` launcher template
+ 
+ ```text
+-/goal Read ./prompts/<slug>.md and execute everything below the divider line as the goal. Completion means EITHER (a) the conversation shows <check command and output> verifying <observable done state for each named ticket, checklist item, or deliverable>. The last message shows a status table for the named items, states whether any merge, tag or hard-stop action was taken, lists each one with the command and its effect, and reports any other actions taken against a constraint. OR (b) the run has stopped early for its turn bound, a hard stop it would have had to take, or a constraint it broke, and the last message shows the same table with each unfinished named item's current state, the reason for stopping, and anything that was done against a constraint. If a safety-stop action is required, stop under (b) and report the exact plan/diff/command, expected effect, rollback, and remaining safe work. If not done by about <N> turns, stop under (b). Start now.
++/goal Read ./prompts/<slug>.md and execute everything below the divider line as the goal. Completion means EITHER (a) the conversation shows <check command and output> verifying <observable done state for each named ticket, checklist item, or deliverable>. <parent>'s checklist is updated. The last message shows a status table for the named items, states whether any merge, tag or hard-stop action was taken, lists each one with the command and its effect, and reports any other actions taken against a constraint. OR (b) the run has stopped early for its turn bound, a hard stop it would have had to take, or a constraint it broke, and the last message shows the same table with each unfinished named item's current state, the reason for stopping, and anything that was done against a constraint. If a safety-stop action is required, stop under (b) and report the exact plan/diff/command, expected effect, rollback, and remaining safe work. If not done by about <N> turns, stop under (b). Start now.
+ ```
+ 
+ Size N at about 10 turns per ticket per expected review round, plus 5 per long gate run the agent must wait for, with a minimum of 40 turns.
+@@ -72,7 +72,7 @@
+ - Scope is a closed, named list.
+ - The turn bound is sized by the rule above and worded "about N".
+ - The 4,000-character limit is a hard limit on the condition, not a guideline.
+-- Prefer a stated check with an exit condition (`npm test exits 0`).
++- Prefer a stated check with an exit condition (`npm test exits 0`) and the constraint that guards it (`no test file modified`).
+ - Make sure the launcher path exactly matches the save-command path.
+ 
+ ## Full split-output answer shape
+diff -ru /private/tmp/claude-501/-Users-jensencarlsen-Projects-pocock-orchestration/4e0b4207-8c22-41c0-884e-bbd8ce32f43a/scratchpad/fable-prompt-engine.before-goal-exits-fix/references/examples.md /Users/jensencarlsen/.claude/skills/fable-prompt-engine/references/examples.md
+--- /private/tmp/claude-501/-Users-jensencarlsen-Projects-pocock-orchestration/4e0b4207-8c22-41c0-884e-bbd8ce32f43a/scratchpad/fable-prompt-engine.before-goal-exits-fix/references/examples.md	2026-12-03 10:58:44
++++ /Users/jensencarlsen/.claude/skills/fable-prompt-engine/references/examples.md	2026-12-03 11:00:48
+@@ -90,7 +90,7 @@
+ Then run this `/goal`:
+ 
+ ```text
+-/goal Read ./prompts/review-goalset.md and execute everything below the divider line as the goal. Completion means EITHER (a) the conversation gives the paths of the completed review report and goalset and shows the command and test output supporting the review. The last message shows a status table for the named items, states whether any merge, tag or hard-stop action was taken, lists each one with the command and its effect, and reports any other actions taken against a constraint. OR (b) the run has stopped early for its turn bound, a hard stop it would have had to take, or a constraint it broke, and the last message shows the same table with the current state of each unfinished deliverable, the reason for stopping, and anything that was done against a constraint. If a safety-stop action is required, stop under (b) and report the exact plan/diff/command, expected effect, rollback, and remaining safe work. If not done by about 40 turns, stop under (b). Start now.
++/goal Read ./prompts/review-goalset.md and execute everything below the divider line as the goal. Completion means EITHER (a) the conversation gives the paths of the completed review report and goalset and shows the command and test output supporting the review. The goalset's checklist is updated. The last message shows a status table for the named items, states whether any merge, tag or hard-stop action was taken, lists each one with the command and its effect, and reports any other actions taken against a constraint. OR (b) the run has stopped early for its turn bound, a hard stop it would have had to take, or a constraint it broke, and the last message shows the same table with the current state of each unfinished deliverable, the reason for stopping, and anything that was done against a constraint. If a safety-stop action is required, stop under (b) and report the exact plan/diff/command, expected effect, rollback, and remaining safe work. If not done by about 40 turns, stop under (b). Start now.
+ ```
+ ````
+ 
+diff -ru /private/tmp/claude-501/-Users-jensencarlsen-Projects-pocock-orchestration/4e0b4207-8c22-41c0-884e-bbd8ce32f43a/scratchpad/fable-prompt-engine.before-goal-exits-fix/references/fable-5-agent-guidance.md /Users/jensencarlsen/.claude/skills/fable-prompt-engine/references/fable-5-agent-guidance.md
+--- /private/tmp/claude-501/-Users-jensencarlsen-Projects-pocock-orchestration/4e0b4207-8c22-41c0-884e-bbd8ce32f43a/scratchpad/fable-prompt-engine.before-goal-exits-fix/references/fable-5-agent-guidance.md	2026-12-03 10:58:44
++++ /Users/jensencarlsen/.claude/skills/fable-prompt-engine/references/fable-5-agent-guidance.md	2026-12-03 11:00:48
+@@ -113,5 +113,5 @@
+ ### File-backed launcher
+ 
+ ```text
+-/goal Read ./prompts/<slug>.md and execute everything below the divider line as the goal. Completion means EITHER (a) the conversation shows <check command and output> verifying <observable done state for each named ticket, checklist item, or deliverable>. The last message shows a status table for the named items, states whether any merge, tag or hard-stop action was taken, lists each one with the command and its effect, and reports any other actions taken against a constraint. OR (b) the run has stopped early for its turn bound, a hard stop it would have had to take, or a constraint it broke, and the last message shows the same table with each unfinished named item's current state, the reason for stopping, and anything that was done against a constraint. If a safety-stop action is required, stop under (b) and report the exact plan/diff/command, expected effect, rollback, and remaining safe work. If not done by about <N> turns, stop under (b). Start now.
++/goal Read ./prompts/<slug>.md and execute everything below the divider line as the goal. Completion means EITHER (a) the conversation shows <check command and output> verifying <observable done state for each named ticket, checklist item, or deliverable>. <parent>'s checklist is updated. The last message shows a status table for the named items, states whether any merge, tag or hard-stop action was taken, lists each one with the command and its effect, and reports any other actions taken against a constraint. OR (b) the run has stopped early for its turn bound, a hard stop it would have had to take, or a constraint it broke, and the last message shows the same table with each unfinished named item's current state, the reason for stopping, and anything that was done against a constraint. If a safety-stop action is required, stop under (b) and report the exact plan/diff/command, expected effect, rollback, and remaining safe work. If not done by about <N> turns, stop under (b). Start now.
+ ```
+diff -ru /private/tmp/claude-501/-Users-jensencarlsen-Projects-pocock-orchestration/4e0b4207-8c22-41c0-884e-bbd8ce32f43a/scratchpad/fable-prompt-engine.before-goal-exits-fix/references/prompt-patterns.md /Users/jensencarlsen/.claude/skills/fable-prompt-engine/references/prompt-patterns.md
+--- /private/tmp/claude-501/-Users-jensencarlsen-Projects-pocock-orchestration/4e0b4207-8c22-41c0-884e-bbd8ce32f43a/scratchpad/fable-prompt-engine.before-goal-exits-fix/references/prompt-patterns.md	2026-12-03 10:58:44
++++ /Users/jensencarlsen/.claude/skills/fable-prompt-engine/references/prompt-patterns.md	2026-12-03 11:00:48
+@@ -12,7 +12,7 @@
+ ## 0. Launch command
+ 
+ ```text
+-/goal Read ./prompts/<slug>.md and execute everything below the divider line as the goal. Completion means EITHER (a) the conversation shows <check command and output> verifying <observable done state for each named ticket, checklist item, or deliverable>. The last message shows a status table for the named items, states whether any merge, tag or hard-stop action was taken, lists each one with the command and its effect, and reports any other actions taken against a constraint. OR (b) the run has stopped early for its turn bound, a hard stop it would have had to take, or a constraint it broke, and the last message shows the same table with each unfinished named item's current state, the reason for stopping, and anything that was done against a constraint. If a safety-stop action is required, stop under (b) and report the exact plan/diff/command, expected effect, rollback, and remaining safe work. If not done by about <N> turns, stop under (b). Start now.
++/goal Read ./prompts/<slug>.md and execute everything below the divider line as the goal. Completion means EITHER (a) the conversation shows <check command and output> verifying <observable done state for each named ticket, checklist item, or deliverable>. <parent>'s checklist is updated. The last message shows a status table for the named items, states whether any merge, tag or hard-stop action was taken, lists each one with the command and its effect, and reports any other actions taken against a constraint. OR (b) the run has stopped early for its turn bound, a hard stop it would have had to take, or a constraint it broke, and the last message shows the same table with each unfinished named item's current state, the reason for stopping, and anything that was done against a constraint. If a safety-stop action is required, stop under (b) and report the exact plan/diff/command, expected effect, rollback, and remaining safe work. If not done by about <N> turns, stop under (b). Start now.
+ ```
+ 
+ Everything below the divider is the actual goal.
+@@ -99,7 +99,7 @@
+ ## 0. Launch command
+ 
+ ```text
+-/goal Read ./prompts/<slug>.md and execute everything below the divider line as the goal. Completion means EITHER (a) the conversation shows <check command and output> verifying <observable done state for each named ticket, checklist item, or deliverable>. The last message shows a status table for the named items, states whether any merge, tag or hard-stop action was taken, lists each one with the command and its effect, and reports any other actions taken against a constraint. OR (b) the run has stopped early for its turn bound, a hard stop it would have had to take, or a constraint it broke, and the last message shows the same table with each unfinished named item's current state, the reason for stopping, and anything that was done against a constraint. If a safety-stop action is required, stop under (b) and report the exact plan/diff/command, expected effect, rollback, and remaining safe work. If not done by about <N> turns, stop under (b). Start now.
++/goal Read ./prompts/<slug>.md and execute everything below the divider line as the goal. Completion means EITHER (a) the conversation shows <check command and output> verifying <observable done state for each named ticket, checklist item, or deliverable>. <parent>'s checklist is updated. The last message shows a status table for the named items, states whether any merge, tag or hard-stop action was taken, lists each one with the command and its effect, and reports any other actions taken against a constraint. OR (b) the run has stopped early for its turn bound, a hard stop it would have had to take, or a constraint it broke, and the last message shows the same table with each unfinished named item's current state, the reason for stopping, and anything that was done against a constraint. If a safety-stop action is required, stop under (b) and report the exact plan/diff/command, expected effect, rollback, and remaining safe work. If not done by about <N> turns, stop under (b). Start now.
+ ```
+ 
+ Everything below the divider is the actual goal.
+@@ -115,7 +115,7 @@
+ Then run this `/goal`:
+ 
+ ```text
+-/goal Read ./prompts/<slug>.md and execute everything below the divider line as the goal. Completion means EITHER (a) the conversation shows <check command and output> verifying <observable done state for each named ticket, checklist item, or deliverable>. The last message shows a status table for the named items, states whether any merge, tag or hard-stop action was taken, lists each one with the command and its effect, and reports any other actions taken against a constraint. OR (b) the run has stopped early for its turn bound, a hard stop it would have had to take, or a constraint it broke, and the last message shows the same table with each unfinished named item's current state, the reason for stopping, and anything that was done against a constraint. If a safety-stop action is required, stop under (b) and report the exact plan/diff/command, expected effect, rollback, and remaining safe work. If not done by about <N> turns, stop under (b). Start now.
++/goal Read ./prompts/<slug>.md and execute everything below the divider line as the goal. Completion means EITHER (a) the conversation shows <check command and output> verifying <observable done state for each named ticket, checklist item, or deliverable>. <parent>'s checklist is updated. The last message shows a status table for the named items, states whether any merge, tag or hard-stop action was taken, lists each one with the command and its effect, and reports any other actions taken against a constraint. OR (b) the run has stopped early for its turn bound, a hard stop it would have had to take, or a constraint it broke, and the last message shows the same table with each unfinished named item's current state, the reason for stopping, and anything that was done against a constraint. If a safety-stop action is required, stop under (b) and report the exact plan/diff/command, expected effect, rollback, and remaining safe work. If not done by about <N> turns, stop under (b). Start now.
+ ```
+ ````
+ 
 ~~~~~

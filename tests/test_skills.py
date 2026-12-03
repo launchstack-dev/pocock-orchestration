@@ -443,17 +443,37 @@ def test_arena_is_human_only_and_not_in_build():
     assert "arena" not in section("build").lower()
 
 
-def test_models_are_assigned_per_delegation():
-    models = SKILL.read_text().split("## Models")[1].split("\n## ")[0]
-    for row in ("implementers", "fixer", "arbiter", "/cso", "independent review"):
-        assert row in models
-    assert models.count("`opus`") >= 3 and "`sonnet`" in models
+MODEL_NAME = re.compile(r"(?i)\b(opus|sonnet|haiku)\b|\bgpt-|\bclaude-[a-z0-9]")
+T3 = ROOT / "skills" / "autopilot" / "T3.md"
 
 
-def test_builders_escalate_and_can_be_overridden():
-    models = SKILL.read_text().split("## Models")[1].split("\n## ")[0]
-    assert "Escalation" in models and "Opus" in models and "Sonnet" in models
-    assert "--builder opus" in models and "--judge sonnet" in models
+def outside_model_regions(text: str) -> str:
+    """Drop the regions the spec lets name a model: frontmatter, `## Roles`,
+    setup's seed bullet, and the routes plain-language example."""
+    text = re.sub(r"(?s)\A---\n.*?\n---\n", "", text)
+    text = re.sub(r"(?ms)^## Roles\n.*?(?=^## |\Z)", "", text)
+    text = re.sub(r"(?ms)^- \*\*Routes, once per machine.*?(?=^- |^#|\Z)", "", text)
+    return "\n".join(x for x in text.splitlines() if "plain-language" not in x)
+
+
+def test_roles_replace_the_models_table() -> None:
+    text = SKILL.read_text()
+    assert re.search(r"(?m)^## Roles$", text)
+    assert not re.search(r"(?m)^## Models\b", text)
+
+
+def test_no_model_names_outside_the_allowed_regions() -> None:
+    hits = [x for x in outside_model_regions(SKILL.read_text()).splitlines() if MODEL_NAME.search(x)]
+    assert not hits, f"SKILL.md names a model outside the allowed regions: {hits}"
+    hits = [x for x in T3.read_text().splitlines() if MODEL_NAME.search(x)]
+    assert not hits, f"T3.md names a model: {hits}"
+
+
+def test_roles_keep_escalation_and_run_overrides() -> None:
+    roles = re.search(r"(?ms)^## Roles\n(.*?)(?=^## |\Z)", SKILL.read_text())
+    assert roles, "Missing ## Roles"
+    for token in ("escalation route", "--builder", "--judge"):
+        assert token in roles.group(1), token
 
 
 def test_qa_routed_by_hand_and_waves_avoid_file_collisions():
@@ -701,3 +721,46 @@ def test_own_rules_lists_name_the_staleness_rule() -> None:
     assert "staleness rule" in opening, "SKILL.md's own-rules paragraph must name the staleness rule"
     bullet = CLAUDE.read_text().split("- Add a rule to `SKILL.md` only when", 1)[1].split("\n- ", 1)[0]
     assert "staleness rule" in bullet, "CLAUDE.md's own-rules bullet must name the staleness rule"
+
+
+def test_every_role_has_a_seed_row() -> None:
+    text = SKILL.read_text()
+    roles = re.search(r"(?ms)^## Roles\n(.*?)(?=^## |\Z)", text).group(1)
+    # Bold paragraph labels ("**Review.**") end in a period; role names do not.
+    named = {r.lower() for r in re.findall(r"\*\*([^*]+)\*\*", roles) if not r.endswith(".")}
+    # The orchestrator is the session itself, so it has no seed route.
+    named.discard("orchestrator")
+    floor = {"builder", "fixer", "tdd worker", "arbiter", "independent code review", "heavy-review", "planner"}
+    assert floor <= named, f"## Roles lost: {floor - named}"
+    seed = re.search(r"(?ms)Routes, once per machine.*?\n\n  \| Role.*?\n((?:  \|[^\n]*\n)+)", text).group(1)
+    covered = {c.strip().lower() for row in seed.splitlines()[1:] for c in row.split("|")[1].split(",")}
+    inherits = {m.lower() for m in re.findall(r"inherits? \*\*([^*]+)\*\*", roles)}
+    missing = named - covered - inherits
+    assert not missing, f"roles with no seed row: {sorted(missing)}"
+
+
+# Key tokens from .scratch/role-policy/spec.md "Glossary and ADR proposals".
+GLOSSARY_TOKENS = {
+    "Role": "planner",
+    "Attempt": "expected red test",
+    "Escalation route": "third attempt",
+    "Availability fallback": "quota",
+}
+
+
+@pytest.mark.parametrize("term,token", GLOSSARY_TOKENS.items())
+def test_glossary_defines_role_policy_terms(term: str, token: str) -> None:
+    assert f"**{term}**" in (ROOT / "GLOSSARY.md").read_text(), f"GLOSSARY.md must define {term}"
+    assert token in glossary_entry(term), f"{term} entry must say '{token}'"
+
+
+def test_adr_0001_names_routes_file_as_only_model_table() -> None:
+    text = next((ROOT / "docs" / "adr").glob("0001-*.md")).read_text()
+    assert "only model table" in text, "ADR-0001 must say the routes file is the only model table"
+    assert "routes.md" in text, "ADR-0001 must name routes.md"
+
+
+def test_routes_section_validates_without_t3_and_shows_claude_target() -> None:
+    body = section("routes")
+    assert "Agent" in body, "routes must validate against the models the Agent tool accepts"
+    assert "Claude" in body, "routes must show the Claude-resolved target"

@@ -586,6 +586,7 @@ def test_plan_auto_never_waits_for_the_user():
     auto = SKILL.read_text().split("### `plan --auto`")[1].split("\n## ")[0]
     for skill in ("grill-with-docs", "/plan-eng-review", "codebase-design", "to-spec", "to-tickets", "/plan-design-review"):
         assert skill in auto, f"--auto must say who answers {skill}'s questions"
+    assert "Ask" in auto, "--auto must point to Ask for who answers"
 
 
 def test_plan_auto_commits_its_files_on_the_integration_branch():
@@ -1094,12 +1095,6 @@ def test_engine_keeps_the_constraint_that_guards_rule() -> None:
     assert "the constraint that guards it" in text and "no test file modified" in text
 
 
-def test_run_unit_briefs_pass_on_the_no_questions_rule() -> None:
-    run = section("run")
-    delegate = run[run.index("**Delegate one unit per fresh subagent.**"):run.index("**No questions mid-run.**")]
-    assert "not to AskUserQuestion" in delegate, "run's unit briefs must pass on the no-questions rule"
-
-
 def ask_section() -> str:
     text = SKILL.read_text()
     heading = re.search(r"(?m)^## Ask$", text)
@@ -1138,3 +1133,54 @@ def test_ask_states_tier_selection_order_and_the_defaults() -> None:
     assert re.search(r"no line matches[^.]*`agent`", ask)
     assert re.search(r"setup, triage,? (?:or |and )?charter[^.]*`human`", ask)
     assert re.search(r"no charter[^.]*`human`", ask)
+
+
+def build_ask_sites() -> dict[str, str]:
+    build = section("build")
+    graph = build[step(build, "Ticket-graph check"):step(build, "Build")]
+    return {
+        "Setup check": step_text(build, "Setup check"),
+        "Verify-skill check": step_text(build, "Verify-skill check"),
+        "untriaged work": graph[graph.index("untriaged"):graph.index("Check the edges")],
+        "missing edges": graph[graph.index("If edges are missing"):],
+    }
+
+
+def test_missing_setup_asks_then_runs_it() -> None:
+    setup_check = build_ask_sites()["Setup check"]
+    assert re.search(r"\bask:.*\(recommended:", setup_check)
+    assert "/autopilot setup" in setup_check
+
+
+def test_ask_user_question_lives_only_in_ask_for_build_run_and_plan() -> None:
+    for name in ("build", "run", "plan"):
+        assert "AskUserQuestion" not in section(name), f"{name} must go through Ask"
+
+
+def test_every_ask_call_site_carries_a_recommended_answer() -> None:
+    for line in SKILL.read_text().splitlines():
+        if re.search(r"\bask:", line):
+            assert "(recommended:" in line, f"ask without a recommended answer: {line.strip()[:80]}"
+
+
+def test_build_has_four_ask_call_sites_by_step_name() -> None:
+    for name, text in build_ask_sites().items():
+        assert re.search(r"\bask:", text), f"build's {name} must be an ask"
+
+
+def test_stale_verify_map_ask_keeps_its_no_reply_default() -> None:
+    stale = build_ask_sites()["Verify-skill check"]
+    assert re.search(r"no reply:[^.\n]*build with the current map", stale)
+
+
+def test_run_leaves_build_questions_to_ask() -> None:
+    run = section("run")
+    questions = step_text(run, "No questions mid-run")
+    assert "setup, untriaged work, missing edges" not in questions
+    assert "ask" in questions
+    assert "The run never asks with AskUserQuestion" not in run
+
+
+def test_run_unit_briefs_say_unattended() -> None:
+    delegate = step_text(section("run"), "Delegate one unit per fresh subagent")
+    assert "unattended" in delegate, "run's unit briefs must say unattended"

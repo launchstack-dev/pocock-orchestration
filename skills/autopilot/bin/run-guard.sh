@@ -1,23 +1,27 @@
 #!/usr/bin/env bash
 # PreToolUse hook (Bash): hard stops while an unattended `/autopilot run` is active.
 # Each pair contains a category name and its extended regex.
+# `git` plus global options (-C <dir>, -c <k=v>, --flag) before `push`.
+push='git([[:space:]]+-[Cc][[:space:]]+[^[:space:]]+|[[:space:]]+--?[[:alnum:]-]+(=[^[:space:]]*)?)*[[:space:]]+push'
 stops=(
   deploy '(void|wrangler|cf)[[:space:]]+deploy|(bun|npm|pnpm|yarn)[[:space:]]+(run[[:space:]]+)?deploy|deploy\.sh' # production deploys and deploy scripts
   remote-data '(wrangler|void)[[:space:]]+([^|;&]*[[:space:]])?--remote([^[:alnum:]_-]|$)|migrat[^|;&]*(--remote|--prod|production)' # remote data commands and production migrations
   secrets '(void|wrangler)[[:space:]]+secret[[:space:]]+(put|delete)|infisical[[:space:]]+secrets' # secrets operations
   live-money 'stripe-live|stripe[^|;&]*--live' # live Stripe operations
-  force-push 'git[[:space:]]+push[^|;&]*(--force|[[:space:]]-f([[:space:]]|$))' # force pushes
-  push-to-main 'git[[:space:]]+push[^|;&]*[[:space:]:](main|master)([[:space:]]|$)' # pushes to the default branch
+  force-push "$push"'[^|;&]*(--force|[[:space:]]-f([[:space:]]|$))' # force pushes
+  push-to-main "$push"'[^|;&]*[[:space:]:+](main|master)([[:space:]]|$)' # pushes to the default branch
   admin-merge 'gh[[:space:]]+pr[[:space:]]+merge[^|;&]*--admin' # bypassing branch protection
 )
-dir= parsed=false
-# Recover cwd even when the command field is invalid, using one jq call.
+dir= tool= parsed=false
+# Recover cwd and tool even when the command field is invalid, using one jq call.
 if (( $# == 0 )); then
-  { IFS= read -r -d '' dir && IFS= read -r -d '' cmd && parsed=true; } < <(jq -sj '
+  { IFS= read -r -d '' dir && IFS= read -r -d '' tool && IFS= read -r -d '' cmd && parsed=true; } < <(jq -sj '
     def field: strings | select(contains("\u0000") | not) | ., "\u0000";
     select(length == 1) | .[0] | objects |
-    ((.cwd // "") | field), (.tool_input.command | field)
+    ((.cwd // "") | field), ((.tool_name | strings) // "" | field), (.tool_input.command | field)
   ' 2>/dev/null)
+  # Only shell calls are guarded; a matcher wider than Bash must not block every other tool.
+  [[ -z $tool || $tool == Bash ]] || exit 0
 fi
 common=$(git -C "${dir:-.}" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)
 marker=${common:+$common/autopilot-run}
@@ -83,8 +87,10 @@ case ${1:-} in
     printf '%s\t%s\n' "$2" "$started" >"$temp" && mv -- "$temp" "$marker" || exit 1
     exit 0;;
   off)
-    [[ $clear != "$2" ]] || rm -- "$marker"
-    exit $?;;
+    if [[ -n $clear && $clear == "$2" ]]; then rm -- "$marker"; exit $?; fi
+    exists || exit 0
+    printf 'Guard not turned off: it belongs to another run (%s).\n%s\n' "$detail" "$recovery" >&2
+    exit 1;;
   '') ;;
   *) printf 'Unknown run-guard command: %s\n' "$1" >&2; exit 1;;
 esac

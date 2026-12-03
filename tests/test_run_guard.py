@@ -39,6 +39,7 @@ def stderr_of(cmd, repo):
     "infisical secrets set X=1", "stripe-live get /v1/balance", "stripe prices create --live",
     "git push --force origin feat", "git push -f", "git push origin main", "git push origin HEAD:main",
     "gh pr merge 3 --squash --admin",
+    "git -C app push --force", "git -c core.x=y push origin main", "git push origin +main",
 ])
 def test_blocks_hard_stops(cmd, repo):
     assert run(cmd, repo) == 2, cmd
@@ -152,8 +153,16 @@ def test_on_with_another_id_refuses_and_keeps_blocking(fresh):
 
 def test_off_with_another_id_leaves_the_marker(fresh):
     guard("on", "r1", cwd=fresh)
-    guard("off", "r2", cwd=fresh)
+    assert guard("off", "r2", cwd=fresh).returncode == 1, "a caller trusting off's exit must see the miss"
     assert hook(fresh).returncode == 2
+
+
+def test_other_tools_pass_but_a_bash_call_without_a_command_blocks(fresh):
+    guard("on", "r1", cwd=fresh)
+    read = json.dumps({"tool_name": "Read", "cwd": str(fresh), "tool_input": {"file_path": "x"}})
+    assert subprocess.run([str(GUARD)], input=read, text=True, capture_output=True).returncode == 0
+    bash = json.dumps({"tool_name": "Bash", "cwd": str(fresh), "tool_input": {}})
+    assert subprocess.run([str(GUARD)], input=bash, text=True, capture_output=True).returncode == 2
 
 
 def test_block_message_names_run_start_time_and_off_command(fresh):
@@ -177,7 +186,10 @@ def test_legacy_empty_marker_blocks_and_its_printed_off_command_clears_it(fresh)
 
 
 def test_on_outside_a_git_repo_fails(tmp_path):
-    assert guard("on", "r1", cwd=tmp_path).returncode != 0
+    # The ceiling stops git finding an enclosing repo (a TMPDIR inside a checkout), where `on` would arm the real guard.
+    env = {**os.environ, "GIT_CEILING_DIRECTORIES": str(tmp_path.parent)}
+    r = subprocess.run([str(GUARD), "on", "r1"], cwd=tmp_path, text=True, capture_output=True, env=env)
+    assert r.returncode != 0
 
 
 def registered_home(tmp_path):

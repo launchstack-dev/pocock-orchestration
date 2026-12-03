@@ -36,3 +36,7 @@ Weight: Lite. It deletes and repoints prose in two documents, with no behaviour 
   - The `--builder` and `--judge` bullets say "run override of the builder or judge routes; see `/autopilot routes`".
 - [ ] **No README line restates a model assignment** or the arbiter and merge-gate rules.
 - [ ] **The test** from 01 asserting no model names in the T3 guide still passes, and `python3 -m pytest -q` is green.
+
+## Comments
+
+Replaced the T3 guide’s duplicated role policy with references to the skill, kept T3 dispatch and recovery mechanics, and trimmed the README’s model and review rules.

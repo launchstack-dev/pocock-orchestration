@@ -57,7 +57,7 @@ Steps:
 
 Return in under 200 words: the exact `start` command you ran, the run ID, the report's first status line verbatim, the supported findings as ID + severity + file:line only (no attack scenario), the hypotheses count, and whether the worktree was removed. If the run is **not assessed** or **partial**, give the exact prerequisite or error message (e.g. a sandbox restriction) instead; never describe a clean result you didn't get.
 ````
-- 2026-12-03 orchestrator: `/autopilot routes show cso`, resolved in this T3 thread by T3.md's Route editor and Stage routes from `~/.config/autopilot/routes.md` (no project or run overrides; both targets were dispatched in this thread: claude-sonnet-5-5 as `pr12-review-r1-744dbd7`, codex gpt-6.2-astra as `cso-t3-02-live-proof-astra`):
+- 2026-12-03 orchestrator: `/autopilot routes show cso`, resolved in this T3 thread by T3.md's Route editor and Stage routes from `~/.config/autopilot/routes.md` (no project or run overrides; two of the three targets were dispatched in this thread: claude-sonnet-5-5 as `pr12-review-r1-744dbd7`, codex gpt-6.2-astra as `cso-t3-02-live-proof-astra`; the Heavy row's claude-opus-5-5 was not dispatched here):
 
   | Stage | Effective primary | Availability fallback | Source |
   |---|---|---|---|

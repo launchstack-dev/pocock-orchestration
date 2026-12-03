@@ -11,8 +11,9 @@ edits on the checked-out branch are live immediately.
 - `python3 -m pytest -q` checks that every skill `SKILL.md` names is still
   installed. Run it after upgrading any pack. pstack checks skip until its
   plugin is installed; set `AUTOPILOT_REQUIRE_PSTACK=1` to make them fail.
+- Cite each step by name (for example, build's **Prove**). The test suite rejects citations by number.
 - Add a rule to `SKILL.md` only when no pack skill does the job, and say so in
-  the line. Today that is the arbiter (build fix loop and `--auto-grill`), the merge gate, filing architecture findings, the charter and panel (`plan --auto`), `/autopilot run`, and the `flows` skill (no pack maps user flows before grilling).
+  the line. Today that is the arbiter (build fix loop and `--auto-grill`), the merge gate, filing architecture findings, the charter and panel (`plan --auto`), `/autopilot run`, the pstack skip rule, ticket weight, and the `flows` skill (no pack maps user flows before grilling).
 - The previous engine (frontier script, modes, gates) is in git history before
   the `autopilot/thin` branch.
 

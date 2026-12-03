@@ -201,3 +201,7 @@ seam. Proposed seams, highest first:
 - The first ticket (the tables) cannot be driven by the loop it creates. Drive it
   under the current loop. Later tickets run under the new one, and that is the
   dogfood.
+
+## Owner decisions (2026-12-03)
+
+The owner accepted every recommended answer on this spec's decision list. Items marked `(pending owner)` are settled as recommended.

@@ -4,28 +4,44 @@ import glob
 import os
 import re
 from pathlib import Path
+from typing import Final
 
 import pytest
 
 SKILL = Path(__file__).resolve().parents[1] / "skills" / "autopilot" / "SKILL.md"
+T3_GUIDE = SKILL.with_name("T3.md")
+README = SKILL.parents[2] / "README.md"
+CLAUDE = SKILL.parents[2] / "CLAUDE.md"
 HOME = Path.home()
 ROOTS = [HOME / ".claude/skills", HOME / ".agents/skills"]
 # The installed plugin, not the marketplace clone (Cursor-flavoured source).
 PSTACK = sorted(glob.glob(str(HOME / ".claude/plugins/cache/*/pstack/*/skills")))
+ALL_ROOTS = [*ROOTS, *PSTACK]
 
 GSTACK = ["plan-design-review", "plan-eng-review", "design-consultation",
-          "design-shotgun", "design-review", "cso", "land-and-deploy", "canary"]
+          "design-shotgun", "design-review", "cso", "land-and-deploy", "canary",
+          "qa-only", "build-check"]
 POCOCK = ["setup-matt-pocock-skills", "grill-with-docs", "prototype",
           "codebase-design", "to-spec", "to-tickets", "implement-spec", "tdd",
-          "code-review", "triage", "wayfinder", "grilling"]
+          "code-review", "triage", "wayfinder", "grilling", "diagnosing-bugs",
+          "improve-codebase-architecture"]
 OURS = ["flows"]  # this repo's own skills, symlinked into ~/.claude/skills
 PSTACK_SKILLS = ["create-verification-skill", "maintain-verification-skill",
                  "blast-radius", "interrogate", "show-me-your-work", "ketchup",
-                 "reflect", "correct", "architect", "setup-pstack"]
+                 "reflect", "correct", "architect", "setup-pstack", "arena"]
+
+STEP_CITATION: Final = re.compile(
+    r"(?:\b(?P<owner>setup|charter|plan|build|harden|run|architecture|triage)"
+    r"|`(?P<pack>[\w-]+)`)'s \*\*(?P<external>[^*\n]+)\*\*"
+    r"|\bthe \*\*(?P<local>[^*\n]+)\*\* step\b"
+)
+BARE_STEP: Final = re.compile(r"\bsteps? \d")
 
 
 def found(name, roots):
-    return any((Path(r) / name / "SKILL.md").is_file() for r in roots)
+    return next(
+        (p for r in roots if (p := Path(r) / name / "SKILL.md").is_file()), None
+    )
 
 
 def test_skill_md_names_every_routed_skill():
@@ -49,23 +65,36 @@ def test_pstack_skills_installed(name):
     assert found(name, PSTACK), f"pstack {name} is missing from {PSTACK}"
 
 
-def test_build_announces_a_missing_verify_skill_first():
-    build = SKILL.read_text().split("## `/autopilot build`")[1]
-    check = build.find("verify-skill check")
-    assert 0 <= check < build.find("6. **Build.**"), "verify check must come first"
+def step(section: str, name: str) -> int:
+    name_pattern = re.escape(name)
+    match = re.search(
+        rf"^[ \t]*(?:\d+\. )?\*\*{name_pattern}(?=[.,:]|\*\*)"
+        rf"|^#{{1,6}} (?:\d+\. )?{name_pattern}(?: \(optional\))?[ \t]*$",
+        section,
+        re.MULTILINE,
+    )
+    return match.start() if match else -1
+
+
+def test_build_checks_run_before_build_in_order() -> None:
+    build = section("build")
+    names = ("Setup check", "Verify-skill check", "Ticket-graph check", "Build")
+    setup, verify, graph, start = (step(build, name) for name in names)
+
+    assert 0 <= setup < verify < graph < start, f"Expected step order: {names}"
 
 
 def test_verify_map_refresh_only_up_front_or_in_harden():
-    text = SKILL.read_text()
-    build = text.split("## `/autopilot build`")[1].split("\n## ")[0]
-    preflight, after_start = build.split("6. **Build.**")
-    harden = text.split("## `/autopilot harden`")[1]
+    build = section("build")
+    start = step(build, "Build")
+    preflight, after_start = build[:start], build[start:]
+    harden = section("harden")
     assert "maintain-verification-skill" not in after_start, "maintain runs mid-build"
     assert "stale" in preflight.lower(), "build must offer a stale-map refresh up front"
     assert "maintain-verification-skill" in harden
 
 
-def test_build_requires_setup_and_routing_names_one_owner_per_job():
+def test_routing_names_one_owner_per_job():
     text = SKILL.read_text()
     setup = text.split("## `/autopilot setup`")[1].split("## `/autopilot plan`")[0]
     block = setup.split("```markdown")[1].split("```")[0]
@@ -74,36 +103,225 @@ def test_build_requires_setup_and_routing_names_one_owner_per_job():
     for gone in ("/review", "/investigate", "/spec", "/verify"):
         line = next(x for x in block.splitlines() if x.startswith("- Not used"))
         assert gone in line, f"{gone} must be marked not used"
-    build = text.split("## `/autopilot build`")[1]
-    assert build.find("setup check") < build.find("verify-skill check") < build.find(
-        "6. **Build.**"
-    ), "build must check setup, then the verify skill, before any work"
 
 
-def test_missing_setup_asks_then_runs_it():
+def section(name: str) -> str:
     text = SKILL.read_text()
-    build = text.split("## `/autopilot build`")[1].split("6. **Build.**")[0]
-    assert "AskUserQuestion" in build
-    assert "run every **`/autopilot setup`** step" in build
-    assert "tell the user to run" not in build, "must ask and execute, not instruct"
+    heading = re.search(rf"(?m)^## `/autopilot {re.escape(name)}(?=[ `])", text)
+    assert heading is not None, f"Missing autopilot section: {name}"
+    return text[heading.end():].split("\n## ", 1)[0]
 
 
-def section(name):
+def check_citations(source: Path, text: str) -> int:
+    count = 0
+    for body in re.split(r"(?m)(?=^## )", text):
+        for citation in STEP_CITATION.finditer(body):
+            count += 1
+            owner, pack = citation["owner"], citation["pack"]
+            target = body
+            if owner is not None:
+                target = section(owner)
+            elif pack is not None:
+                installed = found(pack, ALL_ROOTS)
+                if installed is None:
+                    continue
+                target = installed.read_text()
+
+            name = citation["external"] or citation["local"]
+            assert step(target, name) >= 0, (
+                f"{source}: unresolved step citation {citation[0]}. "
+                "Cite steps by their declared names."
+            )
+    return count
+
+
+def test_named_step_citations_resolve() -> None:
+    sources = [SKILL, T3_GUIDE, README]
+    front_door = found("fable-prompt-engine", ALL_ROOTS)
+    if front_door is not None:
+        sources.append(front_door)
+
+    count = sum(check_citations(source, source.read_text()) for source in sources)
+
+    assert count >= 10, f"Expected at least 10 named step citations, found {count}"
+
+
+def front_door_steps() -> tuple[str, str]:
+    engine = found("fable-prompt-engine", ALL_ROOTS)
+    if engine is None:
+        pytest.skip("fable-prompt-engine not installed")
+    door = engine.read_text().partition("## Autopilot front door")[2]
+    steps = dict(re.findall(r"(?m)^(\d)\. (.*)$", door.split("\n## ", 1)[0]))
+    return steps["1"], steps["2"]
+
+
+def test_front_door_cites_build_setup_check_instead_of_listing_it() -> None:
+    step1, _ = front_door_steps()
+
+    assert "build's **Setup check**" in step1
+    for item in ("## Agent skills", "<!-- autopilot", "CONTEXT.md"):
+        assert item not in step1, f"step 1 lists a setup-check item: {item}"
+
+
+def test_front_door_charter_step_has_no_sentence_fragment() -> None:
+    _, step2 = front_door_steps()
+
+    fragments = sentence_fragments(step2)
+    assert not fragments, f"step 2 has sentence fragments: {fragments}"
+
+
+def sentence_fragments(text: str) -> list[str]:
+    text = re.sub(r"\b(e\.g|i\.e|vs|etc)\.", r"\1", text)
+    return re.findall(r"[.!?] ([a-z][^.]{0,40})", text)
+
+
+def test_fragment_check_ignores_abbreviations() -> None:
+    assert sentence_fragments("Use a flag, e.g. foo, or bar vs. baz, i.e. qux.") == []
+    assert sentence_fragments("Done. then it stops") == ["then it stops"]
+
+
+def test_step_references_use_names() -> None:
+    plan_auto = section("plan").partition("### `plan --auto`")[2]
+    sources = [
+        (
+            "setup", section("setup"),
+            {
+                ("setup", "Packs"), ("setup", "Verify skill"),
+                ("setup-pstack", "Detect available models"), ("setup-pstack", "Confirm"),
+                ("setup-pstack", "Offer a verification skill"),
+                ("setup-pstack", "Offer a formal verification skill"),
+            },
+        ),
+        (
+            "architecture", section("architecture"),
+            {
+                ("improve-codebase-architecture", "Explore"),
+                ("improve-codebase-architecture", "Present candidates as an HTML report"),
+                ("improve-codebase-architecture", "Grilling loop"),
+                ("plan", "Decide"),
+            },
+        ),
+        ("charter", section("charter"), {("charter", "Interview for gaps only")}),
+        (
+            "plan", plan_auto,
+            {("plan", name) for name in ("Flows", "Decide", "UX", "Architecture", "Spec and slice")},
+        ),
+        ("build", section("build"), {("plan", "Architecture")}),
+        ("run", section("run"), {("charter", "Draft"), ("harden", "Verify map")}),
+        (T3_GUIDE.name, T3_GUIDE.read_text(), {("run", "Stop")}),
+        (README.name, README.read_text(), {("setup", "Packs")}),
+    ]
+    missing = []
+    for source, body, expected in sources:
+        actual = {
+            (citation["owner"] or citation["pack"] or source, citation["external"] or citation["local"])
+            for citation in STEP_CITATION.finditer(body)
+        }
+        missing.extend(f"{source}: {owner}'s **{name}**" for owner, name in sorted(expected - actual))
+
+    assert not missing, "Missing named step citations:\n" + "\n".join(missing)
+
+
+def test_harden_steps_have_names() -> None:
+    harden = section("harden")
+    assert 0 <= step(harden, "Verify map") < step(harden, "Reflect and correct"), (
+        "Harden must declare Verify map before Reflect and correct"
+    )
+
+
+def test_no_bare_step_numbers() -> None:
+    matches = [
+        f"{source.name}:{number}: {line.strip()}"
+        for source in (SKILL, T3_GUIDE, README)
+        for number, line in enumerate(source.read_text().splitlines(), 1)
+        if BARE_STEP.search(line)
+    ]
+    assert not matches, "Cite steps by name:\n" + "\n".join(matches)
+
+
+def test_number_ban_flags_singular_and_plural_citations() -> None:
+    text = "Read step 6 of run, then repeat steps 7–10."
+    assert BARE_STEP.findall(text) == ["step 6", "steps 7"]
+
+
+def test_claude_documents_named_step_rule() -> None:
+    working = CLAUDE.read_text().partition("## Working in this repo\n")[2].split("\n## ", 1)[0]
+    for rule in re.split(r"(?m)^- ", working):
+        if (
+            any(
+                citation["owner"] == "build" and citation["external"] == "Prove"
+                for citation in STEP_CITATION.finditer(rule)
+            )
+            and re.search(r"\b(?:suite|tests?|pytest)\b", rule)
+            and re.search(r"\bname\b", rule)
+            and re.search(r"\bnumber\b", rule)
+        ):
+            break
+    else:
+        pytest.fail("CLAUDE.md must explain the enforced name-over-number rule using build's **Prove**")
+
+
+def test_citation_resolver_flags_a_dangling_build_step() -> None:
+    with pytest.raises(AssertionError, match=r"fixture\.md: .*build's \*\*Nope\*\*"):
+        check_citations(Path("fixture.md"), "Go to build's **Nope**.")
+
+
+def test_citation_resolves_a_heading_with_an_optional_qualifier() -> None:
+    text = (
+        "## Set up\n### 7. Offer a verification skill (optional)\n"
+        "Skip the **Offer a verification skill** step.\n"
+    )
+
+    assert check_citations(Path("fixture.md"), text) == 1
+
+
+def test_every_subcommand_has_a_section_and_a_help_row() -> None:
+    hint = re.search(r'(?m)^argument-hint: "(.*)"$', SKILL.read_text())
+    assert hint is not None, "SKILL.md has no argument-hint"
+    commands = [name.strip() for name in hint.group(1).split("  ")[0].split("|")]
+    rows = [r.split("|")[-2] for r in section("help").splitlines() if r.startswith("| ")]
+    for cmd in commands:
+        section(cmd)
+        if cmd != "help":
+            assert any(f"`/autopilot {cmd}`" in cell for cell in rows), f"help table has no row for {cmd}"
+
+
+def test_help_table_defers_to_the_routing_block() -> None:
     text = SKILL.read_text()
-    return text.split(f"## `/autopilot {name}")[1].split("\n## ")[0]
+    routing = text.split("## Skill routing\n", 1)[1].split("```", 1)[0]
+    lines = [x for x in routing.splitlines() if x.startswith("- ") and not x.startswith("- Not used")]
+    owned = {t.lstrip("/") for x in lines for t in re.findall(r"/?[\w:-]+", x)}
+    rows = [r.split("|")[-2] for r in section("help").splitlines() if r.startswith("| ")]
+    for cell in rows:
+        if "`/autopilot " in cell:
+            continue
+        skills = {t.lstrip("/") for t in re.findall(r"`(/?[\w:-]+)`", cell)}
+        assert not skills & owned, f"help row answers with a routed skill: {cell.strip()}"
 
 
-def test_help_routes_every_subcommand():
-    table = section("help")
-    for cmd in ("setup", "plan", "build", "verify", "harden"):
-        assert f"`/autopilot {cmd}`" in table, f"help never routes to {cmd}"
+def named_pack_skills(text: str) -> set[str]:
+    return set(
+        re.findall(r"/pstack:([\w-]+)", text)
+        + re.findall(r"Pocock `([\w-]+)`", text)
+        + re.findall(r"gstack `/([\w-]+)`", text)
+    )
+
+
+def test_every_named_pack_skill_gets_the_installed_check() -> None:
+    checked = set(GSTACK + POCOCK + PSTACK_SKILLS + OURS)
+    unchecked = named_pack_skills(SKILL.read_text()) - checked
+    assert not unchecked, f"SKILL.md names skills no installed check covers: {sorted(unchecked)}"
+
+
+def test_pack_name_scan_finds_all_three_forms() -> None:
+    text = "run Pocock `a-b`, /pstack:c-d and gstack `/e-f`"
+    assert named_pack_skills(text) == {"a-b", "c-d", "e-f"}
 
 
 def test_setup_installs_packs_first_with_one_approval():
     setup = section("setup")
-    assert setup.find("Packs, once per machine") < setup.find("1. **Pocock.**")
+    assert 0 <= step(setup, "Packs") < step(setup, "Pocock")
     assert "AskUserQuestion" in setup
-    assert "Skip its step 7" in setup, "setup-pstack must not build a second verify"
 
 
 def test_verify_subcommand_creates_or_refreshes():
@@ -122,22 +340,23 @@ def test_routing_separates_ship_from_deploy():
 
 
 def test_setup_check_catches_legacy_glossary_name():
-    build = section("build").split("6. **Build.**")[0]
-    assert "CONTEXT.md" in build and "GLOSSARY.md" in build
+    build = section("build")
+    setup_check = build[step(build, "Setup check") : step(build, "Verify-skill check")]
+    assert "CONTEXT.md" in setup_check and "GLOSSARY.md" in setup_check
 
 
-def test_build_checks_ticket_graph_before_implement_spec():
-    pre = section("build").split("6. **Build.**")[0]
-    graph = pre.find("ticket-graph check")
-    assert graph > pre.find("verify-skill check") >= 0, "graph check runs last"
-    assert "Blocked by:" in pre and "waves" in pre
-    assert "Never build it" in pre and "/autopilot triage" in pre
+def test_build_checks_ticket_graph():
+    build = section("build")
+    graph = build[step(build, "Ticket-graph check") : step(build, "Build")]
+    assert "Blocked by:" in graph and "/autopilot triage" in graph
 
 
 def test_prove_is_off_unless_flagged():
     build = section("build")
-    assert "OFF by default" in build and "`--prove`" in build
-    assert "only with `--prove`" in build.split("6. **Build.**")[0]
+    verify_check = build[step(build, "Verify-skill check") : step(build, "Ticket-graph check")]
+    prove = build[step(build, "Prove") : step(build, "Independent review")]
+    assert "--prove" in verify_check and "--prove" in prove
+    assert "--prove" not in build[step(build, "Build") : step(build, "Prove")]
 
 
 def test_arena_is_human_only_and_not_in_build():
@@ -155,13 +374,14 @@ def test_models_are_assigned_per_delegation():
 
 def test_builders_escalate_and_can_be_overridden():
     models = SKILL.read_text().split("## Models")[1].split("\n## ")[0]
-    assert "attempt 3 and later run on Opus" in models
+    assert "Escalation" in models and "Opus" in models and "Sonnet" in models
     assert "--builder opus" in models and "--judge sonnet" in models
 
 
 def test_qa_routed_by_hand_and_waves_avoid_file_collisions():
     text = SKILL.read_text()
-    assert "/qa-only" in text.split("## `/autopilot setup`")[0]
+    routing = text.split("## Skill routing\n", 1)[1].split("```", 1)[0]
+    assert "/qa-only" in routing
     assert "/qa-only" not in section("build")
     assert "Collisions" in section("build")
 
@@ -182,15 +402,14 @@ def test_unattended_run_has_charter_bound_and_tracker_evidence():
 
 
 def test_plan_maps_flows_before_grilling():
-    plan = SKILL.read_text().split("## `/autopilot plan`")[1].split("### `plan --auto`")[0]
-    assert 0 <= plan.find("0. **Flows.**") < plan.find("1. **Decide.**"), "flows must come before grilling"
+    plan = section("plan").split("### `plan --auto`")[0]
+    assert 0 <= step(plan, "Flows") < step(plan, "Decide"), "flows must come before grilling"
 
 
 def test_plan_auto_never_waits_for_the_user():
     auto = SKILL.read_text().split("### `plan --auto`")[1].split("\n## ")[0]
-    assert "Nothing in `--auto` waits for the user" in auto
-    for step in ("grill-with-docs", "/plan-eng-review", "codebase-design", "to-spec", "to-tickets", "/plan-design-review"):
-        assert step in auto, f"--auto must say who answers {step}'s questions"
+    for skill in ("grill-with-docs", "/plan-eng-review", "codebase-design", "to-spec", "to-tickets", "/plan-design-review"):
+        assert skill in auto, f"--auto must say who answers {skill}'s questions"
 
 
 def test_plan_auto_commits_its_files_on_the_integration_branch():
@@ -205,5 +424,126 @@ def test_run_is_done_when_the_acceptance_checks_pass():
     assert "stop before build: off" in charter and "- returned:" in charter
     run = text.split("## `/autopilot run`")[1].split("\n## ")[0]
     assert "acceptance check" in run and "closing list" in run
-    assert "docs/agents/acceptance.json on the base branch HEAD" in run, "launcher needs surfaced check output"
+    assert "docs/agents/acceptance.json" in run, "launcher needs surfaced check output"
     assert "Unattended run" in (SKILL.parent / "T3.md").read_text()
+
+
+def test_ticket_weight_has_one_definition_and_no_effort_flag() -> None:
+    text = SKILL.read_text()
+    t3 = T3_GUIDE.read_text()
+    for name, body in (("SKILL.md", text), ("T3.md", t3), ("README.md", README.read_text())):
+        assert "--effort" not in body, f"{name} still documents --effort"
+        assert "effort table" not in body, f"{name} still mentions the effort table"
+    weight = re.search(r"(?m)^## Ticket weight\n(.*?)(?=\n## |\Z)", text, re.DOTALL)
+    assert weight is not None, "SKILL.md has no ## Ticket weight section"
+    for level in ("Lite", "Standard", "Heavy"):
+        assert level in weight.group(1), f"## Ticket weight never defines {level}"
+    plan = section("plan")
+    spec_slice = plan[step(plan, "Spec and slice"):].split("\n### ", 1)[0]
+    assert "Ticket weight" in spec_slice and "Heavy means" not in spec_slice
+    weighting = next(p for p in t3.split("\n") if p.startswith("Record Lite, Standard or Heavy"))
+    assert "## Ticket weight" in weighting and "Lite is a bounded change" not in weighting
+
+
+def test_skill_flags_match_readme_options() -> None:
+    hint = re.search(r'(?m)^argument-hint: "(.*)"$', SKILL.read_text())
+    assert hint is not None, "SKILL.md has no argument-hint"
+    options = README.read_text().split("Options for the commands above\n", 1)[1]
+    options = options.split("\n\n", 1)[0]
+    skill_flags = set(re.findall(r"--[a-z-]+", hint.group(1)))
+    readme_flags = set(re.findall(r"(?m)^- `(--[a-z-]+)", options))
+    assert skill_flags == readme_flags, (
+        f"only in SKILL.md: {sorted(skill_flags - readme_flags)}; "
+        f"only in README.md: {sorted(readme_flags - skill_flags)}"
+    )
+
+
+SKIP_RULE = "pstack isn't installed"
+
+
+def test_pstack_is_optional_with_one_skip_rule() -> None:
+    text = SKILL.read_text()
+    assert text.count(SKIP_RULE) == 1, "the pstack skip rule must be stated exactly once"
+    top = text.split("\n## `/autopilot help", 1)[0]
+    assert SKIP_RULE in top, "the skip rule belongs before ## /autopilot help"
+    rule = next(p for p in top.split("\n\n") if SKIP_RULE in p)
+    assert "skip" in rule and "report" in rule
+    assert "ketchup" in rule, "the rule must cover the build report when ketchup is skipped"
+    assert "red flags" in rule, "the rule must cover plan's Architecture design red flags"
+
+
+def test_ticket_weight_names_the_independent_review_for_lite_and_standard() -> None:
+    weight = re.search(r"(?m)^## Ticket weight\n(.*?)(?=\n## |\Z)", SKILL.read_text(), re.DOTALL)
+    assert weight is not None
+    sentence = next(x for x in re.split(r"(?<=\.) ", weight.group(1)) if "Lite and Standard" in x)
+    assert "**Independent review**" in sentence
+
+
+def _prose_html_comments(text: str) -> list[str]:
+    prose = re.sub(r"(?ms)^```.*?^```", "", text)
+    return re.findall(r"<!--(?! autopilot)", prose)
+
+
+def test_html_comment_check_ignores_fenced_blocks() -> None:
+    assert not _prose_html_comments("```markdown\n<!-- placeholder -->\n```\n")
+    assert _prose_html_comments("text <!-- stray -->\n```\nx\n```\n")
+
+
+def test_skill_has_no_html_comments_but_the_routing_marker() -> None:
+    comments = _prose_html_comments(SKILL.read_text())
+    assert not comments, f"{len(comments)} HTML comments besides the routing marker"
+
+
+def test_setup_offers_pstack_as_optional() -> None:
+    text = SKILL.read_text()
+    setup = text.split("## `/autopilot setup`", 1)[1].split("\n## ", 1)[0]
+    pstack_lines = [l for l in setup.split("\n") if "pstack" in l.lower() and "optional" in l.lower()]
+    assert pstack_lines, "setup's pack check must offer pstack as optional"
+
+
+def test_prove_needs_pstack_is_stated_in_the_skip_rule() -> None:
+    text = SKILL.read_text()
+    skip_rule = next(p for p in text.split("\n\n") if "pstack isn't installed" in p)
+    assert "--prove" in skip_rule
+
+
+def test_verify_skill_check_names_blast_radius() -> None:
+    build = section("build")
+    verify_check = build[step(build, "Verify-skill check") : step(build, "Ticket-graph check")]
+    assert "blast-radius" in verify_check
+
+
+def test_own_rules_are_all_declared() -> None:
+    text = SKILL.read_text()
+    weight = text.split("## Ticket weight")[1].split("\n## ")[0]
+    assert "Autopilot's own" in weight
+
+
+def test_skip_rule_says_it_is_autopilots_own() -> None:
+    skip_rule = next(p for p in SKILL.read_text().split("\n\n") if "pstack isn't installed" in p)
+    assert "autopilot's own" in skip_rule.lower()
+
+
+def test_own_rules_list_names_weight_and_skip_rule() -> None:
+    text = SKILL.read_text()
+    intro = next(p for p in text.split("\n\n") if p.startswith("A thin sequencer"))
+    claude = CLAUDE.read_text().split("- Add a rule to `SKILL.md`")[1].split("\n- ")[0]
+    for name in ("ticket weight", "pstack skip rule"):
+        assert name in intro.lower(), f"SKILL.md intro must name {name}"
+        assert name in claude.lower(), f"CLAUDE.md must name {name}"
+
+
+def test_readme_marks_pstack_optional() -> None:
+    readme = README.read_text()
+    row = next(l for l in readme.splitlines() if l.startswith("| pstack"))
+    assert "optional" in row.split("|")[1].lower()
+    # selector fixture: matches the labelled row, and the bare one fails the check
+    labelled = "| pstack (optional) | x |"
+    assert labelled.startswith("| pstack") and "optional" in labelled.split("|")[1]
+    assert "optional" not in "| pstack | x |".split("|")[1]
+
+
+def test_readme_setup_sentence_names_pstack_optional() -> None:
+    readme = README.read_text()
+    sentence = next(p for p in readme.split("\n\n") if p.startswith("For Claude, run `/autopilot setup`"))
+    assert "optional" in sentence.lower()

@@ -41,21 +41,21 @@ Outside the flow: `/qa-only` and `/qa` test the running app by hand, and `/pstac
 | Command | Attended? | What it does |
 |---|---|---|
 | `help [question]` | yes | Names the command or pack skill that fits, like Pocock's `ask-matt`. |
-| `setup [repo]` | yes, once per repo | Installs missing packs once per machine, after one approval. Then it runs `setup-pstack`, `setup-matt-pocock-skills`, writes autopilot's `## Skill routing` block, builds `verify-<app>`, and opens a draft PR. |
+| `setup [repo]` | yes, once per repo | Installs missing required packs once per machine, after one approval. It offers pstack as optional and configures its model roles when installed. Then it runs `setup-matt-pocock-skills`, writes autopilot's `## Skill routing` block, builds `verify-<app>`, and opens a draft PR. |
 | `architecture [direction]` | yes | Pocock `improve-codebase-architecture` explores the code and writes its HTML report. Then the findings are filed: one parent issue plus one `needs-triage` sub-issue per candidate, with `Blocked by:` order and diagrams, for `triage` to pick up later. |
 | `triage [repo]` | yes | Pocock `triage` labels each issue. The `ready-for-agent` ones get grouped: a standalone issue builds alone, related issues go through `to-spec` and `to-tickets` so they get a build order, and big ones go to `plan`. `build` never takes raw issues. |
 | `plan [repo]` | yes (or `--auto-grill`) | `grill-with-docs` → UX (`/plan-design-review`, `/design-consultation`, `/design-shotgun` or `prototype`) → `codebase-design` + pstack red flags → `/plan-eng-review` → `to-spec` → `to-tickets`. |
-| `build [repo]` | no | Setup check → ticket-graph check → `implement-spec` → `/design-review` (UI) → Prove (**off by default**; `--prove` adds `verify-<app>` + `blast-radius`) → independent `claude -p` review → `/cso` when risky → arbiter → merge gate → report. |
+| `build [repo]` | no | Setup check → ticket-graph check → `implement-spec` → `/design-review` (UI) → Prove (**off by default**; `--prove` (needs pstack) adds `verify-<app>` + `blast-radius`) → independent `claude -p` review → `/cso` when risky → arbiter → merge gate → report. |
 | `verify [repo]` | yes | Builds the repo's verify skill if it is missing, and refreshes it if it exists. |
 | `harden` | yes | `maintain-verification-skill` → `reflect` → `correct`. |
 
-Two options, used with the commands above:
+Options for the commands above
 
 - `--auto-grill` (plan): the agent drafts the decision answers and the arbiter signs them off. Any new architecture seam still comes to you.
+- `--auto` (plan): run planning unattended against the charter. Requires `docs/agents/charter.md`.
 - `--prove`: turn on Prove (the verify-skill check, `verify-<app>` and `blast-radius`). It is off by default because it costs a lot of tokens.
 - `--builder sonnet|opus`: the model for implementers and fixers. Sonnet is the default, and it escalates to Opus on the third attempt at the same ticket or PR.
 - `--judge sonnet|opus`: the model for the arbiter, `/cso` and both code reviews. Opus is the default.
-- `--effort lite|standard|heavy`: how much of the flow runs. Heavy adds design-it-twice and `interrogate`.
 
 `/office-hours`, `/autoplan` and `/pstack:arena` stay human-only. Autopilot never calls them. Use `arena` occasionally, when one attempt at a design would lock in the wrong shape: it fans out N candidates, picks a base and grafts in the best parts of the rest, so it costs several runs.
 
@@ -91,7 +91,7 @@ Prove is **off by default**, because it costs a lot of tokens. Add `--prove` to 
 
 - **Created** by `setup --prove` or `verify`. With `--prove`, `build` creates it first if it's still missing, never part-way through a run.
 - **Refreshed** by `harden` or `verify`. `build` also offers a refresh up front when the skill is 3+ days or 10+ commits stale.
-- **Runs** in the Prove step of a `--prove` build, alongside `blast-radius`. It runs against local dev only.
+- **Runs** in build's **Prove** with `--prove`, alongside `blast-radius`. It runs against local dev only.
 
 ## Installing
 
@@ -105,13 +105,13 @@ ln -s ~/Projects/pocock-orchestration/skills/flows ~/.claude/skills/flows
 
 For Codex, link both skill directories under `~/.agents/skills/` using the same commands with that destination. Open a fresh T3 Codex session in the target repository and invoke `$autopilot setup`. Machine-wide model choices carry into each project. Use `$autopilot routes` to see effective roles, then ask for a change such as `$autopilot routes set triage to Sonnet for this repo`. Ticket weighting inherits triage until overridden. See the [T3 execution guide](skills/autopilot/T3.md).
 
-For Claude, run `/autopilot setup` in any repo. On a machine without the packs, it lists what's missing, asks once, and installs them:
+For Claude, run `/autopilot setup` in any repo. Setup lists any missing required packs (gstack and Pocock), asks once, and installs them with your approval. It also offers pstack as optional.
 
 | Pack | Installed with |
 |---|---|
 | gstack | `git clone … ~/.claude/skills/gstack && ./setup` (needs Bun ≥ 1.3.3; registers hooks) |
 | Pocock | `npx skills@latest add mattpocock/skills -g` plus `implement-spec` |
-| pstack | `claude plugin install pstack@cursor-plugins`, then `setup-pstack` for model roles |
+| pstack (optional) | `claude plugin install pstack@cursor-plugins`, then `setup-pstack` for model roles |
 
 Updates to the packs are manual. gstack's `update_check` and `auto_upgrade` are kept off, so a skill can't change in the middle of a run.
 
@@ -132,7 +132,7 @@ The check fails and names the skill if an upgrade removed or renamed one that au
 | `build` asks to run setup | Say yes. It runs setup, then continues the build. |
 | Prove failed with "cannot run" (only with `--prove`) | The dev environment or a secret is missing. The run says which one. |
 | Two skills compete for one job | Re-run `/autopilot setup` to regenerate the routing block. |
-| A pack skill is "missing" | Run `/autopilot setup`; step 0 reinstalls it after one approval. |
+| A pack skill is "missing" | Run `/autopilot setup`, where setup's **Packs** reinstalls it after one approval. |
 | pstack reviewers all run on one model | Claude Code can't run Grok. `setup-pstack` maps those roles to Opus or Sonnet. |
 
 ## Layout

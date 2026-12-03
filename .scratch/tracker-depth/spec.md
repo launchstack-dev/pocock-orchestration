@@ -93,3 +93,7 @@ Two docstrings assert the opposite of what the program does:
 Candidates C, D, E and F from the same report. The report's own recommendation
 is to re-run the review after this lands, because all four read differently once
 the adapter owns its implementation.
+
+## Owner decisions (2026-12-03)
+
+The owner accepted every recommended answer on this spec's decision list. Items marked `(pending owner)` are settled as recommended.

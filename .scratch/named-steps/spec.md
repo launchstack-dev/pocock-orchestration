@@ -192,3 +192,32 @@ No deployed-environment boundaries: this is prompt text and local tests.
 ## Owner decisions (2026-12-03)
 
 The owner accepted every recommended answer on this spec's decision list. Items marked `(pending owner)` are settled as recommended.
+
+## Build record
+
+| Ticket | Role | Route | Round | Base | Dispatch key | Task | Candidate | Result |
+|---|---|---|---|---|---|---|---|---|
+| 01 | builder | codex gpt-6.2-sol medium | 1 | f553f41 | named-steps-01-r1 | named-steps-01-r1 (T3) | 5726b78 | merged, 79 passed |
+| 02 | TDD worker | codex gpt-6.2-sol medium | 1 | d08a605 | named-steps-02-tdd-r1 | named-steps-02-tdd-r1 (T3) | 7dbab2e | 5 red as intended |
+| 02 | builder | codex gpt-6.2-sol medium | 1 | 7dbab2e + 3d596a4 | named-steps-02-build-r1 | named-steps-02-build-r1 (T3) | c8d4826 | merged, 84 passed, tests/ untouched |
+| 03 b1 | TDD worker | claude sonnet (run override) | 1 | 0ddcfcb | native Agent | a54e33e552775f549 | 4b1db04 | 1 red as intended |
+| 03 b1 | builder | codex gpt-6.2-sol medium | 1 | 4b1db04 | named-steps-03-b1-build-r1 | named-steps-03-b1-build-r1 (T3) | b5d346e | green, 85 passed, tests/ untouched |
+| 03 b2 | TDD worker | claude sonnet (run override) | 1 | b5d346e | native Agent | a79b1f9e824a0fcc6 | 714c2f2 | red: `--auto` undocumented in README |
+| 03 b2 | builder | codex gpt-6.2-sol medium | 1 | 714c2f2 | named-steps-03-b2-build-r1 | named-steps-03-b2-build-r1 (T3) | cce1afe | merged, 86 passed, tests/ untouched |
+| 04 | TDD worker (test-only ticket) | claude sonnet (run override) | 1 | 9a00cc4 | native Agent | a7ba4f95e20632fe1 | 49a985f | merged, 91 passed + 1 xfail |
+| 05 b1 | TDD worker | claude sonnet (run override) | 1 | 956aa21 | native Agent | a583cf9c2eadc69d8 | 2096a3a | 2 red as intended |
+| 05 b1 | builder | codex gpt-6.2-sol medium | 1 | 2096a3a | named-steps-05-b1-build-r1 | named-steps-05-b1-build-r1 (T3) | f4c1d31 | green, 93 passed, tests/ untouched |
+| 05 b2 | TDD worker | claude sonnet (run override) | 1 | f4c1d31 | native Agent | ae48ee53c013e4e64 | 396afa3 | 2 red as intended |
+| 05 b2 | builder | codex gpt-6.2-sol medium | 1 | 396afa3 | named-steps-05-b2-build-r1 | named-steps-05-b2-build-r1 (T3) | e77fc4f | green, 95 passed, tests/ untouched; engine diff in ticket |
+| 05 b3 | TDD worker | claude sonnet (run override) | 1 | e77fc4f | native Agent | a6cb42793e584178c | ae50c22 | 2 red as intended |
+| 05 b3 | builder | codex gpt-6.2-sol medium | 1 | ae50c22 | named-steps-05-b3-build-r1 | named-steps-05-b3-build-r1 (T3) | 0d28e68 | merged, 97 passed, tests/ untouched |
+| review fix | TDD worker | claude sonnet (run override) | 1 | 8cc3ece | native Agent | a7c86f12251842f4a | 70e47a8 | 3 red as intended |
+| review fix | builder | codex gpt-6.2-sol medium | 1 | 70e47a8 | named-steps-fix-build-r1 | named-steps-fix-build-r1 (T3) | none | stopped: comment test also matched the charter template's intended placeholders (test bug, back to TDD worker) |
+| review fix | TDD worker | claude sonnet (run override) | 2 | 70e47a8 | native Agent | aa82e1c9f607f599a | ff007d5 | comment test ignores fenced blocks; 3 red as intended |
+| review fix | builder | codex gpt-6.2-sol medium | 2 | ff007d5 | named-steps-fix-build-r2 | named-steps-fix-build-r2 (T3) | 24a0deb | merged, 102 passed, tests/ untouched |
+| PR #7 | independent review | claude sonnet-5-5 high | 1 | f553f41...063810f | pr7-independent-review-r1 | pr7-independent-review-r1 (T3) | 063810f | changes requested (4 findings) |
+| PR #7 | arbiter | claude opus | 1 | 063810f | native Agent | ad9299a5d31748a87 | | continue (fixer round 2/5): fix 1–4; spec's disposition table governs over ticket 04's prose; reject per-step skip notes and 'pins exact words'; defer regex/citation-list cleanup to review-debt |
+| PR #7 fix 2 | TDD worker | claude sonnet (run override) | 2 | ad515d0 | native Agent | ad05a0e89bb4b38c7 | f15d0f2 | dropped 4 asserts + 1 test per disposition table; 7 red as intended |
+| PR #7 fix 2 | builder | codex gpt-6.2-sol medium | 2 | f15d0f2 | pr7-fix2-build-r1 | pr7-fix2-build-r1 (T3) | none | stopped: README row selector couldn't match the requested label (test bug) |
+| PR #7 fix 2 | TDD worker | claude sonnet (run override) | 2 | f15d0f2 | native Agent | ac9ce312b16604773 | 5402cb2 | selector fixed; same 7 red |
+| PR #7 fix 2 | builder | codex gpt-6.2-sol medium | 2 | 5402cb2 | pr7-fix2-build-r2 | pr7-fix2-build-r2 (T3) | b1553b8 | merged, 108 passed, tests/ untouched |

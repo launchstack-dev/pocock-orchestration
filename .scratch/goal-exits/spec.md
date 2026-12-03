@@ -109,3 +109,5 @@ Copied from create-void-app-scaffold/prompts/goal-launcher-fix-spec.md. Checked 
 | 01 b1 | builder | codex gpt-6.2-sol medium | b3d5076 | goal-exits-01-b1-build-r1 (T3) | 6707619 | green, 134; launcher 1,227 chars |
 | 01 b2 | TDD worker | claude sonnet | 6707619 | native Agent | 3cf91da | 3 red as intended |
 | 01 b2 | builder | codex gpt-6.2-sol medium | 3cf91da | goal-exits-01-b2-build-r1 (T3) | ec98b62 | merged, 137, tests/ untouched |
+| 02 | TDD worker | claude sonnet | 870afd3 | native Agent | efbe047 | 10 red as intended |
+| 02 | builder | codex gpt-6.2-sol medium | efbe047 | goal-exits-02-build-r1 (T3) | 4c6d728 | merged, 147, tests/ untouched; engine diff in ticket |

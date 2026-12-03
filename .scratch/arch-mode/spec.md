@@ -117,3 +117,7 @@ One report at the end, in `SKILL.md` Step 4's existing bucket shape:
 - A candidate proposing a new seam never auto-approves, whatever its badge
 - Nothing under `~/.agents/skills` or `~/.claude/skills` outside this repo's own
   symlinked `autopilot/` directory is modified
+
+## Owner decisions (2026-12-03)
+
+The owner accepted every recommended answer on this spec's decision list. Items marked `(pending owner)` are settled as recommended.

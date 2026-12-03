@@ -23,7 +23,7 @@ stops=(
 )
 for re in "${stops[@]}"; do
   if printf '%s' "$cmd" | grep -Eq -- "$re"; then
-    echo "autopilot run hard stop (a run is active in this repo): don't run this. Put it on the decision list with the exact command and a recommended answer. If no run is active, delete $common/autopilot-run. Command: $cmd" >&2
+    echo "autopilot run hard stop (a run is active in this repo): don't run this. Post a hard-stop entry on the decision list (autopilot SKILL.md, Ask) with this exact command and a recommended answer. If no run is active, delete $common/autopilot-run. Command: $cmd" >&2
     exit 2
   fi
 done

@@ -475,8 +475,80 @@ def test_unattended_run_has_charter_bound_and_tracker_evidence():
     text = SKILL.read_text()
     assert text.find("## `/autopilot charter`") < text.find("## `/autopilot plan`"), "charter before plan"
     run = text.split("## `/autopilot run`")[1].split("\n## ")[0]
-    assert "charter.md" in run and "Stop after <N> turns" in run, "run needs a charter and a turn bound"
+    assert "charter.md" in run and "about <N> turns" in run, "run needs a charter and a turn bound"
     assert "tracker query" in run, "the /goal evaluator must see tracker output"
+
+
+def run_launcher() -> str:
+    run = SKILL.read_text().split("## `/autopilot run`")[1].split("\n## ")[0]
+    return next(line for line in run.splitlines() if line.startswith("/goal "))
+
+
+def test_run_launcher_has_two_exits() -> None:
+    goal = run_launcher()
+    assert "EITHER" in goal and "OR" in goal, "completion is an either/or"
+    _, _, rest = goal.partition("EITHER")
+    either, _, or_ = rest.partition("OR")
+    assert "(a)" in either and "(b)" in or_, "branch (a) done, branch (b) early stop"
+
+
+def test_run_launcher_has_no_clause_that_can_turn_permanently_false() -> None:
+    goal = run_launcher()
+    assert "No hard-stop action executed" not in goal
+    assert "Stop after <N> turns" not in goal
+
+
+def test_run_launcher_reports_merges_tags_and_hard_stops() -> None:
+    a = run_launcher().partition("EITHER")[2].partition("OR")[0]
+    assert "merge, tag or hard-stop" in a and "command" in a, "branch (a) reports actions with command and effect"
+
+
+def test_run_launcher_turn_bound_sits_under_the_early_stop_branch() -> None:
+    goal = run_launcher()
+    assert "about <N> turns" in goal.partition("OR")[2], "bound is 'about <N> turns' under (b)"
+
+
+def test_run_launcher_scope_is_closed() -> None:
+    goal = run_launcher()
+    assert "no takeable unit" not in goal and "nothing left to take" not in goal
+
+
+def run_turn_steps() -> str:
+    run = SKILL.read_text().split("## `/autopilot run`")[1].split("\n## ")[0]
+    return run.split("**Each turn:**")[1].split("**Steering the lead**")[0]
+
+
+def test_run_keeps_a_turn_tally_that_stops_dispatch_at_n_minus_3() -> None:
+    report = next(l for l in run_turn_steps().splitlines() if l.startswith("5. **Report"))
+    assert "turn tally" in report, "the tally sits in the wave-report step"
+    assert "N minus 3" in report or "N − 3" in report, "it stops dispatching and writes the table at N minus 3"
+    assert "check-ins" in report, "the tally counts background-task notices and check-ins"
+    assert "**Launcher**" in report, "the Report step names the Launcher so 'about N' and (b) resolve"
+
+
+def test_run_launcher_branch_a_updates_the_parent_checklist() -> None:
+    a = run_launcher().partition("EITHER")[2].partition("OR (b)")[0]
+    assert "checklist is updated" in a
+
+
+def test_run_launcher_names_its_scope_by_checklist_not_in_scope_spec() -> None:
+    goal = run_launcher()
+    assert "in-scope spec" not in goal and "checklist" in goal
+
+
+def test_run_launcher_has_no_curly_apostrophe() -> None:
+    assert "\u2019" not in run_launcher()
+
+
+def test_turn_sizing_rule_is_stated_once() -> None:
+    text = SKILL.read_text()
+    assert text.count("10 turns per ticket") == 1, "one sizing rule in SKILL.md"
+    assert text.count("minimum 40") == 1
+
+
+def test_run_stop_reports_no_takeable_unit_as_an_early_stop() -> None:
+    stop = next(l for l in run_turn_steps().splitlines() if l.startswith("6. **Stop**"))
+    assert "(b)" in stop, "no unit takeable is an early stop under (b), not completion"
 
 
 def test_plan_maps_flows_before_grilling():
@@ -701,3 +773,65 @@ def test_own_rules_lists_name_the_staleness_rule() -> None:
     assert "staleness rule" in opening, "SKILL.md's own-rules paragraph must name the staleness rule"
     bullet = CLAUDE.read_text().split("- Add a rule to `SKILL.md` only when", 1)[1].split("\n- ", 1)[0]
     assert "staleness rule" in bullet, "CLAUDE.md's own-rules bullet must name the staleness rule"
+
+
+ENGINE_DIR = HOME / ".claude/skills/fable-prompt-engine"
+GOAL_TEMPLATE_DOCS = ["cli-goal-output", "prompt-patterns", "fable-5-agent-guidance", "examples"]
+
+
+def engine_dir() -> Path:
+    if not (ENGINE_DIR / "SKILL.md").is_file():
+        pytest.skip("fable-prompt-engine not installed")
+    return ENGINE_DIR
+
+
+def test_engine_has_no_stop_after_clause() -> None:
+    hits = [p.name for p in engine_dir().rglob("*") if p.is_file() and p.suffix in {".md", ".py"}
+            and "Stop after" in p.read_text()]
+    assert not hits, f"'Stop after' still in {hits}"
+
+
+@pytest.mark.parametrize("doc", GOAL_TEMPLATE_DOCS)
+def test_engine_goal_templates_have_two_exits(doc: str) -> None:
+    text = (engine_dir() / "references" / f"{doc}.md").read_text()
+    goals = [l.strip() for l in text.splitlines() if l.strip().startswith("/goal ")]
+    assert goals, f"{doc}.md has no /goal template line"
+    for g in goals:
+        assert "EITHER" in g and "OR" in g, f"{doc}.md: template lacks EITHER/OR: {g[:80]}"
+        assert re.search(r"about (<[^>]+>|\d+) turns", g), f"{doc}.md: template lacks 'about <N> turns': {g[:80]}"
+
+
+@pytest.mark.parametrize("token", ["early-stop branch", "permanently false", "closed, named list", "about N"])
+def test_engine_checklist_has_the_goal_exit_rules(token: str) -> None:
+    text = (engine_dir() / "references" / "cli-goal-output.md").read_text()
+    checklist = text[text.index("- [ ]"):]
+    assert token in checklist, f"checklist lacks {token!r}"
+
+
+def test_make_heredoc_launcher_has_two_exits(tmp_path: Path) -> None:
+    import subprocess
+    script = engine_dir() / "scripts" / "make_heredoc.py"
+    src, out = tmp_path / "src.md", tmp_path / "out.md"
+    src.write_text("body\n")
+    res = subprocess.run(["python3", "-I", str(script), str(src), str(out), "--launcher",
+                          "--done-state", "x", "--max-turns", "60"],
+                         capture_output=True, text=True, check=True)
+    assert "EITHER" in res.stdout and "about 60 turns" in res.stdout
+    assert "Stop after" not in res.stdout
+    assert "(a) x. The prompt file's checklist is updated. The last message shows a status table for the named items," in res.stdout
+    assert "each unfinished named item's current state" in res.stdout
+
+
+@pytest.mark.parametrize("doc", GOAL_TEMPLATE_DOCS)
+def test_engine_goal_templates_branch_a_updates_the_checklist(doc: str) -> None:
+    text = (engine_dir() / "references" / f"{doc}.md").read_text()
+    goals = [l.strip() for l in text.splitlines() if l.strip().startswith("/goal ")]
+    assert goals, f"{doc}.md has no /goal template line"
+    for g in goals:
+        a = g.partition("EITHER")[2].partition("OR (b)")[0]
+        assert "checklist is updated" in a, f"{doc}.md: branch (a) lacks 'checklist is updated': {g[:80]}"
+
+
+def test_engine_keeps_the_constraint_that_guards_rule() -> None:
+    text = (engine_dir() / "references" / "cli-goal-output.md").read_text()
+    assert "the constraint that guards it" in text and "no test file modified" in text

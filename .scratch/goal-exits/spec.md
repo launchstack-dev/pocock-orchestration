@@ -100,3 +100,16 @@ Copied from create-void-app-scaffold/prompts/goal-launcher-fix-spec.md. Checked 
 - Root cause 4 (open scope) is half fixed: e38126d made the run's condition point at `docs/agents/acceptance.json`, but run's **Stop** and the closing table still lean on "no unit is takeable".
 - Root causes 1–3 are not fixed: the run launcher still ends `No hard-stop action executed. Stop after <N> turns and show the same table.`, `tests/test_skills.py` asserts "Stop after <N> turns", the engine's `make_heredoc.py` emits "Stop after {max_turns} turns", and nothing tallies turns.
 - The run-launch spec moves the launcher template into `/autopilot launch`'s **Brief** and defaults the bound to 100 turns, but keeps the single conjunctive condition. Land this first; run-launch then moves the fixed template.
+
+## Build record
+
+| Ticket | Role | Route | Base | Dispatch | Candidate | Result |
+|---|---|---|---|---|---|---|
+| 01 b1 | TDD worker | claude sonnet | 4f17bc0 | native Agent | b3d5076 | 5 red as intended |
+| 01 b1 | builder | codex gpt-6.2-sol medium | b3d5076 | goal-exits-01-b1-build-r1 (T3) | 6707619 | green, 134; launcher 1,227 chars |
+| 01 b2 | TDD worker | claude sonnet | 6707619 | native Agent | 3cf91da | 3 red as intended |
+| 01 b2 | builder | codex gpt-6.2-sol medium | 3cf91da | goal-exits-01-b2-build-r1 (T3) | ec98b62 | merged, 137, tests/ untouched |
+| 02 | TDD worker | claude sonnet | 870afd3 | native Agent | efbe047 | 10 red as intended |
+| 02 | builder | codex gpt-6.2-sol medium | efbe047 | goal-exits-02-build-r1 (T3) | 4c6d728 | merged, 147, tests/ untouched; engine diff in ticket |
+| review fix | TDD worker | claude sonnet | 520bb7d | native Agent | 03eba94 | 9 red as intended |
+| review fix | builder | codex gpt-6.2-sol medium | 03eba94 | goal-exits-fix-build-r1 (T3) | 361c8b3 | merged, 155, tests/ untouched; engine diff in ticket 02 |

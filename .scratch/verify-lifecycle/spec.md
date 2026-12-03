@@ -223,3 +223,8 @@ The owner accepted every recommended answer on this spec's decision list. Items 
 | review fix | builder | codex gpt-6.2-sol medium | 1 | f7d57a9 | verify-lifecycle-fix-build-r1 (T3) | 6514bc7 | merged, 124 passed, tests/ untouched |
 | PR #8 | independent review | claude sonnet-5-5 high | 1 | a0f1ed4...fa1700f | pr8-independent-review-r1 (T3) | fa1700f | changes requested (7 findings) |
 | PR #8 | arbiter | claude opus | 1 | fa1700f | native Agent | — | continue (round 2/5): fix 1–5, 7; reject build-side "goes on"; defer 6 to review-debt 20 |
+| PR #8 fix 2 | TDD worker + builder | sonnet / codex | 2 | d6963ee | native + pr8-fix2-build-r1 | e7c2b04 | merged, 128 |
+| PR #8 | recheck | claude sonnet | 2 | e7c2b04 | pr8-independent-review-r2 | — | changes requested (2); arbiter: continue, round 3 |
+| PR #8 fix 3 | TDD worker + builder | sonnet / codex | 3 | e7c2b04 | native + pr8-fix3-build-r1 | a73cf15 | merged, 129 |
+| PR #8 | recheck 2 | claude sonnet | 3 | a73cf15 | pr8-independent-review-r3 | — | code sound; 4 rules untested; arbiter: new scope → review-debt 21; parked |
+| PR #8 | merge | owner yes | — | a73cf15 | — | b700151 | merged as is, owner-approved |

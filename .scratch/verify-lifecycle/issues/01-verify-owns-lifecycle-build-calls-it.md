@@ -1,6 +1,6 @@
 # 01: `/autopilot verify` owns the verify-skill lifecycle, and build's preflight calls it
 
-Status: ready-for-agent
+Status: resolved
 Blocked by: None (can start immediately)
 Weight: Standard (changes what a `--prove` build does: drops the stale-map question and moves the commit rule; prose and tests only, no money, auth or data model)
 
@@ -51,3 +51,4 @@ A draft of the verify section, about 8 lines, to trim, not to grow:
 ## Comments
 
 - Codex updated the README to show that `build --prove` calls `/autopilot verify` before build work and that `verify` owns creation and refresh. The staleness rule appears once, under Proof.
+- 2026-12-03: merged in PR #8 (squash b700151 on autopilot/t3-routing-followups), owner-approved with review-debt 21 for four untested rules.

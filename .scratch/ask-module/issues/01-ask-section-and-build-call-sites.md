@@ -36,3 +36,7 @@ The end-to-end path for one kind of question: a call site in `build` writes `ask
   - `test_missing_setup_asks_then_runs_it` and `test_plan_auto_never_waits_for_the_user` are updated to match;
   - `python3 -m pytest -q` passes.
 - [ ] The PR description walks build's four questions under `run` with the default charter (tier and reason for each) and states SKILL.md's before and after `wc -l`.
+
+## Comments
+
+- 2026-12-03 orchestrator: build has three asks, not four. verify-lifecycle (PR #8, landed after this spec was written) made build's **Verify-skill check** refresh a stale skill without a question, so the spec's stale-map ask is superseded (its own dependency note: the check moved into `/autopilot verify`). b2 had re-added the question; reverted in this commit and pinned by `test_verify_skill_check_refreshes_without_asking`.

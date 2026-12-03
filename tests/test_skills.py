@@ -111,6 +111,26 @@ def test_verify_section_owns_creation_commit_and_regression_rules() -> None:
     assert "regression" in verify and "never patched" in verify, "regressions are reported, not patched"
 
 
+def readme_row(name: str) -> str:
+    return next(x for x in README.read_text().splitlines() if x.startswith(f"| `{name} "))
+
+
+def test_readme_says_build_calls_verify() -> None:
+    build, verify = readme_row("build"), readme_row("verify")
+    assert "verify" in build.replace("`verify-<app>`", ""), "README build row must name verify"
+    assert "build" in verify and "--prove" in verify, "README verify row must say build calls it with --prove"
+    proof = README.read_text().split("## Proof")[1].split("\n## ")[0]
+    assert "build" in proof and "verify" in proof.replace("verify-<app>", ""), "Proof section must say build calls verify"
+
+
+def test_readme_staleness_rule_appears_once_in_the_verify_part() -> None:
+    text = README.read_text()
+    days = re.findall(r"3\+ days|3 or more days", text)
+    commits = re.findall(r"10\+ commits|10 or more commits", text)
+    assert len(days) <= 1 and len(commits) <= 1, "README must state the staleness rule at most once"
+    assert not re.search(r"3\+ days|10\+ commits|or more", readme_row("build")), "build row must not hold the rule"
+
+
 def test_routing_names_one_owner_per_job():
     text = SKILL.read_text()
     setup = text.split("## `/autopilot setup`")[1].split("## `/autopilot plan`")[0]

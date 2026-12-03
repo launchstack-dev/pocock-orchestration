@@ -306,3 +306,5 @@ The owner accepted every recommended answer on this spec's decision list. Items 
 | 01 b2 | TDD worker | claude sonnet | 689d382 | native Agent | 4e84683 | green at HEAD; mutation red |
 | 01 b3 | TDD worker | claude sonnet | 4e84683 | native Agent | ea0f6ef | 6 red as intended |
 | 01 b3 | builder | codex gpt-6.2-sol medium | ea0f6ef | role-policy-01-b3-build-r1 (T3) | 0ca1fb7 | merged, 137, tests/ untouched |
+| 02 | TDD worker | claude sonnet | 14d850d | native Agent | c5c25e1 | 3 red as intended |
+| 02 | builder | codex gpt-6.2-sol medium | c5c25e1 | role-policy-02-build-r1 (T3) | bd81ffa | merged, 140, tests/ untouched |

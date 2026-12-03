@@ -1098,3 +1098,50 @@ def test_run_unit_briefs_pass_on_the_no_questions_rule() -> None:
     run = section("run")
     delegate = run[run.index("**Delegate one unit per fresh subagent.**"):run.index("**No questions mid-run.**")]
     assert "not to AskUserQuestion" in delegate, "run's unit briefs must pass on the no-questions rule"
+
+
+CSO_LAUNCHER = HOME / ".claude/skills/gstack/bin/gstack-cso-launcher"
+
+
+def check_cso_launcher(path: Path) -> None:
+    import subprocess
+
+    assert path.is_file() and os.access(path, os.X_OK), f"{path} must exist and be executable"
+    help_text = subprocess.run([str(path), "--help"], capture_output=True, text=True, timeout=10).stdout
+    for token in ("start", "--diff", "--base"):
+        assert token in help_text, f"{path} --help must list {token}"
+
+
+def test_cso_launcher_contract() -> None:
+    check_cso_launcher(CSO_LAUNCHER)
+
+
+def build_paragraph(start: str) -> str:
+    build = section("build")
+    at = build.index(start)
+    return build[at:].split("\n\n", 1)[0]
+
+
+def test_cso_invocation_is_defined_once_in_the_security_step() -> None:
+    text = SKILL.read_text()
+    build = section("build")
+    security = step_text(build, "Security")
+    for flag in ("--diff", "--base"):
+        assert text.count(flag) == security.count(flag) >= 1, f"{flag} must appear only in build's Security step"
+    assert "--comprehensive" in security and re.search(r"never[^.]*--comprehensive", security)
+    assert "merge-base" in security
+    assert re.search(r"clean checkout of exactly the head sha", security)
+    assert "gstack-cso inspect" in security
+
+
+def test_merge_gate_security_line_cites_cso_clean() -> None:
+    gate = build_paragraph("**The merge gate**")
+    line = next((x for x in gate.splitlines() if "cso" in x.lower() or "security" in x.lower()), "")
+    assert "No supported findings in the assessed scope" in line, "gate must cite /cso's own clean wording"
+    assert re.search(r"hypothes[ie]s", line) and re.search(r"not blocking|don't block|do not block", line)
+
+
+def test_arbiter_trigger_excludes_security() -> None:
+    arbiter = build_paragraph("**The arbiter**").splitlines()[0]
+    assert "failed Prove or review check" in arbiter
+    assert "security check" not in arbiter

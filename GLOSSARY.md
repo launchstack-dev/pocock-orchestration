@@ -23,7 +23,19 @@ The stronger route a role's third attempt runs on.
 The next authorized route when the chosen one can't run (quota, limit, missing harness). It does not count as an attempt.
 
 **Arbiter**  
-The role that resolves disputed judgments, including disagreements between a builder and a reviewer.
+A fresh agent that receives a question, options with one recommended, and evidence. It works without the asker's reasoning and returns one option, a one-line reason, and high or low confidence. Its callers are the panel, `--auto-grill`, grilling's close, build's failed checks, disputed review findings and disputed acceptance checks. _Avoid_ “panel judge” and “fix judge.”
+
+**Ask**\
+The one rule for putting a question to whoever answers it. Attended, that is the user via AskUserQuestion. Unattended, it is the charter's Autonomy tier. Every ask carries a recommended answer.
+
+**Attended / Unattended**\
+Whether a user started this command and is answering. Unattended is `/autopilot run`, `plan --auto`, `--auto-grill`, or a brief that says so.
+
+**Autonomy tier**\
+`agent`, `panel`, `returned` or `human`, the charter line that answers an unattended ask.
+
+**Decision list**\
+The open decision entries on the parent issue, one comment each, in Ask's format. Replies settle them.
 
 **Planning session**  
 The session responsible for one plan, including its design decisions, spec, and ticket breakdown.

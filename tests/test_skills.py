@@ -1280,3 +1280,51 @@ def test_closing_list_and_build_report_are_the_open_entries_by_kind() -> None:
     assert "owner" in closing and "acceptance" in stop, "owner checks still come from acceptance.json"
     report = step_text(section("build"), "Report")
     assert re.search(r"open entr", report) and kinds_in_order(report)
+
+
+ARBITER_BOLD = re.compile(r"\*\*(?:The arbiter|Arbiter)\*\*")
+
+
+def arbiter_definition() -> str:
+    paragraph = next((p for p in ask_section().split("\n\n") if ARBITER_BOLD.search(p)), None)
+    assert paragraph is not None, "Ask must hold the arbiter's bold definition"
+    return paragraph.lower()
+
+
+def test_arbiter_is_defined_once_in_ask_with_its_interface() -> None:
+    assert len(ARBITER_BOLD.findall(SKILL.read_text())) == 1, "the arbiter's bold definition appears once, in Ask"
+    definition = arbiter_definition()
+    for part in ("question", "options", "recommended", "evidence", "reasoning", "reason", "confidence", "high", "low", "human"):
+        assert part in definition, f"the arbiter's interface must mention {part}"
+    assert re.search(r"hard[- ]to[- ]reverse", definition), "low confidence on a hard-to-reverse decision becomes a human ask"
+
+
+def test_build_plan_and_run_name_the_arbiter_at_their_call_sites() -> None:
+    for name in ("build", "plan", "run"):
+        assert "arbiter" in section(name).lower(), f"{name} must name the arbiter at its call site"
+    build = section("build").lower()
+    for word in ("continue", "park", "scrap", "scrap rule"):
+        assert word in build, f"build's arbiter keeps {word}"
+    assert re.search(r"\b5\b\**\s+fixer", build), "build keeps the 5-fixer cap"
+
+
+def test_t3_disputed_findings_go_to_the_arbiter_with_uphold_or_dismiss() -> None:
+    lines = [l.lower() for l in T3_GUIDE.read_text().splitlines() if "disputed" in l.lower()]
+    assert lines, "T3.md must say what happens to a disputed finding"
+    assert any("arbiter" in l and "uphold" in l and "dismiss" in l for l in lines), "T3.md's disputed-finding line names the arbiter with uphold and dismiss"
+
+
+def test_glossary_matches_the_arbiter_interface_and_defines_ask_terms() -> None:
+    entry = glossary_entry("Arbiter").lower()
+    assert "confidence" in entry and "caller" in entry, "the Arbiter entry states confidence and its callers"
+    text = (ROOT / "GLOSSARY.md").read_text()
+    for term in ("Ask", "Attended", "Unattended", "Autonomy tier", "Decision list"):
+        assert re.search(rf"\*\*[^*\n]*{term}[^*\n]*\*\*", text), f"GLOSSARY.md must define {term}"
+
+
+def test_adr_records_the_arbiter_as_one_interface() -> None:
+    adrs = sorted((ROOT / "docs" / "adr").glob("0003-*.md"))
+    assert adrs, "docs/adr/0003-*.md must exist"
+    body = adrs[0].read_text().lower()
+    assert "arbiter" in body and "one interface" in body, "ADR-0003 says the arbiter is one interface"
+    assert "reopen" in body and "route" in body, "ADR-0003 says when to reopen it"

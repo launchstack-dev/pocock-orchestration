@@ -215,3 +215,4 @@ The owner accepted every recommended answer on this spec's decision list. Items 
 | review fix | builder | codex gpt-6.2-sol medium | 1 | 70e47a8 | named-steps-fix-build-r1 | named-steps-fix-build-r1 (T3) | none | stopped: comment test also matched the charter template's intended placeholders (test bug, back to TDD worker) |
 | review fix | TDD worker | claude sonnet (run override) | 2 | 70e47a8 | native Agent | aa82e1c9f607f599a | ff007d5 | comment test ignores fenced blocks; 3 red as intended |
 | review fix | builder | codex gpt-6.2-sol medium | 2 | ff007d5 | named-steps-fix-build-r2 | named-steps-fix-build-r2 (T3) | 24a0deb | merged, 102 passed, tests/ untouched |
+| PR #7 | independent review | claude sonnet-5-5 high | 1 | f553f41...063810f | pr7-independent-review-r1 | pr7-independent-review-r1 (T3) | | running |

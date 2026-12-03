@@ -18,3 +18,9 @@ The session responsible for one plan, including its design decisions, spec, and 
 
 **Implementation session**  
 The session responsible for one ticket's production code, behavioral tests, and combined candidate for independent review.
+
+**Verify skill**  
+The repository's pstack-built `verify-<app>` skill and its feature map, owned by `/autopilot verify` and read only by Prove. Use “verify skill” for the artifact sometimes called a “proof map” or “verify map.”
+
+**Stale**  
+The state of a verify skill when the last commit touching it is 3 or more days old or 10 or more commits behind the base HEAD.

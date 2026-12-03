@@ -459,8 +459,8 @@ def outside_model_regions(text: str) -> str:
     """Drop the regions the spec lets name a model: frontmatter, `## Roles`,
     setup's seed bullet, and the routes plain-language example."""
     text = re.sub(r"(?s)\A---\n.*?\n---\n", "", text)
-    text = re.sub(r"(?ms)^## Roles\n.*?(?=^## |\Z)", "", text)
-    text = re.sub(r"(?ms)^- \*\*Routes, once per machine.*?(?=^- |^#|\Z)", "", text)
+    text = text.replace("on Fable at high effort", "")
+    text = re.sub(r"(?ms)^- \*\*Routes, once per machine.*?(?=^- |^\d+\. |^#|\Z)", "", text)
     return "\n".join(x for x in text.splitlines() if "plain-language" not in x)
 
 
@@ -901,7 +901,7 @@ def test_setup_shows_the_tdd_default_and_never_edits_existing_routes() -> None:
 def test_the_builder_tdd_worker_handoff_lives_only_in_roles() -> None:
     t3 = T3_GUIDE.read_text()
     outside = SKILL.read_text().replace(roles_text(), "")
-    for phrase in ("one failing test", "expected failure", "writes one test"):
+    for phrase in ("one failing test", "expected failure", "writes one test", "delegates tests"):
         assert phrase not in t3, f"T3.md restates the TDD handoff: '{phrase}'"
         assert phrase not in outside, f"SKILL.md restates the TDD handoff outside ## Roles: '{phrase}'"
 

@@ -246,7 +246,6 @@ def test_citation_resolves_a_heading_with_an_optional_qualifier() -> None:
     assert check_citations(Path("fixture.md"), text) == 1
 
 
-@pytest.mark.xfail(strict=True, reason="routes has no help-table row until ticket 05 adds it")
 def test_every_subcommand_has_a_section_and_a_help_row() -> None:
     hint = re.search(r'(?m)^argument-hint: "(.*)"$', SKILL.read_text())
     assert hint is not None, "SKILL.md has no argument-hint"
@@ -256,6 +255,19 @@ def test_every_subcommand_has_a_section_and_a_help_row() -> None:
         section(cmd)
         if cmd != "help":
             assert any(f"`/autopilot {cmd}`" in cell for cell in rows), f"help table has no row for {cmd}"
+
+
+def test_help_table_defers_to_the_routing_block() -> None:
+    text = SKILL.read_text()
+    routing = text.split("## Skill routing\n", 1)[1].split("```", 1)[0]
+    lines = [x for x in routing.splitlines() if x.startswith("- ") and not x.startswith("- Not used")]
+    owned = {t.lstrip("/") for x in lines for t in re.findall(r"/?[\w:-]+", x)}
+    rows = [r.split("|")[-2] for r in section("help").splitlines() if r.startswith("| ")]
+    for cell in rows:
+        if "`/autopilot " in cell:
+            continue
+        skills = {t.lstrip("/") for t in re.findall(r"`(/?[\w:-]+)`", cell)}
+        assert not skills & owned, f"help row answers with a routed skill: {cell.strip()}"
 
 
 def named_pack_skills(text: str) -> set[str]:
@@ -339,7 +351,8 @@ def test_builders_escalate_and_can_be_overridden():
 
 def test_qa_routed_by_hand_and_waves_avoid_file_collisions():
     text = SKILL.read_text()
-    assert "/qa-only" in text.split("## `/autopilot setup`")[0]
+    routing = text.split("## Skill routing\n", 1)[1].split("```", 1)[0]
+    assert "/qa-only" in routing
     assert "/qa-only" not in section("build")
     assert "Collisions" in section("build")
 

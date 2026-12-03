@@ -48,3 +48,14 @@ The repository's pstack-built `verify-<app>` skill and its feature map, owned by
 
 **Stale**  
 The state of a verify skill when the last commit touching it is 3 or more days old or 10 or more commits behind the base HEAD, or the skill was never committed.
+
+**Acceptance list**  
+The charter's Success measures written as checks in `docs/agents/acceptance.json`: the run's definition of done.  
+_Avoid_: tests.json, done list.
+
+**Acceptance check**  
+One entry of the acceptance list: a command that exits 0 when its measure holds, or `owner` when only the user can confirm it.  
+_Avoid_: acceptance test (it may not be a test).
+
+**Verdict**  
+The last line of `bin/acceptance`'s output: DONE, NOT DONE or ERROR.

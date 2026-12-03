@@ -610,6 +610,21 @@ def test_run_is_done_when_the_acceptance_checks_pass():
     assert "Unattended run" in (SKILL.parent / "T3.md").read_text()
 
 
+def test_dry_run_and_t3_use_the_acceptance_runner() -> None:
+    text = SKILL.read_text()
+    t3 = T3_GUIDE.read_text()
+    for name, body in (("SKILL.md", text), ("T3.md", t3)):
+        for stale in ("every acceptance check", "clean checkout of the base branch"):
+            assert stale not in body, f"{name} re-explains how to run the checks: '{stale}'"
+    charter = text.split("## `/autopilot charter`")[1].split("\n## `/autopilot plan`")[0]
+    assert re.search(r"bin/acceptance <charter[- ]branch>", step_text(charter, "Dry run")), "dry run runs the runner on the charter branch"
+    run = text.split("## `/autopilot run`")[1].split("\n## ")[0]
+    missing = next(x for x in run.splitlines() if "**Charter without `acceptance.json`**" in x)
+    assert "bin/acceptance" in missing and "exit" in missing, "the missing-list trigger is the runner's exit 2"
+    unattended = t3.split("## Unattended run", 1)[1].split("\n## ", 1)[0]
+    assert unattended.count("bin/acceptance") == 1, "T3's Unattended run names the runner once"
+
+
 def test_ticket_weight_has_one_definition_and_no_effort_flag() -> None:
     text = SKILL.read_text()
     t3 = T3_GUIDE.read_text()

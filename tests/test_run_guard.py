@@ -40,6 +40,9 @@ def stderr_of(cmd, repo):
     "git push --force origin feat", "git push -f", "git push origin main", "git push origin HEAD:main",
     "gh pr merge 3 --squash --admin",
     "git -C app push --force", "git -c core.x=y push origin main", "git push origin +main",
+    'bash -c "git push origin main"', 'bash -c "git push -f"', "(git push origin main)",
+    "git push origin main; echo", "git push origin HEAD:refs/heads/main", "git push origin refs/heads/main",
+    "git push -fu origin feat", "git push -uf origin feat",
 ])
 def test_blocks_hard_stops(cmd, repo):
     assert run(cmd, repo) == 2, cmd
@@ -52,6 +55,7 @@ def test_blocks_hard_stops(cmd, repo):
     "git push -u origin autopilot/fable-run", "gh pr merge 3 --squash --match-head-commit abc",
     "bun run test", "wrangler d1 migrations apply DB --local", "stripe get /v1/account",
     "git log main..HEAD", "grep -r deploy docs/",
+    "git push -u origin main-fix", "git push origin feature/main", "git push --follow-tags origin feat",
 ])
 def test_allows_routine_work(cmd, repo):
     assert run(cmd, repo) == 0, cmd
@@ -277,3 +281,10 @@ def test_status_prints_the_active_run_or_none(fresh):
     assert "none" in guard("status", cwd=fresh).stdout.lower()
     guard("on", "r1", cwd=fresh)
     assert "r1" in guard("status", cwd=fresh).stdout
+
+
+def test_unreadable_marker_block_names_the_command(fresh):
+    marker = fresh / ".git" / "autopilot-run"
+    marker.symlink_to(fresh / "missing")
+    r = hook(fresh, "void deploy")
+    assert r.returncode == 2 and "void deploy" in r.stderr, r.stderr

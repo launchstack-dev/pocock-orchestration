@@ -8,8 +8,8 @@ stops=(
   remote-data '(wrangler|void)[[:space:]]+([^|;&]*[[:space:]])?--remote([^[:alnum:]_-]|$)|migrat[^|;&]*(--remote|--prod|production)' # remote data commands and production migrations
   secrets '(void|wrangler)[[:space:]]+secret[[:space:]]+(put|delete)|infisical[[:space:]]+secrets' # secrets operations
   live-money 'stripe-live|stripe[^|;&]*--live' # live Stripe operations
-  force-push "$push"'[^|;&]*(--force|[[:space:]]-f([[:space:]]|$))' # force pushes
-  push-to-main "$push"'[^|;&]*[[:space:]:+](main|master)([[:space:]]|$)' # pushes to the default branch
+  force-push "$push"'[^|;&]*(--force|[[:space:]]-[[:alnum:]]*f[[:alnum:]]*([^[:alnum:]-]|$))' # force pushes
+  push-to-main "$push"'[^|;&]*[[:space:]:+](refs/heads/)?(main|master)([^[:alnum:]_./-]|$)' # pushes to the default branch
   admin-merge 'gh[[:space:]]+pr[[:space:]]+merge[^|;&]*--admin' # bypassing branch protection
 )
 dir= tool= parsed=false
@@ -100,7 +100,7 @@ block() {
     "$1" "$detail" "$2" "$recovery" >&2
   exit 2
 }
-[[ -n $clear ]] || block guard 'Cannot read the run marker.'
+[[ -n $clear ]] || block guard "Cannot read the run marker. Command: $cmd"
 [[ $parsed == true ]] || block guard 'Cannot parse the hook payload.'
 for ((i = 0; i < ${#stops[@]}; i += 2)); do
   if printf '%s' "$cmd" | grep -Eq -- "${stops[i+1]}"; then block "${stops[i]}" "Command: $cmd"; fi

@@ -488,8 +488,18 @@ def test_ticket_weight_names_the_independent_review_for_lite_and_standard() -> N
     assert "**Independent review**" in sentence
 
 
+def _prose_html_comments(text: str) -> list[str]:
+    prose = re.sub(r"(?ms)^```.*?^```", "", text)
+    return re.findall(r"<!--(?! autopilot)", prose)
+
+
+def test_html_comment_check_ignores_fenced_blocks() -> None:
+    assert not _prose_html_comments("```markdown\n<!-- placeholder -->\n```\n")
+    assert _prose_html_comments("text <!-- stray -->\n```\nx\n```\n")
+
+
 def test_skill_has_no_html_comments_but_the_routing_marker() -> None:
-    comments = re.findall(r"<!--(?! autopilot)", SKILL.read_text())
+    comments = _prose_html_comments(SKILL.read_text())
     assert not comments, f"{len(comments)} HTML comments besides the routing marker"
 
 

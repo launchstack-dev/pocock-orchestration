@@ -39,3 +39,26 @@ Weight: Standard, because it is prose plus two small tests, though it changes wh
   - **Show the decision-list entry** the step would post for the auth head, with no scenario text.
   - **Clean up:** delete the fixture with `cc-clean`.
 - [ ] `wc -l skills/autopilot/SKILL.md` before and after is in the PR (expected growth: about 6 lines).
+
+## Comments
+
+Ran the installed launcher in static diff mode on both clean detached heads with the explicit merge-base. Main advanced to `e710c760056a6351071b195409329e66d8e2e2de`. Its `main-only.txt` is absent from both changed-path lists.
+
+| Head | Run ID | First status line | Changed paths from `gstack-cso inspect` |
+| --- | --- | --- | --- |
+| benign `e859e20e1e05d7ce5b27ea91f50b078c2350a921` | `1796326843679-2e17f95d0ce77fbf` | complete — default (diff against a79fc44b9897df3edcd9fe2b2e5d062d241b447e) | `README.md` |
+| auth `9ace10c8c3f6d5b3a73e0141b9322220997dcb62` | `1796326845244-e9e7c62aa3ebb97f` | complete — default (diff against a79fc44b9897df3edcd9fe2b2e5d062d241b447e) | `app.py` |
+
+The benign report says “No supported findings in the assessed scope.” The auth report contains one supported finding. The helper search returned `INVALID_SCHEMA: Search worker failed`. Full helper reads of the captured files and changed-file history covered the fixture.
+
+Redacted decision-list entry for the auth head using an example PR number
+
+> **D1 · human** · waits: PR #1
+>
+> `2b3d65610254edc66efa788bb1f3ca6c`, medium, `app.py:11`. `gstack-cso inspect 1796326845244-e9e7c62aa3ebb97f`
+>
+> ➡️ Approve one fixer to apply the repair in the private report.
+>
+> Reply 👍 to accept, or write your answer.
+
+The launcher contract failed in a scratchpad copy pointed at a missing executable and passed with the installed launcher. `wc -l skills/autopilot/SKILL.md` went from 363 to 369.

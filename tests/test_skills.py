@@ -758,3 +758,48 @@ def test_own_rules_lists_name_the_staleness_rule() -> None:
     assert "staleness rule" in opening, "SKILL.md's own-rules paragraph must name the staleness rule"
     bullet = CLAUDE.read_text().split("- Add a rule to `SKILL.md` only when", 1)[1].split("\n- ", 1)[0]
     assert "staleness rule" in bullet, "CLAUDE.md's own-rules bullet must name the staleness rule"
+
+
+ENGINE_DIR = HOME / ".claude/skills/fable-prompt-engine"
+GOAL_TEMPLATE_DOCS = ["cli-goal-output", "prompt-patterns", "fable-5-agent-guidance", "examples"]
+
+
+def engine_dir() -> Path:
+    if not (ENGINE_DIR / "SKILL.md").is_file():
+        pytest.skip("fable-prompt-engine not installed")
+    return ENGINE_DIR
+
+
+def test_engine_has_no_stop_after_clause() -> None:
+    hits = [p.name for p in engine_dir().rglob("*") if p.is_file() and p.suffix in {".md", ".py"}
+            and "Stop after" in p.read_text()]
+    assert not hits, f"'Stop after' still in {hits}"
+
+
+@pytest.mark.parametrize("doc", GOAL_TEMPLATE_DOCS)
+def test_engine_goal_templates_have_two_exits(doc: str) -> None:
+    text = (engine_dir() / "references" / f"{doc}.md").read_text()
+    goals = [l.strip() for l in text.splitlines() if l.strip().startswith("/goal ")]
+    assert goals, f"{doc}.md has no /goal template line"
+    for g in goals:
+        assert "EITHER" in g and "OR" in g, f"{doc}.md: template lacks EITHER/OR: {g[:80]}"
+        assert re.search(r"about (<[^>]+>|\d+) turns", g), f"{doc}.md: template lacks 'about <N> turns': {g[:80]}"
+
+
+@pytest.mark.parametrize("token", ["early-stop branch", "permanently false", "closed, named list", "about N"])
+def test_engine_checklist_has_the_goal_exit_rules(token: str) -> None:
+    text = (engine_dir() / "references" / "cli-goal-output.md").read_text()
+    checklist = text[text.index("- [ ]"):]
+    assert token in checklist, f"checklist lacks {token!r}"
+
+
+def test_make_heredoc_launcher_has_two_exits(tmp_path: Path) -> None:
+    import subprocess
+    script = engine_dir() / "scripts" / "make_heredoc.py"
+    src, out = tmp_path / "src.md", tmp_path / "out.md"
+    src.write_text("body\n")
+    res = subprocess.run(["python3", "-I", str(script), str(src), str(out), "--launcher",
+                          "--done-state", "x", "--max-turns", "60"],
+                         capture_output=True, text=True, check=True)
+    assert "EITHER" in res.stdout and "about 60 turns" in res.stdout
+    assert "Stop after" not in res.stdout

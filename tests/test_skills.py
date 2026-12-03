@@ -1641,11 +1641,14 @@ def test_launch_start_has_a_t3_adapter_that_starts_the_run_thread() -> None:
     start = step_text(section("launch"), "Start")
     for token in ("t3_thread_launch", "autopilot run <run id>", "full-access", "workspacestrategy: root",
                   "clientrequestid: autopilot-run-<run id>", "/goal",
-                  "t3_thread_interrupt", "run-guard.sh off <run id>", "<confirm time>", "stop: true", "task_cancel"):
+                  "t3_thread_interrupt", "run-guard.sh off <run id>", "<confirm time>", "stop: true", "task_cancel",
+                  "t3_thread_send", "t3_thread_search"):
         assert token in start, f"launch's Start T3 adapter must name {token}"
     # The lead is chosen before Confirm, and only on the Claude provider (another provider reads /goal as text).
     brief = step_text(section("launch"), "Brief")
     assert "orchestrator_capabilities" in brief and "claude provider" in brief
+    # The /goal line goes out only after the thread reads back as full-access (recheck N1, PR #16).
+    assert start.index("t3_thread_read") < start.index("t3_thread_send")
 
 
 def test_t3_guide_points_unattended_start_at_launch() -> None:

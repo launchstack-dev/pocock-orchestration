@@ -1636,6 +1636,29 @@ def test_preflight_guard_check_lets_the_runs_own_first_turn_through() -> None:
     assert "**first turn**" in guard and "own run id" in guard, "Preflight's guard check must accept the run's own id"
 
 
+def test_launch_start_has_a_t3_adapter_that_starts_the_run_thread() -> None:
+    # Ticket 02 spike (2026-12-03): a launched claudeAgent thread honours /goal and loads the guard hook.
+    start = step_text(section("launch"), "Start")
+    for token in ("t3_thread_launch", "autopilot run <run id>", "full-access", "workspacestrategy: root",
+                  "clientrequestid: autopilot-run-<run id>", "/goal",
+                  "t3_thread_interrupt", "run-guard.sh off <run id>", "<confirm time>", "stop: true", "task_cancel",
+                  "t3_thread_send", "t3_thread_search",
+                  "autopilot-goal-<run id>-<confirm time>", "t3_thread_organize"):
+        assert token in start, f"launch's Start T3 adapter must name {token}"
+    # The lead is chosen before Confirm, and only on the Claude provider (another provider reads /goal as text).
+    brief = step_text(section("launch"), "Brief")
+    assert "orchestrator_capabilities" in brief and "claude provider" in brief
+    # The /goal line goes out only after the thread reads back as full-access (recheck N1, PR #16).
+    assert start.index("t3_thread_read") < start.index("t3_thread_send")
+
+
+def test_t3_guide_points_unattended_start_at_launch() -> None:
+    text = T3_GUIDE.read_text()
+    assert "`/goal` exists only in Claude Code" not in text
+    unattended = text.split("## Unattended run", 1)[1].split("\n## ", 1)[0]
+    assert "launch's **Start**" in unattended, "T3.md's Unattended run must point at launch's Start"
+
+
 def test_launch_has_the_four_named_steps_and_confirm_is_an_ask_to_start() -> None:
     launch = section("launch")
     for name in ("Preflight", "Brief", "Confirm", "Start"):

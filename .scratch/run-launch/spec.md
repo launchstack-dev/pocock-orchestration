@@ -100,6 +100,8 @@ What the owner types:
 
 ### Adapters
 
+> 2026-12-03, superseded by what shipped in PR #16 (see SKILL.md launch's **Start** and ticket 02's Comments): no keep-alive (a launched T3 thread honours `/goal`); the thread launches idle and gets the `/goal` line only after it reads back full-access; `clientRequestId` carries the confirm time; the thread link isn't recorded on the parent. The text below is the design as specced.
+
 **Claude Code adapter.** It prints the filled `/goal` line, and says to start a session in the repo on Fable at high effort (`/model fable`, effort high) and type it. Launch can't type a slash command itself. The `/goal` evaluator reads only the conversation, so the condition asks for surfaced runner output, tracker output and the closing list, as e38126d settled.
 
 **T3 adapter.**

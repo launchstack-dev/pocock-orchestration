@@ -80,7 +80,7 @@ Prove is **off by default**, because it costs a lot of tokens. Add `--prove` to 
 Clone this repo and link the skill so it loads in every project:
 
 ```bash
-git clone https://github.com/launchstack-dev/pocock-orchestration.git ~/Projects/pocock-orchestration
+git clone https://github.com/orloworks/pocock-orchestration.git ~/Projects/pocock-orchestration
 ln -s ~/Projects/pocock-orchestration/skills/autopilot ~/.claude/skills/autopilot
 ln -s ~/Projects/pocock-orchestration/skills/flows ~/.claude/skills/flows
 ```

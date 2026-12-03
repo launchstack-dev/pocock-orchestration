@@ -399,7 +399,9 @@ def test_pack_name_scan_finds_all_three_forms() -> None:
 def test_setup_installs_packs_first_with_one_approval():
     setup = section("setup")
     assert 0 <= step(setup, "Packs") < step(setup, "Pocock")
-    assert "AskUserQuestion" in setup
+    for site in ("If any are missing", "Run guard, once per machine"):
+        line = next(x for x in setup.splitlines() if site in x)
+        assert re.search(r"\bask:.*\(recommended:", line), f"setup's {site} question must be an ask"
 
 
 def test_verify_subcommand_creates_or_refreshes():
@@ -1151,9 +1153,51 @@ def test_missing_setup_asks_then_runs_it() -> None:
     assert "/autopilot setup" in setup_check
 
 
-def test_ask_user_question_lives_only_in_ask_for_build_run_and_plan() -> None:
-    for name in ("build", "run", "plan"):
-        assert "AskUserQuestion" not in section(name), f"{name} must go through Ask"
+def test_ask_user_question_lives_only_in_ask() -> None:
+    text = SKILL.read_text()
+    outside = text.replace(ask_section(), "")
+    assert "AskUserQuestion" in ask_section()
+    assert "AskUserQuestion" not in outside, "every question site must go through Ask"
+
+
+def test_plan_auto_does_not_restate_tier_mechanics() -> None:
+    plan_auto = plan_auto_section()
+    for tier in ("agent", "panel", "returned", "human"):
+        assert f"**{tier}:**" not in plan_auto
+    for mechanic in ("red team", "red-team", "redo ticket", "runner-up", "decision list entry"):
+        assert mechanic not in plan_auto, f"plan --auto restates Ask's mechanics: {mechanic}"
+
+
+def test_ask_states_gstack_spawned_rule_and_recheck() -> None:
+    ask = ask_section()
+    assert "GSTACK_SESSION_KIND=spawned" in ask
+    assert re.search(r"pending[^.]*ask", ask) and re.search(r"re-ask[^.]*auto-pick", ask)
+
+
+def test_ask_states_the_auto_grill_no_charter_policy() -> None:
+    ask = ask_section()
+    assert "--auto-grill" in ask
+    policy = next((x for x in ask.splitlines() if "no charter" in x and "arbiter" in x), "")
+    for case in ("new seam", "ADR", "CLAUDE.md"):
+        assert case in policy, f"--auto-grill no-charter policy must name: {case}"
+    assert re.search(r"(?:delet|remov)\w*[^.]*(?:command|flag)", policy)
+    assert "human" in policy and "arbiter" in policy
+
+
+def test_flows_points_to_ask_for_unattended_questions() -> None:
+    flows = (ROOT / "skills" / "flows" / "SKILL.md").read_text()
+    assert "Ask" in flows and "autopilot" in flows
+    for tier in ("agent", "panel", "returned", "human"):
+        assert f"**{tier}:**" not in flows
+
+
+def test_t3_returns_asks_and_records_open_entries_without_restating_tiers() -> None:
+    t3 = T3_GUIDE.read_text()
+    assert re.search(r"(?i)\basks?\b[^.]*return|return[^.]*\basks?\b", t3)
+    assert "human-tier" in t3 or "human tier" in t3
+    assert "entry" in t3.lower()
+    for tier in ("agent", "panel", "returned", "human"):
+        assert f"**{tier}:**" not in t3
 
 
 def test_every_ask_call_site_carries_a_recommended_answer() -> None:

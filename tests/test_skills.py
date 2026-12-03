@@ -721,3 +721,19 @@ def test_own_rules_lists_name_the_staleness_rule() -> None:
     assert "staleness rule" in opening, "SKILL.md's own-rules paragraph must name the staleness rule"
     bullet = CLAUDE.read_text().split("- Add a rule to `SKILL.md` only when", 1)[1].split("\n- ", 1)[0]
     assert "staleness rule" in bullet, "CLAUDE.md's own-rules bullet must name the staleness rule"
+
+
+def test_every_role_has_a_seed_row() -> None:
+    text = SKILL.read_text()
+    roles = re.search(r"(?ms)^## Roles\n(.*?)(?=^## |\Z)", text).group(1)
+    # Bold paragraph labels ("**Review.**") end in a period; role names do not.
+    named = {r.lower() for r in re.findall(r"\*\*([^*]+)\*\*", roles) if not r.endswith(".")}
+    # The orchestrator is the session itself, so it has no seed route.
+    named.discard("orchestrator")
+    floor = {"builder", "fixer", "tdd worker", "arbiter", "independent code review", "heavy-review", "planner"}
+    assert floor <= named, f"## Roles lost: {floor - named}"
+    seed = re.search(r"(?ms)Routes, once per machine.*?\n\n  \| Role.*?\n((?:  \|[^\n]*\n)+)", text).group(1)
+    covered = {c.strip().lower() for row in seed.splitlines()[1:] for c in row.split("|")[1].split(",")}
+    inherits = {m.lower() for m in re.findall(r"inherits? \*\*([^*]+)\*\*", roles)}
+    missing = named - covered - inherits
+    assert not missing, f"roles with no seed row: {sorted(missing)}"

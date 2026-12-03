@@ -296,3 +296,13 @@ There is no new script.
 ## Owner decisions (2026-12-03)
 
 The owner accepted every recommended answer on this spec's decision list. Items marked `(pending owner)` are settled as recommended.
+
+## Build record
+
+| Ticket | Role | Route | Base | Dispatch | Candidate | Result |
+|---|---|---|---|---|---|---|
+| 01 b1 | TDD worker | claude sonnet | a73cf15 | native Agent | e45d223 | 3 red as intended |
+| 01 b1 | builder | codex gpt-6.2-sol medium | e45d223 | role-policy-01-b1-build-r1 (T3) | 689d382 | green, 130, tests/ untouched |
+| 01 b2 | TDD worker | claude sonnet | 689d382 | native Agent | 4e84683 | green at HEAD; mutation red |
+| 01 b3 | TDD worker | claude sonnet | 4e84683 | native Agent | ea0f6ef | 6 red as intended |
+| 01 b3 | builder | codex gpt-6.2-sol medium | ea0f6ef | role-policy-01-b3-build-r1 (T3) | 0ca1fb7 | merged, 137, tests/ untouched |

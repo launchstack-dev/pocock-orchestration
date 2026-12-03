@@ -513,6 +513,29 @@ def test_run_launcher_scope_is_closed() -> None:
     assert "no takeable unit" not in goal and "nothing left to take" not in goal
 
 
+def run_turn_steps() -> str:
+    run = SKILL.read_text().split("## `/autopilot run`")[1].split("\n## ")[0]
+    return run.split("**Each turn:**")[1].split("**Steering the lead**")[0]
+
+
+def test_run_keeps_a_turn_tally_that_stops_dispatch_at_n_minus_3() -> None:
+    each_turn = run_turn_steps()
+    assert "turn tally" in each_turn, "the lead keeps a running turn tally in its wave report"
+    assert "N minus 3" in each_turn or "N − 3" in each_turn, "it stops dispatching and writes the table at N minus 3"
+    assert "check-ins" in each_turn, "the tally counts background-task notices and check-ins"
+
+
+def test_turn_sizing_rule_is_stated_once() -> None:
+    text = SKILL.read_text()
+    assert text.count("10 turns per ticket") == 1, "one sizing rule in SKILL.md"
+    assert text.count("minimum 40") == 1
+
+
+def test_run_stop_reports_no_takeable_unit_as_an_early_stop() -> None:
+    stop = next(l for l in run_turn_steps().splitlines() if l.startswith("6. **Stop**"))
+    assert "(b)" in stop or "early" in stop, "no unit takeable is an early stop under (b), not completion"
+
+
 def test_plan_maps_flows_before_grilling():
     plan = section("plan").split("### `plan --auto`")[0]
     assert 0 <= step(plan, "Flows") < step(plan, "Decide"), "flows must come before grilling"

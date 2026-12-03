@@ -1,6 +1,6 @@
 # 04: The routing block, CLAUDE.md and README name `/autopilot launch`
 
-Status: resolved (merged to integration)
+Status: resolved via PR #15
 Blocked by: 01. It also waits on the owner's 👍 on D4 (it changes the routing line that every newly set-up repo gets).
 Weight: Lite. Three lines of owner-facing text and one test.
 

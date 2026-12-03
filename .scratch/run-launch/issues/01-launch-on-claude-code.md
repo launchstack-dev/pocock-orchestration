@@ -1,6 +1,6 @@
 # 01: `/autopilot launch` takes a repo from charter to a `/goal` line (Claude Code adapter)
 
-Status: resolved (merged to integration)
+Status: resolved via PR #15
 Blocked by: None (can start immediately) in the tracker; it also waits on the owner's 👍 on D1 (new command) and D2 (no prompt file) in the spec's decision list.
 Weight: Standard. A new subcommand section, run prose repointed and tests re-keyed. No money, auth or data model.
 

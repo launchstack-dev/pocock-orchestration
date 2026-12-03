@@ -308,3 +308,8 @@ The owner said yes to D1–D4 (Q–T in the planning thread): add `/autopilot la
 | 01 | builder | codex gpt-6.2-sol medium | 5d1c2b1 | run-launch-01-build-r1 (T3) | 025851e | merged, 312, tests/ untouched; dry run printed a 1,292-char /goal |
 | 04 | orchestrator (Lite) | session | 025851e | direct, test-first | f2c0235 | routing line without "Fable" (model-name test) |
 | 03 | orchestrator (Lite) | session | f2c0235 | direct, test-first | f59924e | global engine edited after backup; diff in backups/ |
+| review | code-review (Standards, Spec) | claude sonnet | 0d61442 | 2 native Agents | - | 3 partials + judgement calls |
+| review | orchestrator fix pass | session | 0d61442 | direct, test-first | 4eddcf6 | First turn self-id test (red on old text), authority line to spec, Keep-alive moved to 02; 314 passed |
+| review | independent review | claude sonnet-5-5 | 4eddcf6 | delegate (T3) | 574eaf5 | 0 blockers, 2 should-fix (resume vs guard, no-charter unreachable), 3 nits; all fixed; 314 passed |
+| review | recheck r2 | claude sonnet-5-5 | 574eaf5 | delegate (T3) | 9be9a8a | 5/5 closed or partial, 2 nits fixed; 314 passed |
+| merge | merge gate | session | 9be9a8a | gh pr merge --squash --match-head-commit | 6b3b826 | PR #15 merged; ticket 02 stays open (needs owner go for a real T3 thread) |

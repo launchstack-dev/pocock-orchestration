@@ -164,3 +164,12 @@ Agent-approved, recorded so the owner can overturn any of them:
 ## Owner decisions (2026-12-03)
 
 The owner accepted every recommended answer on this spec's decision list. Items marked `(pending owner)` are settled as recommended.
+
+## Build record
+
+| Ticket | Role | Route | Base | Dispatch | Candidate | Result |
+|---|---|---|---|---|---|---|
+| 01 b1 | TDD worker | claude sonnet | 1b01617 | native Agent | c609e4a | 10 red as intended |
+| 01 b1 | builder | codex gpt-6.2-sol medium | c609e4a | hard-stops-01-b1-build-r1 (T3) | b6e4e66 | green, 197; guard 51 lines |
+| 01 b2 | TDD worker | claude sonnet | b6e4e66 | native Agent | ed6e616 | 4 red as intended |
+| 01 b2 | builder | codex gpt-6.2-sol medium | ed6e616 | hard-stops-01-b2-build-r1 (T3) | 43b1aae | merged, 203; SKILL.md 363→358 |

@@ -36,13 +36,13 @@ def main(ref):
     sha = git("rev-parse", "--verify", "--end-of-options", f"{ref}^{{commit}}")
     data = json.loads(git("show", f"{sha}:{LIST}"))
     checks = data.get("checks") if isinstance(data, dict) else None
-    if not isinstance(checks, list) or not all(map(valid, checks)) or not isinstance(data.get("setup", ""), str):
-        raise ValueError("invalid acceptance list fields or timeout")
+    if not isinstance(checks, list) or not isinstance(data.get("setup", ""), str): raise ValueError('the list must be {"setup": "<optional>", "checks": [...]}')
+    if (bad := next((c for c in checks if not valid(c)), None)) is not None: raise ValueError(f"invalid check {json.dumps(bad)[:80]}: needs string id (no spaces), measure and check, and a timeout in (0, 86400]")
     work = [c for c in checks if c["check"] != "owner"]
     if not work or len({c["id"] for c in checks}) != len(checks): raise ValueError("acceptance list needs unique ids and at least one runnable check")
     root = Path(git("rev-parse", "--path-format=absolute", "--git-common-dir")).parent / ".claude/worktrees"
     root.mkdir(parents=True, exist_ok=True)
-    last_edit = git("log", "-1", '--format=%h "%s"', sha, "--", LIST)
+    last_edit = git("log", "-1", '--format=%h "%s"', sha, "--", f":(top){LIST}")
     print(f"acceptance {sha[:12]} ({ref})\nlist: {LIST} @ {last_edit}")
     checkout = tempfile.mkdtemp(prefix="acceptance-", dir=root)
     try:
@@ -59,7 +59,7 @@ def main(ref):
         return int(bool(red))
     finally:
         removed = subprocess.run(["git", "worktree", "remove", checkout], capture_output=True, text=True, errors="replace")
-        if removed.returncode: print(f"Kept {checkout}: {removed.stderr.strip()}\nGitignore generated files, then run cc-clean {checkout} and git worktree prune.", file=sys.stderr)
+        if removed.returncode: print(f"Kept {checkout}: {removed.stderr.strip()}\nA setup or check left changed or untracked files: gitignore what it generates and keep tracked files unchanged (frozen installs), then run cc-clean {checkout} and git worktree prune.", file=sys.stderr)
 for caught in (signal.SIGTERM, signal.SIGHUP): signal.signal(caught, signal.default_int_handler)  # A caller's kill cleans up like Ctrl-C.
 sys.stdout.reconfigure(line_buffering=True)
 try:

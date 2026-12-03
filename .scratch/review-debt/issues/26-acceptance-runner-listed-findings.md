@@ -10,8 +10,8 @@ Fixed in PR #14: a caller's SIGTERM/SIGHUP now cleans up, the success path escal
 
 1. **Node resolution climbs into the main checkout** (adhd 4, confirmed). Checkouts live under `<main>/.claude/worktrees/`, so `require()` finds the main checkout's untracked `node_modules` and a check can pass on an undeclared dependency. Moving checkouts out of the repo breaks the worktree-location rule (spec A4).
    ➡️ Keep the location. The charter's `setup` installs dependencies, and Node prefers the checkout's own `node_modules`.
-2. **A check that writes untracked files keeps its whole checkout** (adhd 7, confirmed), possibly once per merge in a long run. Cleaning it would mean the runner deletes files, which A4 forbids.
-   ➡️ Keep A4. The runner prints the fix. Charter authors gitignore test output.
+2. **A check that writes untracked files, or a setup or check that edits a tracked file, keeps its whole checkout** (adhd 7, confirmed), possibly once per merge in a long run. Cleaning it would mean the runner deletes files, which A4 forbids.
+   ➡️ Keep A4. The runner prints the fix. The charter now says `setup` uses a frozen install and no command edits tracked files (PR #14, round 2). Charter authors gitignore test output.
 3. **The list is judged by the commit that may have edited it** (adhd 8). Only D2's merge-gate rule stops a merged PR from weakening the list.
    ➡️ Keep D2 as the control. A charter-time blob check would need a new input.
 4. **Checks inherit the lead's whole environment** (cso own-read 1), and a red check's last 20 lines reach the transcript.

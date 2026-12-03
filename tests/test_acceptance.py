@@ -282,3 +282,38 @@ def test_a_timeout_beyond_a_day_is_invalid(repo, timeout):
     r = accept(repo)
     assert r.returncode == 2 and ERROR.search(last(r)), r.stdout + r.stderr
 
+
+def test_the_list_header_is_found_from_a_subdirectory(repo):
+    # Review r1 #3: A11's last list edit must show even when called from below the repo root.
+    commit_list(repo, [chk("a", "true")])
+    sub = repo / "docs"
+    r = subprocess.run([str(SCRIPT), "HEAD"], cwd=sub, capture_output=True, text=True, timeout=60)
+    assert re.search(r"^list: docs/agents/acceptance.json @ [0-9a-f]{7,} \"charter: list\"$", r.stdout, re.M), r.stdout
+
+
+def test_an_invalid_check_is_named_in_the_error(repo):
+    # Review r1 #4: one generic error hid which check was wrong.
+    commit_list(repo, [chk("fine", "true"), chk("two words", "true")])
+    r = accept(repo)
+    assert r.returncode == 2 and ERROR.search(last(r)) and "two words" in last(r), last(r)
+
+
+def test_a_bare_array_list_is_named_in_the_error(repo):
+    commit_list(repo, [], raw='[{"id": "a", "measure": "m", "check": "true"}]')
+    r = accept(repo)
+    assert r.returncode == 2 and "checks" in last(r), last(r)
+
+
+def test_a_tracked_edit_keeps_the_checkout_with_a_fix_that_fits(repo):
+    # Review r1 #1: an edited tracked file (a rewritten lockfile) also blocks removal; the hint must cover it.
+    commit_list(repo, [chk("edits", "echo more >> f.txt")])
+    r = accept(repo)
+    kept = [x.split()[0] for x in worktrees(repo)]
+    try:
+        assert r.returncode == 0 and len(kept) == 1 and kept[0] in r.stderr, r.stderr
+        assert "tracked" in r.stderr and "frozen" in r.stderr, r.stderr
+    finally:
+        for path in kept:
+            git(Path(path), "checkout", "--", "f.txt")
+            git(repo, "worktree", "remove", path)
+

@@ -221,3 +221,13 @@ Reply 👍 to accept, or write your answer.
 ## Owner decisions (2026-12-03)
 
 The owner accepted every recommended answer on this spec's decision list. Items marked `(pending owner)` are settled as recommended.
+
+## Build record
+
+| Ticket | Role | Route | Base | Dispatch | Candidate | Result |
+|---|---|---|---|---|---|---|
+| 01 b1 | TDD worker | claude sonnet | 1b01617 | native Agent | 32dfb15 | 4 red as intended |
+| 01 b1 | builder | codex gpt-6.2-sol medium | 32dfb15 | ask-module-01-b1-build-r1 (T3) | f0324bc | green, 191; SKILL.md 363→380 |
+| 01 b2 | TDD worker | claude sonnet | f0324bc | native Agent | 4cbc050 | 6 red as intended |
+| 01 b2 | builder | codex gpt-6.2-sol medium | 4cbc050 | ask-module-01-b2-build-r1 (T3) | 8fa1e57 | green, 197; 380→378; re-added a superseded stale-map ask |
+| 01 fix | orchestrator | session | 8fa1e57 | direct | 86ca456 | stale-map ask dropped (verify-lifecycle supersedes); merged, 197 |

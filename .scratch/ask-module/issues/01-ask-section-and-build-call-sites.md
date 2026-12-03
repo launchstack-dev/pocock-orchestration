@@ -1,6 +1,6 @@
 # 01: Ask section, and build's four questions go through it (tracer bullet)
 
-Status: ready-for-agent
+Status: resolved (merged to integration)
 Blocked by: None (can start immediately)
 Weight: Standard. It rewrites how every unattended question in build and run is answered, but touches no money, auth or data model.
 

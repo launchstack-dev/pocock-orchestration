@@ -367,3 +367,33 @@ def test_run_is_done_when_the_acceptance_checks_pass():
     assert "acceptance check" in run and "closing list" in run
     assert "docs/agents/acceptance.json on the base branch HEAD" in run, "launcher needs surfaced check output"
     assert "Unattended run" in (SKILL.parent / "T3.md").read_text()
+
+
+def test_ticket_weight_has_one_definition_and_no_effort_flag() -> None:
+    text = SKILL.read_text()
+    t3 = T3_GUIDE.read_text()
+    for name, body in (("SKILL.md", text), ("T3.md", t3), ("README.md", README.read_text())):
+        assert "--effort" not in body, f"{name} still documents --effort"
+        assert "effort table" not in body, f"{name} still mentions the effort table"
+    weight = re.search(r"(?m)^## Ticket weight\n(.*?)(?=\n## |\Z)", text, re.DOTALL)
+    assert weight is not None, "SKILL.md has no ## Ticket weight section"
+    for level in ("Lite", "Standard", "Heavy"):
+        assert level in weight.group(1), f"## Ticket weight never defines {level}"
+    plan = section("plan")
+    spec_slice = plan[step(plan, "Spec and slice"):].split("\n### ", 1)[0]
+    assert "Ticket weight" in spec_slice and "Heavy means" not in spec_slice
+    weighting = next(p for p in t3.split("\n") if p.startswith("Record Lite, Standard or Heavy"))
+    assert "## Ticket weight" in weighting and "Lite is a bounded change" not in weighting
+
+
+def test_skill_flags_match_readme_options() -> None:
+    hint = re.search(r'(?m)^argument-hint: "(.*)"$', SKILL.read_text())
+    assert hint is not None, "SKILL.md has no argument-hint"
+    options = README.read_text().split("Options for the commands above\n", 1)[1]
+    options = options.split("\n\n", 1)[0]
+    skill_flags = set(re.findall(r"--[a-z-]+", hint.group(1)))
+    readme_flags = set(re.findall(r"(?m)^- `(--[a-z-]+)", options))
+    assert skill_flags == readme_flags, (
+        f"only in SKILL.md: {sorted(skill_flags - readme_flags)}; "
+        f"only in README.md: {sorted(readme_flags - skill_flags)}"
+    )

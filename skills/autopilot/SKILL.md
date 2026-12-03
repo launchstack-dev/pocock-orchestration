@@ -1,7 +1,7 @@
 ---
 name: autopilot
 description: Runs in Codex or Claude under T3 with cross-harness delegation, per-ticket worktrees, recovery and review. Sequences gstack, Matt Pocock and pstack skills through plan → build → harden. Plan is mostly attended; build runs unattended to a merged PR when proof and an independent review pass. `/autopilot run` lets Fable drive the whole loop unattended under `/goal`, organizing its work through tracker tickets and deciding against a charter.
-argument-hint: "help | routes | setup | architecture | triage | charter | plan | build | verify | harden | run  [repo]  [--auto-grill]  [--auto]  [--prove]  [--builder sonnet|opus]  [--judge sonnet|opus]  [--effort lite|standard|heavy]"
+argument-hint: "help | routes | setup | architecture | triage | charter | plan | build | verify | harden | run  [repo]  [--auto-grill]  [--auto]  [--prove]  [--builder sonnet|opus]  [--judge sonnet|opus]"
 disable-model-invocation: true
 ---
 
@@ -169,13 +169,13 @@ Run it in one context. Don't compact before `to-tickets`, because `to-spec` buil
    - Run gstack `/plan-design-review` with you there. It covers information architecture, the empty, error and loading states, user journeys and responsive layout.
    - For a new app, run `/design-consultation` once to produce `DESIGN.md`.
    - For a new screen, use `/design-shotgun`. For a screen in an existing app, use Pocock `prototype` in UI mode. You pick the result.
-3. **Architecture.** Use Pocock `codebase-design` as the bench, with pstack's design red flags as the checklist (`architect/references/design-red-flags.md`). Heavy tickets also get `codebase-design`'s DESIGN-IT-TWICE. Never run `/architect`: its implement phase writes code with no checkpoint.
+3. **Architecture.** Use Pocock `codebase-design` as the bench, with pstack's design red flags as the checklist (`architect/references/design-red-flags.md`). Apply the architecture rule in [Ticket weight](#ticket-weight). Never run `/architect`: its implement phase writes code with no checkpoint.
 4. **Eng review.** Run gstack `/plan-eng-review` last, so it reviews every amendment made before it.
 5. **Spec and slice.** Run Pocock `to-spec`, then `to-tickets`.
    - The spec links the approved mockup as the UI contract, and `docs/flows.md`, with its user stories grouped by flow step.
    - Slice 1 of the main flow is the first tracer-bullet ticket.
    - The seams agreed here are the ones `tdd` builds against.
-   - Tag each ticket Lite, Standard or Heavy. Heavy means money, auth or the data model.
+   - Classify each ready ticket using [Ticket weight](#ticket-weight).
 
 ### `plan --auto` — unattended, against the charter
 
@@ -247,7 +247,7 @@ If the skill exists, check whether it is stale. Find the last commit that touche
    - Never use gstack `/build-check` here (it was `/verify`); it edits code.
 4. **Independent review.** Start a **separate session**, fresh with `claude -p` and carrying no context from this run.
    - It runs Pocock `code-review` on the PR against its base and posts the result with `gh pr review`.
-   - For Heavy tickets it also runs `/pstack:interrogate`, which reports and never fixes.
+   - Apply the independent review rule in [Ticket weight](#ticket-weight).
 5. **Security.** Run gstack `/cso --diff` when the diff touches auth, payments, email or secrets. Its findings go to the user and are never fixed automatically.
 
 **The arbiter** (autopilot's own). After any failed Prove, review or security check, a fresh agent gets the spec, the tickets and every round's findings, then chooses one of:
@@ -353,12 +353,14 @@ Whoever spawns a subagent sets its model; passing `model` on the Agent call (and
 
 The two reviews are the knob if cost bites: the independent one gates the merge, so keep it on Opus; the one inside `implement-spec` could drop to Sonnet.
 
-## Effort
+## Ticket weight
 
-| Level | Runs |
-|---|---|
-| Lite | 5 → 6 → merge gate (add 8 with `--prove`) |
-| Standard | everything for the ticket's scope |
-| Heavy | everything, plus DESIGN-IT-TWICE and `/pstack:interrogate` |
+Record the weight and a one-line reason on each ready ticket.
+
+- **Lite** is a bounded change with clear acceptance criteria.
+- **Heavy** covers changes to money, auth or the data model.
+- **Standard** covers all other work.
+
+Lite and Standard run the same build and merge gate. Heavy adds `codebase-design`'s DESIGN-IT-TWICE in plan's **Architecture** and `/pstack:interrogate` in build's **Independent review**. Interrogate reports findings without fixing them.
 
 **Simplicity wins.** pstack's "smallest change that fixes it" overrides gstack's "build the complete version".

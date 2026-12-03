@@ -131,6 +131,21 @@ def test_readme_staleness_rule_appears_once_in_the_verify_part() -> None:
     assert not re.search(r"3\+ days|10\+ commits|or more", readme_row("build")), "build row must not hold the rule"
 
 
+def test_readme_leaves_the_verify_skill_to_verify() -> None:
+    text = README.read_text()
+    owned = ("proof map", "verify map", "maintain-verification", "create-verification")
+    harden_line = next(x for x in text.splitlines() if x.lstrip().startswith("/autopilot harden"))
+    for where, line in (("quick-start harden line", harden_line), ("harden row", next(x for x in text.splitlines() if x.startswith("| `harden`")))):
+        assert not any(t in line.lower() for t in owned), f"{where} must not claim harden refreshes the verify skill"
+    setup = readme_row("setup")
+    assert "builds `verify-<app>`" not in setup, "setup row must not say setup builds verify-<app> itself"
+    assert "verify" in setup.replace("`verify-<app>`", "") and "--prove" in setup, "setup row must say it routes through verify with --prove"
+    head, _, rest = text.partition("## Proof")
+    outside = head + rest.partition("\n## ")[2]
+    for name in ("create-verification-skill", "maintain-verification-skill"):
+        assert name not in outside, f"README must name {name} only in the Proof section"
+
+
 def test_routing_names_one_owner_per_job():
     text = SKILL.read_text()
     setup = text.split("## `/autopilot setup`")[1].split("## `/autopilot plan`")[0]

@@ -1,6 +1,6 @@
 # 02: Under T3, launch starts the run thread itself and keeps it going
 
-Status: ready-for-agent
+Status: resolved via PR #16
 Blocked by: 01; hard-stops 02 (`run-guard.sh status <harness…>`). It also waits on the owner's 👍 on D1. Codex builder routes stay on the Claude fallback until hard-stops 03 lands.
 Weight: Standard. It is the one place an unattended full-access thread is started, so it starts with a spike and ends with a real run. No money, auth or data model.
 

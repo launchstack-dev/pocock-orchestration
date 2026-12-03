@@ -315,3 +315,10 @@ The owner said yes to D1–D4 (Q–T in the planning thread): add `/autopilot la
 | review | independent review | claude sonnet-5-5 | 4eddcf6 | delegate (T3) | 574eaf5 | 0 blockers, 2 should-fix (resume vs guard, no-charter unreachable), 3 nits; all fixed; 314 passed |
 | review | recheck r2 | claude sonnet-5-5 | 574eaf5 | delegate (T3) | 9be9a8a | 5/5 closed or partial, 2 nits fixed; 314 passed |
 | merge | merge gate | session | 9be9a8a | gh pr merge --squash --match-head-commit | 6b3b826 | PR #15 merged; ticket 02 stays open (needs owner go for a real T3 thread) |
+| 02 | orchestrator (spike) | session + 2 T3 Fable threads | b394c4f | t3_thread_launch | - | /goal honoured, guard hook loads, bound schedule queues; interrupt stop ends /goal |
+| 02 | orchestrator (Standard, owner asked for speed) | session | b394c4f | direct, test-first | c21b48e | T3 adapter in launch's Start; 316 passed |
+| 02 | independent review | claude sonnet-5-5 | c21b48e | delegate (T3) | 55fe317 | 0 blockers, 4 should-fix, 3 nits; fixed |
+| 02 | toy run | T3 Fable run thread | 55fe317 | /autopilot launch | ac140cf | private toy repo: verdict DONE in 7/40 turns; review-debt 27 filed |
+| 02 | recheck r2 | claude sonnet-5-5 | ac140cf | delegate (T3) | 8aa07ba | 2 should-fix (idle launch + readback, resume), 3 nits; fixed |
+| 02 | recheck r3 | claude sonnet-5-5 | 8aa07ba | delegate (T3) | 9e6408a | 3 should-fix (send id, resume search, wording); fixed without a further recheck (owner asked for speed) |
+| merge | merge gate | session | 9e6408a | gh pr merge --squash --match-head-commit | 452719b | PR #16 merged |

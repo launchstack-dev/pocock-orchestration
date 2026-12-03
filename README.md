@@ -51,7 +51,7 @@ Outside the flow: `/qa-only` and `/qa` test the running app by hand, and `/pstac
 
 Options for the commands above
 
-- `--auto-grill` (plan) drafts decision answers for review. See **Decide** in [`/autopilot plan`](skills/autopilot/SKILL.md#autopilot-plan).
+- `--auto-grill` (plan) has the agent draft each decision's recommended answer for arbiter signoff. A new architecture seam still goes to the owner. See **Decide** in [`/autopilot plan`](skills/autopilot/SKILL.md#autopilot-plan).
 - `--auto` (plan): run planning unattended against the charter. Requires `docs/agents/charter.md`.
 - `--prove`: turn on Prove (the verify-skill check, `verify-<app>` and `blast-radius`). It is off by default because it costs a lot of tokens.
 - `--builder <model>` sets a run override of the builder route (see `/autopilot routes`).

@@ -673,9 +673,15 @@ def test_glossary_stale_covers_never_committed_and_base() -> None:
 
 def test_verify_section_states_the_lifecycle() -> None:
     verify = section("verify")
-    for token in ("each", "never", "stops before any work", "goes on", "Autopilot's own"):
+    for token in ("check each one", "never been committed", "stops before any work", "goes on", "Autopilot's own"):
         assert token in verify, f"/autopilot verify must say {token!r}"
     assert re.search(r"git log[^`]*%c[rdt]", verify), "/autopilot verify must give the git log command for the commit's age"
+
+
+def test_build_report_lists_ended_blocked() -> None:
+    build = section("build")
+    report = build.split("**Report** with `/pstack:ketchup`", 1)[1]
+    assert "ended blocked" in report, "build's Report list must include runs that ended blocked"
 
 
 def test_build_prove_step_does_not_run_harden() -> None:

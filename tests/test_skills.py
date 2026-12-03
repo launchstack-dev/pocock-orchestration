@@ -1412,9 +1412,10 @@ def test_no_doc_restates_the_guarded_list() -> None:
     # Structural: a restated list is one paragraph, or one run of sibling list items, that names
     # 3+ distinct guarded categories. A parent item and its nested sub-list are separate groups,
     # so setup's deny rules (force-push and push-to-main only) stay under the bar.
+    categories = guard_categories()  # one subprocess, not one per paragraph
     for path in (SKILL, README, SKILL.parent / "T3.md"):
         for block in sibling_groups(path.read_text()):
-            hits = [c for c in guard_categories() if re.search(STOP_TOPICS[c], block, re.I)]
+            hits = [c for c in categories if re.search(STOP_TOPICS[c], block, re.I)]
             assert len(hits) < 3, f"{path.name} restates guarded stops {hits}: {block[:80]!r}"
 
 

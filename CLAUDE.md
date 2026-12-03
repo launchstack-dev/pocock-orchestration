@@ -11,6 +11,14 @@ edits on the checked-out branch are live immediately.
 - `python3 -m pytest -q` checks that every skill `SKILL.md` names is still
   installed. Run it after upgrading any pack. pstack checks skip until its
   plugin is installed; set `AUTOPILOT_REQUIRE_PSTACK=1` to make them fail.
+- Test runs cost compute on a shared machine, so run the smallest set that
+  proves the change. `tests/test_skills.py` (prose, about 1 s) is the loop
+  for skill text. `tests/test_acceptance.py` and `tests/test_run_guard.py`
+  spawn processes (about 20 s); run them only when `skills/autopilot/bin/` or
+  those files change. The full suite runs once per push, by whoever pushes,
+  and its last line goes in the commit message. Reviewers and rechecks run
+  only the test files their diff touches and cite that line for the rest.
+  Set `TMPDIR` outside any checkout.
 - Cite each step by name (for example, build's **Prove**). The test suite rejects citations by number.
 - Add a rule to `SKILL.md` only when no pack skill does the job, and say so in
   the line. Today that is Ask (who answers when the user is absent: the charter's tiers, the panel and the arbiter), the merge gate, filing architecture findings, `/autopilot run`, the pstack skip rule, ticket weight, the role policy (`## Roles`: dispatch, attempts and escalation, the run record, the TDD-worker handoff), the verify skill's staleness rule (pstack refreshes but never says when), and the `flows` skill (no pack maps user flows before grilling).

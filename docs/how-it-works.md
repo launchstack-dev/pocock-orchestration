@@ -129,6 +129,78 @@ sequenceDiagram
   R->>You: status table + closing list (decisions, hard-stop commands)
 ```
 
+## Tickets
+
+Every unit of work is a ticket in the repo's tracker: GitHub issues, or markdown files under `.scratch/<feature>/issues/`, depending on `docs/agents/issue-tracker.md`. A ticket's state is its triage label, from `docs/agents/triage-labels.md`.
+
+### The lifecycle
+
+```mermaid
+stateDiagram-v2
+  direction LR
+  [*] --> needs_triage: architecture finding,<br/>/qa-only report, issue you file
+  [*] --> ready_for_agent: plan / plan --auto<br/>(to-spec → to-tickets),<br/>run's fix ticket for a red check
+  needs_triage --> ready_for_agent: triage (you)
+  needs_triage --> needs_info: triage (you)
+  needs_triage --> ready_for_human: triage (you)
+  needs_triage --> wontfix: triage (you)
+  needs_info --> needs_triage: answer arrives
+  ready_for_agent --> in_PR: build / run<br/>(TDD worker → builder → review)
+  in_PR --> closed: merge gate passes
+  in_PR --> parked: arbiter parks it<br/>(decision list)
+  parked --> in_PR: you 👍 a fix
+  ready_for_human --> closed: you build it
+  wontfix --> [*]
+  closed --> [*]
+```
+
+- **`build` and `run` take only `ready-for-agent` work.** That means either a spec with its tickets (each with a `Blocked by:` line) or one standalone issue. Raw issues carry no order, so `build` asks to run triage first.
+- **Two places make `ready-for-agent` tickets without triage:**
+  - `plan`, whose `to-tickets` step writes them already sliced and ordered;
+  - a run, when every spec is merged but an acceptance check is still red. Its `diagnosing-bugs` step files the fix as a ready ticket.
+- **`needs-triage` is always yours.** Architecture findings, QA reports and your own issues wait there until you run `/autopilot triage`. This is deliberate: deciding what's worth building is the judgment the run doesn't make.
+
+### Triage: what happens to each issue
+
+`/autopilot triage` runs Pocock `triage`. You pick each issue and approve its outcome, then approve how the `ready-for-agent` ones are grouped:
+
+| Triage result | Next step |
+|---|---|
+| ready, stands alone | `/autopilot build #<n>`, a one-ticket build |
+| ready, related to others | `to-spec` on the group, then `to-tickets` (writes `Blocked by:`), then `/autopilot build <spec>` |
+| too big for one PR, or a new seam | `/autopilot plan`. For an architecture candidate, plan's **Decide** runs the skill's **Grilling loop** on it. |
+| rejected | closed with the reason, plus an ADR if a later review would suggest it again |
+| `needs-info` / `ready-for-human` | build never touches it |
+
+It ends by printing the build commands, in order.
+
+### Attended or headless
+
+| Step | Attended (you call it) | Headless (inside `run`) |
+|---|---|---|
+| Find architecture candidates | `/autopilot architecture` | never |
+| Triage `needs-triage` issues | `/autopilot triage` | never |
+| Plan a feature into tickets | `/autopilot plan` (you answer the grilling) | `plan --auto` on a region of the charter with no spec; [Ask](#who-answers-a-question-when-youre-away-ask) decides by the charter's tiers |
+| Build ready tickets | `/autopilot build <spec>` or `#<n>` | the run picks a spec with ready tickets |
+| Fix a red acceptance check | you file an issue and triage it | `diagnosing-bugs` files a ready fix ticket |
+| Merge | the merge gate, the same in both | the merge gate |
+| Decisions | asked in the session | posted on the parent issue's decision list; the run goes on with other work |
+
+**Moving a backlog to headless:** triage it yourself first, so the work is in specs with ready tickets. Then use `/autopilot launch` with those specs named, for example "launch, build specs X and Y". This needs no charter. A charter adds `plan --auto` for work that has no tickets yet, and an acceptance list that decides when the run is done.
+
+### Architecture review → autopilot
+
+```mermaid
+flowchart TD
+  a["/autopilot architecture [direction]<br/>improve-codebase-architecture: Explore + HTML report<br/>+ autopilot files the findings"] --> p["Parent issue<br/>'Architecture review YYYY-MM-DD'"]
+  p --> c["One sub-issue per candidate<br/>needs-triage · enhancement · Blocked by:"]
+  c --> t["/autopilot triage (you)"]
+  t -->|reject| x["closed + ADR"]
+  t -->|small, alone| b1["/autopilot build #n"]
+  t -->|related| s["to-spec → to-tickets"] --> b2["/autopilot build spec<br/>or launch with the spec named"]
+  t -->|new seam| pl["/autopilot plan<br/>Decide = the skill's Grilling loop"] --> b2
+```
+
 ### Who answers a question when you're away (Ask)
 
 The charter's `## Autonomy` section puts each kind of decision in a tier:

@@ -39,13 +39,24 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-  setup["setup<br/>once"] --> triage["triage"] --> plan["plan<br/>(attended)"] --> build["build<br/>(unattended)"] --> gate{"merge<br/>gate"} --> merged[(merged PR)]
+  subgraph sources["Where issues come from"]
+    arch["architecture<br/>(improve-codebase-architecture)"]
+    qa["/qa-only bug reports"]
+    you["issues you file"]
+  end
+  sources -->|needs-triage| triage["triage<br/>(attended)"]
+  setup["setup<br/>once"] --> triage
+  triage -->|ready-for-agent, alone| build
+  triage -->|related or big| plan["plan<br/>(attended)"]
+  plan -->|spec + tickets| build["build<br/>(unattended)"] --> gate{"merge<br/>gate"} --> merged[(merged PR)]
   charter["charter"] --> launch["launch"] --> run["run<br/>(unattended loop)"]
   run -->|plan --auto| plan
   run -->|build| build
   run -->|bin/acceptance| done(["DONE"])
   merged --> harden["harden"]
 ```
+
+The run never takes `needs-triage` issues. Triage is always yours; see [Tickets](docs/how-it-works.md#tickets).
 
 The detailed diagrams (each pack's role, one build step by step, the launch-and-run sequence, and who answers questions) are in **[docs/how-it-works.md](docs/how-it-works.md)**. Every command, option, file and tool is listed in **[docs/reference.md](docs/reference.md)**.
 

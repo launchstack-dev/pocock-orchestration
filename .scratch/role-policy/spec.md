@@ -236,6 +236,8 @@ the CLAUDE.md rule.
 - **Recommended:** drop the separate TDD worker. The implementation session follows `implement-spec`'s implementer step (`tdd`, red before green) in both adapters, and ADR-0001 is amended.
 - **Reason:** `tdd` already requires a failing test before any code; the split adds a handoff per behaviour and exists only on the T3 path.
 
+**Owner (2026-12-03):** reversed; see ticket 04.
+
 **D3 — The independent-review model on this machine** (owner config, flagged because it changes who gates merges).
 
 - **Recommended:** the routes file wins, so the review runs on Sonnet. That is your 2026-12-02 choice, which is newer than the table's "keep it on Opus".
@@ -295,7 +297,7 @@ There is no new script.
 
 ## Owner decisions (2026-12-03)
 
-The owner accepted every recommended answer on this spec's decision list. Items marked `(pending owner)` are settled as recommended.
+The owner accepted every recommended answer on this spec's decision list except D2, which the owner reversed (decision C): the separate TDD worker stays, on its own route (ticket 04 `wontfix`, ticket 05). Items marked `(pending owner)` are settled as recommended.
 
 ## Build record
 

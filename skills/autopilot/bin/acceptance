@@ -31,7 +31,7 @@ def run(label, command, checkout, timeout=600):
         return code, result, round(time.monotonic() - start)
 def valid(check):
     return (isinstance(check, dict) and all(isinstance(check.get(k), str) for k in ("id", "measure", "check")) and check["id"].split() == [check["id"]]
-            and type(check.get("timeout", 600)) in (int, float) and 0 < check.get("timeout", 600) < float("inf"))
+            and type(check.get("timeout", 600)) in (int, float) and 0 < check.get("timeout", 600) <= 86400)
 def main(ref):
     sha = git("rev-parse", "--verify", "--end-of-options", f"{ref}^{{commit}}")
     data = json.loads(git("show", f"{sha}:{LIST}"))

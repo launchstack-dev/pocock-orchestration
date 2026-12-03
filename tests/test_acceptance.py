@@ -274,3 +274,11 @@ def test_an_id_with_a_space_is_invalid(repo):
     r = accept(repo)
     assert r.returncode == 2 and ERROR.search(last(r)), r.stdout
 
+
+@pytest.mark.parametrize("timeout", [10**400, 1e300, 86401], ids=["huge-int", "huge-float", "over-a-day"])
+def test_a_timeout_beyond_a_day_is_invalid(repo, timeout):
+    # /cso 3e65…: a huge timeout raised OverflowError (exit 1, no verdict) or hung the run.
+    commit_list(repo, [], raw='{"checks": [{"id": "a", "measure": "m", "check": "true", "timeout": %s}]}' % timeout)
+    r = accept(repo)
+    assert r.returncode == 2 and ERROR.search(last(r)), r.stdout + r.stderr
+

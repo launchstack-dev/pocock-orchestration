@@ -602,9 +602,11 @@ def test_run_is_done_when_the_acceptance_checks_pass():
     charter = text.split("## `/autopilot charter`")[1].split("\n## `/autopilot plan`")[0]
     assert "acceptance.json" in charter and '"check": "owner"' in charter
     assert "stop before build: off" in charter and "- returned:" in charter
+    assert "bin/acceptance" in charter
     run = text.split("## `/autopilot run`")[1].split("\n## ")[0]
     assert "acceptance check" in run and "closing list" in run
-    assert "docs/agents/acceptance.json" in run, "launcher needs surfaced check output"
+    assert "bin/acceptance" in run and "bin/acceptance" in run_launcher(), "launcher asks for the runner's verdict"
+    assert "every acceptance check" not in run, "the run explains how to run the checks once"
     assert "Unattended run" in (SKILL.parent / "T3.md").read_text()
 
 
@@ -1548,3 +1550,7 @@ def test_t3_restates_nothing_from_the_security_step() -> None:
     t3 = T3_GUIDE.read_text()
     for stale in ("--base", "No supported findings", "auth, payments, email or secrets"):
         assert stale not in t3, f"T3.md restates build's Security step: '{stale}'"
+
+
+def test_build_hard_stops_park_a_changed_acceptance_list() -> None:
+    assert "acceptance.json" in build_hard_stops(), "a PR that edits the list never merges without the user"

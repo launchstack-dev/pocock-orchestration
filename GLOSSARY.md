@@ -61,7 +61,7 @@ _Avoid_: acceptance test (it may not be a test).
 The last line of `bin/acceptance`'s output: DONE, NOT DONE or ERROR.
 
 **Launch**  
-Starting an unattended run through Preflight, Brief and one confirmation, then using the harness adapter to start the run lead with the completion condition.  
+Starting an unattended run through Preflight, Brief and one confirmation, then starting the run lead with the completion condition (on Claude Code, the `/goal` line the user types).  
 _Avoid_: kickoff, front door.
 
 **Completion condition**  
@@ -74,6 +74,3 @@ _Avoid_: prompt slug.
 
 **Run notes**  
 Instructions for one run only, posted as one comment on the run's parent issue. Lasting instructions go in the charter.
-
-**Keep-alive**  
-Under a harness without `/goal`, a schedule bound to the run thread that prompts the lead again until the completion condition holds.

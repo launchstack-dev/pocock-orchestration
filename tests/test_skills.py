@@ -1630,6 +1630,12 @@ def test_run_first_turn_cites_launch_preflight() -> None:
     assert cites, "run's First turn must cite launch's **Preflight**"
 
 
+def test_preflight_guard_check_lets_the_runs_own_first_turn_through() -> None:
+    # First turn arms the guard with `on <run id>` before Preflight, so the check must accept that id.
+    guard = next(x for x in step_text(section("launch"), "Preflight").splitlines() if "run-guard.sh status" in x)
+    assert "**first turn**" in guard and "own run id" in guard, "Preflight's guard check must accept the run's own id"
+
+
 def test_launch_has_the_four_named_steps_and_confirm_is_an_ask_to_start() -> None:
     launch = section("launch")
     for name in ("Preflight", "Brief", "Confirm", "Start"):

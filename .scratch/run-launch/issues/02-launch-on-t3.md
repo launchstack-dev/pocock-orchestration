@@ -39,3 +39,4 @@ The owner types `/autopilot launch` in a T3 thread (`$autopilot launch` from Cod
 
 ## Comments
 - 2026-12-03: owner said yes to Q–T (run-launch D1–D4). This ticket now waits only on its `Blocked by:` tickets.
+- 2026-12-03: PR #15 review moved the **Keep-alive** glossary entry here: nothing used it before this ticket. Add it back with the T3 path (text: "Under a harness without `/goal`, a schedule bound to the run thread that prompts the lead again until the completion condition holds.").

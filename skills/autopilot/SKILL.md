@@ -247,12 +247,12 @@ Check out or create the spec's integration branch and run `/autopilot verify` th
    - **Cannot run it?** Report that as a Prove miss. The arbiter decides what happens next, and nothing merges.
    - Never use gstack `/build-check` here (it was `/verify`); it edits code.
 4. **Independent review.** Confirm every ticket review is clean. Dispatch a fresh session for the PR review on the review route chosen under [Roles](#roles) **Review**: heavy-review for Heavy work, behavioral integration edits or conflict resolutions, otherwise independent code review. The PR review must also be clean before merge. The Claude adapter uses `claude -p --model <that route's Claude target>`. Have it run Pocock `code-review` against the PR base, including integration edits, and post the result with `gh pr review`. Apply [Ticket weight](#ticket-weight).
-5. **Security.** Run gstack `/cso` when the PR holds a Heavy ticket or its diff touches auth, payments, email or secrets. Re-decide at every head.
+5. **Security.** Autopilot's own, as part of the merge gate: `/cso` reports but never says what a non-clean result does to a merge. Run gstack `/cso` when the PR holds a Heavy ticket or its diff touches auth, payments, email or secrets. Re-decide at every head.
    Use the review route selected under [Roles](#roles) and a clean checkout of exactly the head SHA.
-   Run the static audit with `~/.claude/skills/gstack/bin/gstack-cso-launcher start --repo <clean checkout> --diff --base <merge-base SHA>`, using the merge-base of the PR's base branch and head. Never pass `--comprehensive`.
+   Run the static audit with the `gstack-cso-launcher` your harness's `/cso` skill names: `gstack-cso-launcher start --repo <clean checkout> --diff --base <merge-base SHA>`, using the merge-base of the PR's base branch and head. Never pass `--comprehensive`.
    Record the run ID, first status line, and base and head SHAs.
    Any result other than clean parks the PR without calling the arbiter. Create one decision-list entry of kind `human` with `waits: PR #n`.
-   Include only each supported finding's ID, severity, file:line and `gstack-cso inspect <run>`. Keep the attack scenario in the private report. A 👍 on the recommended repair sends one fixer the finding privately, then reruns the steps from **Design review** onward.
+   Include only each supported finding's ID, severity, file:line and `gstack-cso inspect <run>`. Keep the attack scenario in the private report. Recommend `/cso`'s repair. A 👍 sends one fixer the finding privately, then reruns the steps from **Design review** onward; that fixer counts toward the five-fixer cap.
    For a **partial** or **not assessed** result, name the missing prerequisite and recommend rerunning the check once it is met. For a budget overrun, recommend a rerun with `--paths` covering the changed paths.
 
 **The arbiter** (autopilot's own). After any failed Prove or review check, a fresh arbiter gets the spec, tickets and findings and chooses:

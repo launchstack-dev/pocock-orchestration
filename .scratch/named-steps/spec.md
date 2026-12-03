@@ -205,3 +205,5 @@ The owner accepted every recommended answer on this spec's decision list. Items 
 | 03 b2 | TDD worker | claude sonnet (run override) | 1 | b5d346e | native Agent | a79b1f9e824a0fcc6 | 714c2f2 | red: `--auto` undocumented in README |
 | 03 b2 | builder | codex gpt-6.2-sol medium | 1 | 714c2f2 | named-steps-03-b2-build-r1 | named-steps-03-b2-build-r1 (T3) | cce1afe | merged, 86 passed, tests/ untouched |
 | 04 | TDD worker (test-only ticket) | claude sonnet (run override) | 1 | 9a00cc4 | native Agent | a7ba4f95e20632fe1 | 49a985f | merged, 91 passed + 1 xfail |
+| 05 b1 | TDD worker | claude sonnet (run override) | 1 | 956aa21 | native Agent | a583cf9c2eadc69d8 | 2096a3a | 2 red as intended |
+| 05 b1 | builder | codex gpt-6.2-sol medium | 1 | 2096a3a | named-steps-05-b1-build-r1 | named-steps-05-b1-build-r1 (T3) | | running |

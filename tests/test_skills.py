@@ -443,17 +443,37 @@ def test_arena_is_human_only_and_not_in_build():
     assert "arena" not in section("build").lower()
 
 
-def test_models_are_assigned_per_delegation():
-    models = SKILL.read_text().split("## Models")[1].split("\n## ")[0]
-    for row in ("implementers", "fixer", "arbiter", "/cso", "independent review"):
-        assert row in models
-    assert models.count("`opus`") >= 3 and "`sonnet`" in models
+MODEL_NAME = re.compile(r"(?i)\b(opus|sonnet|haiku)\b|\bgpt-|\bclaude-[a-z0-9]")
+T3 = ROOT / "skills" / "autopilot" / "T3.md"
 
 
-def test_builders_escalate_and_can_be_overridden():
-    models = SKILL.read_text().split("## Models")[1].split("\n## ")[0]
-    assert "Escalation" in models and "Opus" in models and "Sonnet" in models
-    assert "--builder opus" in models and "--judge sonnet" in models
+def outside_model_regions(text: str) -> str:
+    """Drop the regions the spec lets name a model: frontmatter, `## Roles`,
+    setup's seed bullet, and the routes plain-language example."""
+    text = re.sub(r"(?s)\A---\n.*?\n---\n", "", text)
+    text = re.sub(r"(?ms)^## Roles\n.*?(?=^## |\Z)", "", text)
+    text = re.sub(r"(?ms)^- \*\*Routes, once per machine.*?(?=^- |^#|\Z)", "", text)
+    return "\n".join(x for x in text.splitlines() if "plain-language" not in x)
+
+
+def test_roles_replace_the_models_table() -> None:
+    text = SKILL.read_text()
+    assert re.search(r"(?m)^## Roles$", text)
+    assert not re.search(r"(?m)^## Models\b", text)
+
+
+def test_no_model_names_outside_the_allowed_regions() -> None:
+    hits = [x for x in outside_model_regions(SKILL.read_text()).splitlines() if MODEL_NAME.search(x)]
+    assert not hits, f"SKILL.md names a model outside the allowed regions: {hits}"
+    hits = [x for x in T3.read_text().splitlines() if MODEL_NAME.search(x)]
+    assert not hits, f"T3.md names a model: {hits}"
+
+
+def test_roles_keep_escalation_and_run_overrides() -> None:
+    roles = re.search(r"(?ms)^## Roles\n(.*?)(?=^## |\Z)", SKILL.read_text())
+    assert roles, "Missing ## Roles"
+    for token in ("escalation route", "--builder", "--judge"):
+        assert token in roles.group(1), token
 
 
 def test_qa_routed_by_hand_and_waves_avoid_file_collisions():

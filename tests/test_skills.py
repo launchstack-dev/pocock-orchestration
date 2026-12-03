@@ -399,7 +399,9 @@ def test_pack_name_scan_finds_all_three_forms() -> None:
 def test_setup_installs_packs_first_with_one_approval():
     setup = section("setup")
     assert 0 <= step(setup, "Packs") < step(setup, "Pocock")
-    assert "AskUserQuestion" in setup
+    for site in ("If any are missing", "Run guard, once per machine"):
+        line = next(x for x in setup.splitlines() if site in x)
+        assert re.search(r"\bask:.*\(recommended:", line), f"setup's {site} question must be an ask"
 
 
 def test_verify_subcommand_creates_or_refreshes():
@@ -586,6 +588,7 @@ def test_plan_auto_never_waits_for_the_user():
     auto = SKILL.read_text().split("### `plan --auto`")[1].split("\n## ")[0]
     for skill in ("grill-with-docs", "/plan-eng-review", "codebase-design", "to-spec", "to-tickets", "/plan-design-review"):
         assert skill in auto, f"--auto must say who answers {skill}'s questions"
+    assert "Ask" in auto, "--auto must point to Ask for who answers"
 
 
 def test_plan_auto_commits_its_files_on_the_integration_branch():
@@ -1094,10 +1097,256 @@ def test_engine_keeps_the_constraint_that_guards_rule() -> None:
     assert "the constraint that guards it" in text and "no test file modified" in text
 
 
-def test_run_unit_briefs_pass_on_the_no_questions_rule() -> None:
+def ask_section() -> str:
+    text = SKILL.read_text()
+    heading = re.search(r"(?m)^## Ask$", text)
+    assert heading is not None, "Missing ## Ask section"
+    assert heading.start() < text.index("\n## Roles"), "Ask must come before Roles"
+    return text[heading.end():].split("\n## ", 1)[0]
+
+
+def plan_auto_section() -> str:
+    body = section("plan")
+    return body[body.index("### `plan --auto`"):]
+
+
+def test_ask_section_sits_before_roles() -> None:
+    ask_section()
+
+
+def test_decision_list_entry_template_is_defined_once_in_ask() -> None:
+    entry = re.compile(r"(?m)^\*\*D<n> ·")
+    assert len(entry.findall(SKILL.read_text())) == 1
+    assert len(entry.findall(ask_section())) == 1
+
+
+def test_tier_semantics_are_defined_in_ask_and_plan_auto_points_there() -> None:
+    ask, plan_auto = ask_section(), plan_auto_section()
+    for tier in ("agent", "panel", "returned", "human"):
+        assert f"**{tier}:**" in ask, f"Ask must define the {tier} tier"
+        assert f"**{tier}:**" not in plan_auto, f"plan --auto restates the {tier} tier"
+    assert "red team" in ask and "red team" not in plan_auto
+    assert "Ask" in plan_auto
+
+
+def test_ask_states_tier_selection_order_and_the_defaults() -> None:
+    ask = ask_section()
+    assert re.search(r"human\W+(?:→\W*)?returned\W+(?:→\W*)?panel\W+(?:→\W*)?agent", ask)
+    assert re.search(r"no line matches[^.]*`agent`", ask)
+    assert re.search(r"setup, triage,? (?:or |and )?charter[^.]*`human`", ask)
+    assert re.search(r"no charter[^.]*`human`", ask)
+
+
+def build_ask_sites() -> dict[str, str]:
+    build = section("build")
+    graph = build[step(build, "Ticket-graph check"):step(build, "Build")]
+    return {
+        "Setup check": step_text(build, "Setup check"),
+        "untriaged work": graph[graph.index("untriaged"):graph.index("Check the edges")],
+        "missing edges": graph[graph.index("If edges are missing"):],
+    }
+
+
+def test_missing_setup_asks_then_runs_it() -> None:
+    setup_check = build_ask_sites()["Setup check"]
+    assert re.search(r"\bask:.*\(recommended:", setup_check)
+    assert "/autopilot setup" in setup_check
+
+
+def test_ask_user_question_lives_only_in_ask() -> None:
+    text = SKILL.read_text()
+    outside = text.replace(ask_section(), "")
+    assert "AskUserQuestion" in ask_section()
+    assert "AskUserQuestion" not in outside, "every question site must go through Ask"
+
+
+def test_plan_auto_does_not_restate_tier_mechanics() -> None:
+    plan_auto = plan_auto_section()
+    for tier in ("agent", "panel", "returned", "human"):
+        assert f"**{tier}:**" not in plan_auto
+    for mechanic in ("red team", "red-team", "redo ticket", "runner-up", "decision list entry"):
+        assert mechanic not in plan_auto, f"plan --auto restates Ask's mechanics: {mechanic}"
+
+
+def test_ask_states_gstack_spawned_rule_and_recheck() -> None:
+    ask = ask_section()
+    assert "GSTACK_SESSION_KIND=spawned" in ask
+    assert re.search(r"pending[^.]*ask", ask) and re.search(r"re-ask[^.]*auto-pick", ask)
+
+
+def test_ask_states_the_auto_grill_no_charter_policy() -> None:
+    ask = ask_section()
+    assert "--auto-grill" in ask
+    policy = next((x for x in ask.splitlines() if "no charter" in x and "arbiter" in x), "")
+    for case in ("new seam", "ADR", "CLAUDE.md"):
+        assert case in policy, f"--auto-grill no-charter policy must name: {case}"
+    assert re.search(r"(?:delet|remov)\w*[^.]*(?:command|flag)", policy)
+    assert "human" in policy and "arbiter" in policy
+
+
+def test_flows_points_to_ask_for_unattended_questions() -> None:
+    flows = (ROOT / "skills" / "flows" / "SKILL.md").read_text()
+    assert "Ask" in flows and "autopilot" in flows
+    for tier in ("agent", "panel", "returned", "human"):
+        assert f"**{tier}:**" not in flows
+
+
+def test_t3_returns_asks_and_records_open_entries_without_restating_tiers() -> None:
+    t3 = T3_GUIDE.read_text()
+    assert re.search(r"(?i)\basks?\b[^.]*return|return[^.]*\basks?\b", t3)
+    assert "human-tier" in t3 or "human tier" in t3
+    assert "entry" in t3.lower()
+    for tier in ("agent", "panel", "returned", "human"):
+        assert f"**{tier}:**" not in t3
+
+
+def test_every_ask_call_site_carries_a_recommended_answer() -> None:
+    for line in SKILL.read_text().splitlines():
+        if re.search(r"\bask:", line):
+            assert "(recommended:" in line, f"ask without a recommended answer: {line.strip()[:80]}"
+
+
+def test_build_has_three_ask_call_sites_by_step_name() -> None:
+    for name, text in build_ask_sites().items():
+        assert re.search(r"\bask:", text), f"build's {name} must be an ask"
+
+
+def test_verify_skill_check_refreshes_without_asking() -> None:
+    # verify-lifecycle (PR #8) made a stale verify skill refresh without a question,
+    # superseding the ask-module spec's stale-map ask.
+    assert not re.search(r"\bask:", step_text(section("build"), "Verify-skill check"))
+
+
+def test_run_leaves_build_questions_to_ask() -> None:
     run = section("run")
-    delegate = run[run.index("**Delegate one unit per fresh subagent.**"):run.index("**No questions mid-run.**")]
-    assert "not to AskUserQuestion" in delegate, "run's unit briefs must pass on the no-questions rule"
+    questions = step_text(run, "No questions mid-run")
+    assert "setup, untriaged work, missing edges" not in questions
+    assert "ask" in questions
+    assert "The run never asks with AskUserQuestion" not in run
+
+
+def test_run_unit_briefs_say_unattended() -> None:
+    delegate = step_text(section("run"), "Delegate one unit per fresh subagent")
+    assert "unattended" in delegate, "run's unit briefs must say unattended"
+
+
+# --- ask-module 03: the decision list is one defined thing, written by producers, read back by run ---
+
+KIND = re.compile(r"\bhuman\b|\breturned\b|hard[- ]stop", re.I)
+POINTS_TO_ASK = re.compile(r"\]\(#ask\)|\bAsk\b")
+DEFINES = re.compile(r"status comment|lives? (in|on)|one comment per|\bformat\b|D<n>", re.I)
+
+
+def decision_list_sentences() -> list[str]:
+    outside = SKILL.read_text().replace(ask_section(), "")
+    sentences = re.split(r"(?<=[.!?])\s+|\n", outside)
+    return [s for s in sentences if re.search(r"decision list", s, re.I)]
+
+
+def test_decision_list_is_defined_only_in_ask() -> None:
+    # Per sentence mentioning "decision list" outside Ask: it must point at Ask or name an
+    # entry kind (so it says what goes on the list, not what the list is), and must not
+    # carry a location or format word. Sentence-level keeps neighbouring prose from masking a bad mention.
+    sentences = decision_list_sentences()
+    assert sentences, "expected producers to mention the decision list"
+    for s in sentences:
+        assert POINTS_TO_ASK.search(s) or KIND.search(s), f"names neither Ask nor a kind: {s}"
+        assert not DEFINES.search(s), f"defines location or format outside Ask: {s}"
+
+
+def test_reload_state_reads_replies_on_open_entries_every_turn() -> None:
+    text = step_text(section("run"), "Reload state")
+    assert re.search(r"repl(y|ies)", text) and re.search(r"open (decision|entr)", text)
+    assert "settled d" in text, "an answer settles the entry with `Settled D<n>`"
+    assert "✗" in text and "👍" in text and "redo" in text, "✗/👍 on a returned entry moves or closes its redo ticket"
+    assert re.search(r"unreadable|can't (be )?read|cannot (be )?read", text) and "open" in text
+    assert "free text" in text, "pre-format entries are read as free text"
+
+
+def test_first_turn_no_longer_processes_returns() -> None:
+    text = step_text(section("run"), "First turn")
+    assert "process returns" not in text and "marked ✗" not in text
+
+
+def kinds_in_order(text: str) -> bool:
+    pos = [re.search(p, text) for p in (r"\bhuman\b", r"hard[- ]stop", r"\breturn")]
+    return all(pos) and pos[0].start() < pos[1].start() < pos[2].start()
+
+
+def test_closing_list_and_build_report_are_the_open_entries_by_kind() -> None:
+    stop = step_text(section("run"), "Stop")
+    closing = stop[stop.index("closing list"):]
+    assert re.search(r"open entr", closing) and kinds_in_order(closing)
+    assert "owner" in closing and "acceptance" in stop, "owner checks still come from acceptance.json"
+    report = step_text(section("build"), "Report")
+    assert re.search(r"open entr", report) and kinds_in_order(report)
+
+
+ARBITER_BOLD = re.compile(r"\*\*(?:The arbiter|Arbiter)\*\*")
+
+
+def arbiter_definition() -> str:
+    paragraph = next((p for p in ask_section().split("\n\n") if ARBITER_BOLD.search(p)), None)
+    assert paragraph is not None, "Ask must hold the arbiter's bold definition"
+    return paragraph.lower()
+
+
+def test_arbiter_is_defined_once_in_ask_with_its_interface() -> None:
+    assert len(ARBITER_BOLD.findall(SKILL.read_text())) == 1, "the arbiter's bold definition appears once, in Ask"
+    definition = arbiter_definition()
+    for part in ("question", "options", "recommended", "evidence", "reasoning", "reason", "confidence", "high", "low", "human"):
+        assert part in definition, f"the arbiter's interface must mention {part}"
+    assert re.search(r"hard[- ]to[- ]reverse", definition), "low confidence on a hard-to-reverse decision becomes a human ask"
+
+
+def test_build_plan_and_run_name_the_arbiter_at_their_call_sites() -> None:
+    for name in ("build", "plan", "run"):
+        assert "arbiter" in section(name).lower(), f"{name} must name the arbiter at its call site"
+    build = section("build").lower()
+    for word in ("continue", "park", "scrap", "scrap rule"):
+        assert word in build, f"build's arbiter keeps {word}"
+    assert re.search(r"\b5\b\**\s+fixer", build), "build keeps the 5-fixer cap"
+
+
+def test_t3_disputed_findings_go_to_the_arbiter_with_uphold_or_dismiss() -> None:
+    lines = [l.lower() for l in T3_GUIDE.read_text().splitlines() if "disputed" in l.lower()]
+    assert lines, "T3.md must say what happens to a disputed finding"
+    assert any("arbiter" in l and "uphold" in l and "dismiss" in l for l in lines), "T3.md's disputed-finding line names the arbiter with uphold and dismiss"
+
+
+def test_glossary_matches_the_arbiter_interface_and_defines_ask_terms() -> None:
+    entry = glossary_entry("Arbiter").lower()
+    assert "confidence" in entry and "caller" in entry, "the Arbiter entry states confidence and its callers"
+    text = (ROOT / "GLOSSARY.md").read_text()
+    for term in ("Ask", "Attended", "Unattended", "Autonomy tier", "Decision list"):
+        assert re.search(rf"\*\*[^*\n]*{term}[^*\n]*\*\*", text), f"GLOSSARY.md must define {term}"
+
+
+def test_adr_records_the_arbiter_as_one_interface() -> None:
+    adrs = sorted((ROOT / "docs" / "adr").glob("0003-*.md"))
+    assert adrs, "docs/adr/0003-*.md must exist"
+    body = adrs[0].read_text().lower()
+    assert "arbiter" in body and "one interface" in body, "ADR-0003 says the arbiter is one interface"
+    assert "reopen" in body and "route" in body, "ADR-0003 says when to reopen it"
+
+
+# ask-module 05 (D1): Ask replaces the separate arbiter and charter-and-panel entries.
+def test_own_rules_lists_name_ask_in_place_of_arbiter_and_panel() -> None:
+    intro = next(p for p in SKILL.read_text().split("\n\n") if p.startswith("A thin sequencer"))
+    bullet = CLAUDE.read_text().split("- Add a rule to `SKILL.md` only when", 1)[1].split("\n- ", 1)[0]
+    assert "**Ask**" in intro, "SKILL.md's own-rules list must name **Ask**"
+    assert "no pack decides who answers" in intro, "SKILL.md must say why Ask is autopilot's own"
+    assert "Ask" in bullet, "CLAUDE.md's own-rules list must name Ask"
+    for text, where in ((intro, "SKILL.md"), (bullet, "CLAUDE.md")):
+        assert "the **arbiter**, " not in text and "the arbiter (build fix loop" not in text, f"{where} still lists the arbiter separately"
+        assert "**charter** and **panel**" not in text and "the charter and panel (" not in text, f"{where} still lists charter and panel separately"
+
+
+# PR #11 recheck: the no-charter default must cover every unattended question, not one case.
+def test_ask_no_charter_default_covers_every_unattended_question() -> None:
+    ask = ask_section()
+    assert re.search(r"[Ww]ith no charter, every unattended question[^.]*`human`", ask), "Ask: with no charter, every unattended question is human"
+    assert "every such question" not in ask, "Ask: 'such' narrows the no-charter default to one case"
 
 
 CSO_LAUNCHER = HOME / ".claude/skills/gstack/bin/gstack-cso-launcher"
@@ -1142,9 +1391,10 @@ def test_merge_gate_security_line_cites_cso_clean() -> None:
 
 
 def test_arbiter_trigger_excludes_security() -> None:
-    arbiter = build_paragraph("**The arbiter**").splitlines()[0]
-    assert "failed Prove or review check" in arbiter
-    assert "security check" not in arbiter
+    # ask-module (PR #11) moved the arbiter into Ask; build keeps only its trigger sentence.
+    arbiter = next(x for x in section("build").splitlines() if "[arbiter](#ask)" in x and "fails" in x)
+    assert "proof or review fails" in arbiter.lower()
+    assert "security" not in arbiter.lower()
 
 
 CODEX_CSO = HOME / ".codex/skills/gstack-cso/SKILL.md"

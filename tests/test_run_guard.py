@@ -24,6 +24,11 @@ def run(cmd, repo, on=True):
     return subprocess.run([str(GUARD)], input=payload, text=True, capture_output=True).returncode
 
 
+def stderr_of(cmd, repo):
+    payload = json.dumps({"tool_name": "Bash", "cwd": str(repo), "tool_input": {"command": cmd}})
+    return subprocess.run([str(GUARD)], input=payload, text=True, capture_output=True).stderr
+
+
 @pytest.mark.parametrize("cmd", [
     "void deploy", "cd app && wrangler deploy --env production", "bash -c 'bun run deploy'",
     "./scripts/deploy.sh", "wrangler d1 migrations apply DB --remote", "void secret put KEY",
@@ -33,6 +38,9 @@ def run(cmd, repo, on=True):
 ])
 def test_blocks_hard_stops(cmd, repo):
     assert run(cmd, repo) == 2, cmd
+    if cmd == "void deploy":
+        err = stderr_of(cmd, repo)
+        assert "decision list" in err and "Ask" in err, err
 
 
 @pytest.mark.parametrize("cmd", [

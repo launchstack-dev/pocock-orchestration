@@ -1,6 +1,6 @@
 # 02: Plan, setup, flows and T3 questions go through Ask
 
-Status: ready-for-agent
+Status: resolved via PR #11
 Blocked by: 01
 Weight: Standard. It changes how unattended planning answers pack skills' questions (gstack spawned mode), and it implements D2's pending recommendation.
 

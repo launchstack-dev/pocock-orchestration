@@ -52,7 +52,7 @@ Write `docs/flows.md`, one section per flow, and update it in place on later run
 
 End with the open questions: unplaced features and steps with no feature.
 
-Ask only what blocks the map itself, such as who the actors are or what a job's outcome is, with a recommended answer for each question. Under `/autopilot plan --auto`, the charter's Autonomy tiers answer instead. Every other open question goes in the list, not to the user. Stop once `docs/flows.md` is written; the grilling that follows asks the listed questions.
+Ask only what blocks the map itself, such as who the actors are or what a job's outcome is, with a recommended answer for each question. Unattended, these are asks (autopilot's Ask). Every other open question goes in the list, not to the user. Stop once `docs/flows.md` is written; the grilling that follows asks the listed questions.
 
 ## What it feeds
 

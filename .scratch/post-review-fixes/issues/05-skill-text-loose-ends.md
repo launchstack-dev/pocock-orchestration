@@ -1,12 +1,12 @@
-# 02: Skill-text loose ends
+# 05: Skill-text loose ends
 
 Status: ready-for-agent
-Blocked by: 01
+Blocked by: 04
 Weight: Lite. Five bounded prose rules, each with a test.
 
 ## Parent
 
-`.scratch/skill-hygiene/spec.md`
+`.scratch/post-review-fixes/spec.md`
 
 ## What to build
 

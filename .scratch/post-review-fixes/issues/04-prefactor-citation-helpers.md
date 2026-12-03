@@ -1,4 +1,4 @@
-# 01: Prefactor the citation test helpers
+# 04: Prefactor the citation test helpers
 
 Status: ready-for-agent
 Blocked by: None (can start immediately)
@@ -6,7 +6,7 @@ Weight: Lite. Test-only.
 
 ## Parent
 
-`.scratch/skill-hygiene/spec.md`
+`.scratch/post-review-fixes/spec.md`
 
 ## What to build
 

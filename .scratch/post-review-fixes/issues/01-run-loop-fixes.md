@@ -6,7 +6,7 @@ Weight: Lite. Three bounded rules in the skill prose, each with a test.
 
 ## Parent
 
-`.scratch/run-loop-fixes/spec.md`
+`.scratch/post-review-fixes/spec.md`
 
 ## What to build
 

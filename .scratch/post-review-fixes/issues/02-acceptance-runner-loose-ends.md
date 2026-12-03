@@ -6,7 +6,7 @@ Weight: Standard. A script that kills process groups and removes worktrees, so i
 
 ## Parent
 
-`.scratch/script-hardening/spec.md`
+`.scratch/post-review-fixes/spec.md`
 
 ## What to build
 

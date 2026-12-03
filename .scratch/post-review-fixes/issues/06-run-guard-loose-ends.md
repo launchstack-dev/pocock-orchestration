@@ -1,4 +1,4 @@
-# 01: Run guard loose ends
+# 06: Run guard loose ends
 
 Status: ready-for-agent
 Blocked by: None (can start immediately)
@@ -6,7 +6,7 @@ Weight: Standard. A script that enforces the run's hard stops, so it needs the `
 
 ## Parent
 
-`.scratch/script-hardening/spec.md`
+`.scratch/post-review-fixes/spec.md`
 
 ## What to build
 

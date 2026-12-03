@@ -6,7 +6,7 @@
 - [Matt Pocock's skills](https://github.com/mattpocock/skills) for decisions, architecture, specs, test-first builds and code review;
 - [pstack](https://github.com/cursor/plugins/tree/main/pstack) for proving changes in the running app and hardening against repeat mistakes.
 
-Every step calls a skill from one of those packs. Autopilot adds only three rules of its own: the **arbiter**, the **merge gate** and filing architecture findings as issues. The full rules are in [skills/autopilot/SKILL.md](skills/autopilot/SKILL.md).
+Every step calls a skill from one of those packs. The [autopilot skill](skills/autopilot/SKILL.md) lists the rules it adds.
 
 ## Quick start
 
@@ -30,7 +30,7 @@ idea ─► /office-hours ──┘   decide    implement-spec (parallel by wave
                             UX         design-review (UI)                   ▲
                             arch       Prove (only with --prove)            │
                             eng        independent review ── cso ── arbiter ┘
-                            spec          fail → continue (≤5) │ park │ scrap → plan
+                            spec
                             tickets
 ```
 
@@ -51,33 +51,13 @@ Outside the flow: `/qa-only` and `/qa` test the running app by hand, and `/pstac
 
 Options for the commands above
 
-- `--auto-grill` (plan): the agent drafts the decision answers and the arbiter signs them off. Any new architecture seam still comes to you.
+- `--auto-grill` (plan) has the agent draft each decision's recommended answer for arbiter signoff. A new architecture seam still goes to the owner. See **Decide** in [`/autopilot plan`](skills/autopilot/SKILL.md#autopilot-plan).
 - `--auto` (plan): run planning unattended against the charter. Requires `docs/agents/charter.md`.
 - `--prove`: turn on Prove (the verify-skill check, `verify-<app>` and `blast-radius`). It is off by default because it costs a lot of tokens.
-- `--builder sonnet|opus`: the model for implementers and fixers. Sonnet is the default, and it escalates to Opus on the third attempt at the same ticket or PR.
-- `--judge sonnet|opus`: the model for the arbiter, `/cso` and both code reviews. Opus is the default.
+- `--builder <model>` sets a run override of the builder route (see `/autopilot routes`).
+- `--judge <model>` sets a run override of the judge routes (see `/autopilot routes`).
 
 `/office-hours`, `/autoplan` and `/pstack:arena` stay human-only. Autopilot never calls them. Use `arena` occasionally, when one attempt at a design would lock in the wrong shape: it fans out N candidates, picks a base and grafts in the best parts of the rest, so it costs several runs.
-
-## The rules autopilot adds
-
-- **Arbiter.** After a failed proof, review or security check, a fresh agent decides one of:
-  - continue with another fixer;
-  - park the PR for you;
-  - scrap back to design.
-
-  A PR gets at most 5 fixer runs.
-- **Merge gate.** A PR merges only when all of these hold:
-  - Prove passed, if `--prove` was used;
-  - an independent review in a separate session is clean;
-  - `/cso` is clean, when it ran;
-  - local CI is green.
-
-  Hard stops never merge unattended: migrations, customer email, production config, secrets, anything irreversible. Deploys stay with you.
-
-## Models
-
-Start `build` from a Sonnet session. Implementers, mergers and fixers run on Sonnet and move to Opus on the third attempt at the same ticket or PR; the arbiter, `/cso`, and both code reviews run on Opus. `plan` and `/design-review` use whatever the session runs. The table is in [SKILL.md](skills/autopilot/SKILL.md).
 
 ## How it avoids pack collisions
 
@@ -102,7 +82,7 @@ ln -s ~/Projects/pocock-orchestration/skills/autopilot ~/.claude/skills/autopilo
 ln -s ~/Projects/pocock-orchestration/skills/flows ~/.claude/skills/flows
 ```
 
-For Codex, link both skill directories under `~/.agents/skills/` using the same commands with that destination. Open a fresh T3 Codex session in the target repository and invoke `$autopilot setup`. Machine-wide model choices carry into each project. Use `$autopilot routes` to see effective roles, then ask for a change such as `$autopilot routes set triage to Sonnet for this repo`. Ticket weighting inherits triage until overridden. See the [T3 execution guide](skills/autopilot/T3.md).
+For Codex, link both skill directories under `~/.agents/skills/` using the same commands with that destination. Open a fresh T3 Codex session in the target repository and invoke `$autopilot setup`. Use `$autopilot routes` to see or change effective routes. See the [T3 execution guide](skills/autopilot/T3.md).
 
 For Claude, run `/autopilot setup` in any repo. Setup lists any missing required packs (gstack and Pocock), asks once, and installs them with your approval. It also offers pstack as optional.
 
@@ -132,7 +112,7 @@ The check fails and names the skill if an upgrade removed or renamed one that au
 | Prove failed with "cannot run" (only with `--prove`) | The dev environment or a secret is missing. The run says which one. |
 | Two skills compete for one job | Re-run `/autopilot setup` to regenerate the routing block. |
 | A pack skill is "missing" | Run `/autopilot setup`, where setup's **Packs** reinstalls it after one approval. |
-| pstack reviewers all run on one model | Claude Code can't run Grok. `setup-pstack` maps those roles to Opus or Sonnet. |
+| pstack reviewers all run on one model | Run `setup-pstack` to configure its review roles. |
 
 ## Layout
 

@@ -7,8 +7,20 @@ Autopilot coordinates planning, implementation, review, and retrospectives acros
 **Orchestrator session**  
 The session accountable to the user for an entire Autopilot run. It coordinates work across tickets and owns delegation and escalation decisions.
 
+**Role**  
+A kind of delegated work in a run (planner, builder, fixer, reviewer, arbiter, …) that a role route is chosen for.
+
 **Role route**  
 The user's configured choice of harness and model for a delegated role, together with any authorized alternatives if that choice is unavailable.
+
+**Attempt**  
+One completed try at a ticket, a PR fix or a run unit. Failed attempts drive escalation. An expected red test does not count.
+
+**Escalation route**  
+The stronger route a role's third attempt runs on.
+
+**Availability fallback**  
+The next authorized route when the chosen one can't run (quota, limit, missing harness). It does not count as an attempt.
 
 **Arbiter**  
 The role that resolves disputed judgments, including disagreements between a builder and a reviewer.

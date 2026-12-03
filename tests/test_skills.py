@@ -437,23 +437,49 @@ def test_prove_is_off_unless_flagged():
     assert "--prove" not in build[step(build, "Build") : step(build, "Prove")]
 
 
+def test_independent_review_names_the_selected_review_role() -> None:
+    build = section("build")
+    text = build[step(build, "Independent review") : step(build, "Security")]
+    assert "independent code review" in text and "heavy-review" in text
+    assert "pr review route" not in text.lower()
+    assert "claude -p --model" in text
+
+
 def test_arena_is_human_only_and_not_in_build():
     text = SKILL.read_text()
     assert "/pstack:arena" in text.split("## `/autopilot help")[0]
     assert "arena" not in section("build").lower()
 
 
-def test_models_are_assigned_per_delegation():
-    models = SKILL.read_text().split("## Models")[1].split("\n## ")[0]
-    for row in ("implementers", "fixer", "arbiter", "/cso", "independent review"):
-        assert row in models
-    assert models.count("`opus`") >= 3 and "`sonnet`" in models
+MODEL_NAME = re.compile(r"(?i)\b(opus|sonnet|haiku)\b|\bfable\b(?!-prompt)|\bgpt-|\bclaude-[a-z0-9]")
+T3 = ROOT / "skills" / "autopilot" / "T3.md"
 
 
-def test_builders_escalate_and_can_be_overridden():
-    models = SKILL.read_text().split("## Models")[1].split("\n## ")[0]
-    assert "Escalation" in models and "Opus" in models and "Sonnet" in models
-    assert "--builder opus" in models and "--judge sonnet" in models
+def outside_model_regions(text: str) -> str:
+    """Drop the regions the spec lets name a model: frontmatter, `## Roles`,
+    setup's seed bullet, and the routes plain-language example."""
+    text = re.sub(r"(?s)\A---\n.*?\n---\n", "", text)
+    text = text.replace("on Fable at high effort", "")
+    text = re.sub(r"(?ms)^- \*\*Routes, once per machine.*?(?=^- |^\d+\. |^#|\Z)", "", text)
+    return "\n".join(x for x in text.splitlines() if "plain-language" not in x)
+
+
+def test_roles_replace_the_models_table() -> None:
+    text = SKILL.read_text()
+    assert re.search(r"(?m)^## Roles$", text)
+    assert not re.search(r"(?m)^## Models\b", text)
+
+
+def test_no_model_names_outside_the_allowed_regions() -> None:
+    hits = [x for x in outside_model_regions(SKILL.read_text()).splitlines() if MODEL_NAME.search(x)]
+    assert not hits, f"SKILL.md names a model outside the allowed regions: {hits}"
+    hits = [x for x in T3.read_text().splitlines() if MODEL_NAME.search(x)]
+    assert not hits, f"T3.md names a model: {hits}"
+
+
+def test_roles_keep_escalation_and_run_overrides() -> None:
+    for token in ("escalation route", "--builder", "--judge"):
+        assert token in roles_text(), token
 
 
 def test_qa_routed_by_hand_and_waves_avoid_file_collisions():
@@ -775,6 +801,237 @@ def test_own_rules_lists_name_the_staleness_rule() -> None:
     assert "staleness rule" in bullet, "CLAUDE.md's own-rules bullet must name the staleness rule"
 
 
+def test_every_role_has_a_seed_row() -> None:
+    text = SKILL.read_text()
+    roles = roles_text()
+    # Bold paragraph labels ("**Review.**") end in a period; role names do not.
+    named = {r.lower() for r in re.findall(r"\*\*([^*]+)\*\*", roles) if not r.endswith(".")}
+    # The orchestrator is the session itself, so it has no seed route.
+    named.discard("orchestrator")
+    floor = {"builder", "fixer", "tdd worker", "arbiter", "independent code review", "heavy-review", "planner"}
+    assert floor <= named, f"## Roles lost: {floor - named}"
+    covered = set(seed_rows())
+    inherits = {m.lower() for m in re.findall(r"inherits? \*\*([^*]+)\*\*", roles)}
+    missing = named - covered - inherits
+    assert not missing, f"roles with no seed row: {sorted(missing)}"
+
+
+# Key tokens from .scratch/role-policy/spec.md "Glossary and ADR proposals".
+GLOSSARY_TOKENS = {
+    "Role": "planner",
+    "Attempt": "expected red test",
+    "Escalation route": "third attempt",
+    "Availability fallback": "quota",
+}
+
+
+@pytest.mark.parametrize("term,token", GLOSSARY_TOKENS.items())
+def test_glossary_defines_role_policy_terms(term: str, token: str) -> None:
+    assert f"**{term}**" in (ROOT / "GLOSSARY.md").read_text(), f"GLOSSARY.md must define {term}"
+    assert token in glossary_entry(term), f"{term} entry must say '{token}'"
+
+
+def test_adr_0001_names_routes_file_as_only_model_table() -> None:
+    text = next((ROOT / "docs" / "adr").glob("0001-*.md")).read_text()
+    assert "only model table" in text, "ADR-0001 must say the routes file is the only model table"
+    assert "routes.md" in text, "ADR-0001 must name routes.md"
+
+
+def test_routes_section_validates_without_t3_and_shows_claude_target() -> None:
+    body = section("routes")
+    assert "Agent" in body, "routes must validate against the models the Agent tool accepts"
+    assert "Claude" in body, "routes must show the Claude-resolved target"
+
+
+# role-policy 02: each neutral rule lives once, in SKILL.md `## Roles`.
+def test_t3_guide_cites_roles_instead_of_restating_them() -> None:
+    text = T3_GUIDE.read_text()
+    assert "## Roles" in text, "T3.md must cite SKILL.md `## Roles`"
+    for stale in ("machine defaults", "role-specific overrides", "Round three", "round two"):
+        assert stale not in text, f"T3.md restates a neutral rule: '{stale}'"
+    for kept in ("orchestrator_capabilities", "delegate_task", "clientRequestId", "wait timeout",
+                 "Route editor", "Stage routes", "t3_worktree_list"):
+        assert kept in text, f"T3.md lost its T3 mechanics token '{kept}'"
+
+
+def test_t3_guide_has_no_closing_check_routing_line() -> None:
+    assert "Dispatch the closing check" not in T3_GUIDE.read_text(), "run's Stop owns the closing check route"
+
+
+def test_readme_does_not_restate_roles() -> None:
+    text = README.read_text()
+    for gone in ("## Models", "## The rules autopilot adds", "5 fixer"):
+        assert gone not in text, f"README must not contain '{gone}'"
+    for flag in ("--builder", "--judge"):
+        bullet = next(x for x in text.splitlines() if x.startswith(f"- `{flag} "))
+        assert "run override" in bullet and "/autopilot routes" in bullet, f"README {flag} bullet must say 'run override' and point to /autopilot routes"
+    outside = re.sub(r"(?ms)^\| Pack \|.*?\n\n", "", text)
+    hits = re.findall(r"(?i)\b(opus|sonnet|haiku)\b", outside)
+    assert not hits, f"README names model aliases outside the pack-install table: {sorted(set(hits))}"
+
+
+def step_text(sec: str, name: str) -> str:
+    start = step(sec, name)
+    assert start >= 0, f"missing step {name}"
+    rest = sec[start + 1:]
+    nxt = re.search(r"(?m)^(?:\d+\. )?\*\*", rest)
+    return sec[start:start + 1 + (nxt.start() if nxt else len(rest))].lower()
+
+
+def review_kinds(text: str) -> set[str]:
+    text = text.lower()
+    kinds = set()
+    if re.search(r"every ticket review|ticket reviews?\b|per-ticket review", text):
+        kinds.add("ticket")
+    if "pr review" in text:
+        kinds.add("pr")
+    return kinds
+
+
+def merge_gate_text() -> str:
+    gate = section("build").split("**The merge gate**", 1)[1].split("**Hard stops.**", 1)[0]
+    return gate.lower()
+
+
+def test_build_step_places_the_ticket_review_before_the_merger() -> None:
+    text = step_text(section("build"), "Build")
+    assert "each ticket" in text or "per-ticket" in text, "Build must say the review is per ticket"
+    assert "before" in text and "merger" in text, "Build must put the ticket review before the merger"
+    assert "independent code review" in text, "Build must name the independent code review route"
+    assert "fixer" in text and "attempt" in text, "Build must send a non-clean ticket review to a fixer under the attempt rule"
+
+
+def test_independent_review_and_merge_gate_consume_every_review() -> None:
+    review = step_text(section("build"), "Independent review")
+    for where, text in (("Independent review", review), ("merge gate", merge_gate_text())):
+        assert "every ticket review" in text, f"{where} must consume every ticket review clean"
+        assert "pr review" in text, f"{where} must consume the PR review clean"
+
+
+def test_t3_guide_and_build_agree_on_which_reviews_the_gate_needs() -> None:
+    gate = review_kinds(merge_gate_text())
+    assert gate == {"ticket", "pr"}, f"build's merge gate needs {gate}"
+    review = review_kinds(step_text(section("build"), "Independent review"))
+    assert review == gate, f"Independent review {review} vs merge gate {gate}"
+    t3 = T3_GUIDE.read_text()
+    assert "SKILL.md#roles" in t3, "T3.md must reference ## Roles for review duties"
+    dispatch = next(p for p in t3.split("\n\n") if "delegate_task" in p and "reviewer" in p)
+    assert review_kinds(dispatch) == gate, f"T3.md review dispatch {review_kinds(dispatch)} vs merge gate {gate}"
+
+
+def test_t3_guide_does_not_restate_the_recheck_route_rule() -> None:
+    assert "Re-evaluate the route on every recheck" not in T3_GUIDE.read_text(), "T3.md restates ## Roles Review"
+
+
+def test_review_kinds_flags_a_dropped_ticket_review() -> None:
+    assert review_kinds("every ticket review and the PR review") == {"ticket", "pr"}
+    assert review_kinds("the PR review is clean") == {"pr"}
+
+
+# role-policy 05: the TDD worker is its own role, stated once in `## Roles`.
+def roles_text() -> str:
+    return re.search(r"(?ms)^## Roles\n(.*?)(?=^## |\Z)", SKILL.read_text()).group(1)
+
+
+def seed_rows() -> dict[str, list[str]]:
+    seed = re.search(r"(?ms)Routes, once per machine.*?\n\n  \| Role.*?\n((?:  \|[^\n]*\n)+)", SKILL.read_text()).group(1)
+    rows = [[c.strip().lower() for c in r.strip().strip("|").split("|")] for r in seed.splitlines()[1:]]
+    return {role.strip(): cells for cells in rows for role in cells[0].split(",")}
+
+
+def test_roles_states_the_tdd_worker_handoff_once() -> None:
+    roles = roles_text()
+    assert "**TDD worker**" in roles, "## Roles must name the TDD worker"
+    assert "ADR-0001" in roles, "## Roles must cite ADR-0001 for the split"
+    assert "one failing test" in roles or "one test" in roles, "## Roles must say the TDD worker writes one failing test per behaviour"
+    assert "builder" in roles.split("**TDD worker**", 1)[1], "## Roles must say the builder then makes it pass"
+
+
+def test_builder_may_not_edit_the_tdd_workers_tests() -> None:
+    roles = roles_text()
+    assert "may not edit" in roles, "## Roles must say the builder may not edit the TDD worker's tests"
+    assert "arbiter" in roles.split("may not edit", 1)[1], "a disagreement must go to the arbiter"
+    review = step_text(section("build"), "Independent review")
+    assert "unchanged" in review or "unchanged" in roles, "the independent review must check the builder's diff leaves the tests unchanged"
+
+
+def test_claude_adapter_runs_the_tdd_worker_as_its_own_native_subagent() -> None:
+    native = re.search(r"\*\*Claude native\.\*\*[^\n]*", roles_text()).group(0)
+    assert "TDD worker" in native, "Claude native must cover the TDD worker"
+    assert "fresh native subagent" in native, "the TDD worker runs as a fresh native subagent"
+
+
+def test_seed_tdd_worker_defaults_to_another_harness_than_the_builder() -> None:
+    rows = seed_rows()
+    builder, tdd = rows["builder"], rows["tdd worker"]
+    assert tdd[1].split()[0] != builder[1].split()[0], "TDD worker must default to a different harness from the builder"
+    assert tdd[1].split()[0] == "claude" or builder[1].split()[0] != "codex", "with a Codex builder the TDD worker target is a Claude model"
+    assert builder[1] in tdd[2], "the builder's route is the TDD worker's availability fallback"
+
+
+def test_setup_shows_the_tdd_default_and_never_edits_existing_routes() -> None:
+    bullet = re.search(r"(?ms)^- \*\*Routes, once per machine\.\*\*.*?(?=^1\. )", SKILL.read_text()).group(0)
+    assert re.search(r"(?i)ask(s|ing)? the owner", bullet), "setup must ask the owner before writing the seed"
+    assert re.search(r"(?i)never edit", bullet), "setup must never edit an existing routes file"
+
+
+def test_the_builder_tdd_worker_handoff_lives_only_in_roles() -> None:
+    t3 = T3_GUIDE.read_text()
+    outside = SKILL.read_text().replace(roles_text(), "")
+    for phrase in ("one failing test", "expected failure", "writes one test", "delegates tests"):
+        assert phrase not in t3, f"T3.md restates the TDD handoff: '{phrase}'"
+        assert phrase not in outside, f"SKILL.md restates the TDD handoff outside ## Roles: '{phrase}'"
+
+
+def roles_sentence(token: str) -> str:
+    return next(x for x in re.split(r"(?<=[.])\s+", roles_text()) if token in x)
+
+
+def test_own_rules_lists_name_the_role_policy() -> None:
+    opening = SKILL.read_text().split("# Autopilot", 1)[1].split("\n\n", 2)[1]
+    assert "role policy" in opening, "SKILL.md's own-rules paragraph must name the role policy"
+    bullet = CLAUDE.read_text().split("- Add a rule to `SKILL.md` only when", 1)[1].split("\n- ", 1)[0]
+    assert "role policy" in bullet, "CLAUDE.md's own-rules bullet must name the role policy"
+
+
+def test_roles_build_report_names_the_route_of_each_attempt() -> None:
+    assert re.search(r"report[^.]*each attempt|each attempt[^.]*report", roles_text()), "## Roles: the build report names the route that ran each attempt"
+
+
+def test_roles_review_route_is_rechosen_on_every_recheck() -> None:
+    assert "recheck" in roles_text(), "## Roles: the review route is re-chosen on every recheck"
+
+
+def test_judge_flag_covers_heavy_review() -> None:
+    assert "heavy-review" in roles_sentence("--judge"), "## Roles: --judge must cover heavy-review"
+
+
+def test_roles_count_ticket_and_pr_fixers_and_name_the_no_escalation_case() -> None:
+    roles = roles_text()
+    assert re.search(r"ticket[^.]*attempt[^.]*fixer|fixer[^.]*ticket[^.]*attempt", roles), "ticket-review fixers count toward the ticket's attempts"
+    assert "five-fixer" in roles or "fixer cap" in roles, "PR fixers count toward the arbiter's five-fixer cap"
+    assert "no escalation route" in roles, "## Roles: say what attempt 3 does with no escalation route"
+    sentence = roles_sentence("no escalation route")
+    assert "same route" in sentence, "## Roles: with no escalation route attempt 3 uses the same route (a fallback is not an attempt)"
+    assert "next target" not in sentence, "## Roles: no 'next target' escalation; attempt 3 uses the same route"
+
+
+def test_t3_recorded_weight_links_to_roles_instead_of_described_above() -> None:
+    line = next(x for x in (ROOT / "skills/autopilot/T3.md").read_text().splitlines() if "recorded weight" in x)
+    assert "SKILL.md#roles" in line, "T3.md recorded-weight line must link SKILL.md#roles"
+    assert "described above" not in line, "T3.md recorded-weight line must not say 'described above'"
+
+
+def test_adr_0001_says_one_independent_review() -> None:
+    text = next((ROOT / "docs" / "adr").glob("0001-*.md")).read_text()
+    assert "one independent review" in text, "ADR-0001 must say 'one independent review'"
+
+
+def test_readme_auto_grill_keeps_arbiter_signoff_and_new_seam() -> None:
+    bullet = next(x for x in README.read_text().splitlines() if x.startswith("- `--auto-grill`"))
+    assert "arbiter" in bullet and "seam" in bullet, "README --auto-grill: the arbiter signs off drafted answers; a new seam goes to the owner"
+
+
 ENGINE_DIR = HOME / ".claude/skills/fable-prompt-engine"
 GOAL_TEMPLATE_DOCS = ["cli-goal-output", "prompt-patterns", "fable-5-agent-guidance", "examples"]
 
@@ -835,3 +1092,9 @@ def test_engine_goal_templates_branch_a_updates_the_checklist(doc: str) -> None:
 def test_engine_keeps_the_constraint_that_guards_rule() -> None:
     text = (engine_dir() / "references" / "cli-goal-output.md").read_text()
     assert "the constraint that guards it" in text and "no test file modified" in text
+
+
+def test_run_unit_briefs_pass_on_the_no_questions_rule() -> None:
+    run = section("run")
+    delegate = run[run.index("**Delegate one unit per fresh subagent.**"):run.index("**No questions mid-run.**")]
+    assert "not to AskUserQuestion" in delegate, "run's unit briefs must pass on the no-questions rule"

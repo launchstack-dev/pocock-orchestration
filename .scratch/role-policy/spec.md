@@ -236,6 +236,8 @@ the CLAUDE.md rule.
 - **Recommended:** drop the separate TDD worker. The implementation session follows `implement-spec`'s implementer step (`tdd`, red before green) in both adapters, and ADR-0001 is amended.
 - **Reason:** `tdd` already requires a failing test before any code; the split adds a handoff per behaviour and exists only on the T3 path.
 
+**Owner (2026-12-03):** reversed; see ticket 04.
+
 **D3 — The independent-review model on this machine** (owner config, flagged because it changes who gates merges).
 
 - **Recommended:** the routes file wins, so the review runs on Sonnet. That is your 2026-12-02 choice, which is newer than the table's "keep it on Opus".
@@ -295,4 +297,22 @@ There is no new script.
 
 ## Owner decisions (2026-12-03)
 
-The owner accepted every recommended answer on this spec's decision list. Items marked `(pending owner)` are settled as recommended.
+The owner accepted every recommended answer on this spec's decision list except D2, which the owner reversed (decision C): the separate TDD worker stays, on its own route (ticket 04 `wontfix`, ticket 05). Items marked `(pending owner)` are settled as recommended.
+
+## Build record
+
+| Ticket | Role | Route | Base | Dispatch | Candidate | Result |
+|---|---|---|---|---|---|---|
+| 01 b1 | TDD worker | claude sonnet | a73cf15 | native Agent | e45d223 | 3 red as intended |
+| 01 b1 | builder | codex gpt-6.2-sol medium | e45d223 | role-policy-01-b1-build-r1 (T3) | 689d382 | green, 130, tests/ untouched |
+| 01 b2 | TDD worker | claude sonnet | 689d382 | native Agent | 4e84683 | green at HEAD; mutation red |
+| 01 b3 | TDD worker | claude sonnet | 4e84683 | native Agent | ea0f6ef | 6 red as intended |
+| 01 b3 | builder | codex gpt-6.2-sol medium | ea0f6ef | role-policy-01-b3-build-r1 (T3) | 0ca1fb7 | merged, 137, tests/ untouched |
+| 02 | TDD worker | claude sonnet | 14d850d | native Agent | c5c25e1 | 3 red as intended |
+| 02 | builder | codex gpt-6.2-sol medium | c5c25e1 | role-policy-02-build-r1 (T3) | bd81ffa | merged, 140, tests/ untouched |
+| 03 | TDD worker | claude sonnet | c386f16 | native Agent | a58ca7e | 3 red as intended |
+| 03 | builder | codex gpt-6.2-sol medium | a58ca7e | role-policy-03-build-r1 (T3) | 273e557 | merged, 144, tests/ untouched |
+| 05 | TDD worker | claude sonnet | e346c83 | native Agent | b71e015 | 6 red as intended |
+| 05 | builder | codex gpt-6.2-sol medium | b71e015 | role-policy-05-build-r1 (T3) | 53f9130 | merged, 150, tests/ untouched |
+| review fix | TDD worker | claude sonnet | 1d47e34 | native Agent | 7c58b58 | 6 red as intended; fable added to the scan |
+| review fix | builder | codex gpt-6.2-sol medium | 7c58b58 | role-policy-fix-build-r1 (T3) | 00c026c | merged, 156, tests/ untouched |

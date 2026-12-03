@@ -50,3 +50,21 @@ Weight: Standard. It is prose and one test file with no runtime code, but it cha
 
   Each new test was shown red against `e38126d`'s text (mutation: restore "a fresh `opus` subagent"; the file is backed up to the scratchpad and copied back). `python3 -m pytest -q` is green.
 - [ ] **Dry read:** `/autopilot routes show` in a plain Claude session prints the resolved Claude target per role. The output goes in the PR.
+
+## Comments
+
+Added the four role-policy definitions, recorded the machine routes file as the only model table in ADR-0001, and documented Agent model validation and target display for `/autopilot routes` without T3.
+
+Dry read of `/autopilot routes show` in plain Claude, using `~/.config/autopilot/routes.md` with no run overrides:
+
+```text
+Orchestrator: current session model
+Planner, heavy-review, arbiter: claude-opus-5-5
+Independent code review: claude-sonnet-5-5
+Builder, fixer: claude-sonnet-5-5 (availability fallback)
+Builder, fixer, attempt 3: claude-opus-5-5 (escalation availability fallback)
+TDD worker: claude-sonnet-5-5
+Triage: claude-sonnet-5-5 (availability fallback)
+Retrospective: claude-sonnet-5-5
+Small read-only tasks: claude-haiku-5-5 (availability fallback)
+```

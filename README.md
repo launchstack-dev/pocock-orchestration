@@ -91,7 +91,7 @@ Prove is **off by default**, because it costs a lot of tokens. Add `--prove` to 
 
 - **Created** by `setup --prove` or `verify`. With `--prove`, `build` creates it first if it's still missing, never part-way through a run.
 - **Refreshed** by `harden` or `verify`. `build` also offers a refresh up front when the skill is 3+ days or 10+ commits stale.
-- **Runs** in the Prove step of a `--prove` build, alongside `blast-radius`. It runs against local dev only.
+- **Runs** in build's **Prove** with `--prove`, alongside `blast-radius`. It runs against local dev only.
 
 ## Installing
 
@@ -132,7 +132,7 @@ The check fails and names the skill if an upgrade removed or renamed one that au
 | `build` asks to run setup | Say yes. It runs setup, then continues the build. |
 | Prove failed with "cannot run" (only with `--prove`) | The dev environment or a secret is missing. The run says which one. |
 | Two skills compete for one job | Re-run `/autopilot setup` to regenerate the routing block. |
-| A pack skill is "missing" | Run `/autopilot setup`; step 0 reinstalls it after one approval. |
+| A pack skill is "missing" | Run `/autopilot setup`, where setup's **Packs** reinstalls it after one approval. |
 | pstack reviewers all run on one model | Claude Code can't run Grok. `setup-pstack` maps those roles to Opus or Sonnet. |
 
 ## Layout

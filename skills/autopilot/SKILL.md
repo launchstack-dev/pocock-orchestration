@@ -195,15 +195,8 @@ Run it in one context. Don't compact before `to-tickets`, because `to-spec` buil
 
 `--auto-grill`, with the charter as the standard and the panel as the user's side of the grilling. Needs `docs/agents/charter.md`; without one, run `/autopilot charter` first. Run each plan in fresh context on the planner route.
 
-**Nothing in `--auto` waits for the user.** Every question a plan step's skill would put to the user is answered by the charter's Autonomy tiers instead, with no AskUserQuestion and no pausing for a reply. That covers `flows`, every `grill-with-docs` round and grilling's closing "confirm we share an understanding" (the arbiter confirms against the charter), `/plan-design-review`, `/design-shotgun`'s pick, `codebase-design`, `/plan-eng-review`, `to-spec`'s seam check and `to-tickets`' slicing approval. A human-tier question goes on the decision list with its recommended answer, and only the work that depends on it waits. The step goes on with everything else.
+Use [Ask](#ask) for every question from `flows` in the **Flows** step, each `grill-with-docs` round in the **Decide** step and its closing confirmation (the arbiter confirms against the charter), `/plan-design-review`, `/design-shotgun`'s pick, `codebase-design`, `/plan-eng-review`, `to-spec`'s seam check and `to-tickets`' slicing approval. Keep the decision trail with `/pstack:show-me-your-work`.
 
-- In the **Flows** step, the charter's Autonomy tiers answer the open questions from `flows` the same way as the grilling rounds below. In the **Decide** step, run `grill-with-docs` as usual: rounds over the design tree's frontier, each question with a recommended answer, terms written to `GLOSSARY.md` and ADRs offered by `domain-modeling`'s rule. Each round's answers come from the charter's Autonomy tier instead of the user:
-  - **agent:** accept the recommended answer.
-  - **panel:** a fresh **red team** on the planner route gets the charter, the question and the recommended answer, not the planner's reasoning, and gives the strongest alternative, a concrete way the recommendation fails, and the charter criterion at risk; it reports only objections that would change the answer. A fresh delegate on the arbiter route answers, with its reason. One red-team round per question.
-  - **returned:** the panel answers as above and the plan goes on. The answer is written as an ADR marked `(returned)`, and the runner-up answer becomes a redo ticket in the tracker (`needs-info`, not `ready-for-agent`), so a ✗ later is one label change. Where the answer can sit behind one named seam (a config value, a flag, a strategy function), `to-tickets` puts it there, so the redo stays small.
-  - **human:** the question goes on the decision list with its recommended answer. Its branch of the design tree waits, as any unsettled prerequisite does; the rest of the frontier goes on.
-
-  This replaces the attended rule that a new seam always goes to the user: a new seam goes to whichever tier the charter gives it (the panel by default). The same tiers answer `to-spec`'s seam confirmation and `to-tickets`' slicing approval. Keep the decision trail with `/pstack:show-me-your-work`.
 - In the **UX** step, answer `/plan-design-review` from the charter's Design direction. Keep every `/design-shotgun` variant; the arbiter picks one provisionally, and the decision list links the rest.
 - **Too big for one plan** (the destination needs more than one session of decisions): use a Pocock `wayfinder` map, reusing the charter's `## Parent` if it is one and taking the destination from the charter instead of grilling for it. Its grilling and prototype tickets get the same tiers. That deliberately overrides `wayfinder`'s rule that those tickets need the human, and only for the decisions the charter covers; write that into the map's `## Notes` so later sessions see it. A human-tier ticket is assigned to the user, which is wayfinder's own claim, and stays open. If charting finds no fog, skip the map and plan directly. Plan each region once its route is clear.
 - **Commit the plan's files.** Everything the plan writes to the repo (`docs/flows.md`, `GLOSSARY.md`, ADRs, an approved mockup) goes on a new branch, `plan/<spec-slug>`, as its first commit, so the files are never left uncommitted in the shared checkout. That branch becomes the spec's integration branch: `implement-spec` uses it instead of creating its own (with `--prove`, build's **Verify-skill check** commits on it after the plan's commit), so the plan's files merge with the spec's PR through the merge gate. A plan that ends with only the decision list pushes the branch too, so its files survive until the decisions come back.
@@ -330,6 +323,30 @@ The run never asks with AskUserQuestion.
 
 ```text
 /goal Read ./prompts/<slug>.md, then follow ~/.claude/skills/autopilot/SKILL.md `/autopilot run` for <parent issue>. Completion means EITHER (a) the conversation shows the last turn's output of running every check in docs/agents/acceptance.json on the base branch HEAD, with every non-owner check exiting 0 or each red check naming the human decision, user-assigned ticket or hard stop it waits on. The conversation also shows the tracker query output for <parent issue>, a status table showing each spec on <parent issue>'s checklist as merged (PR link and merge-gate results), parked (arbiter's reason) or waiting on a named decision, and the closing list (owner checks, human decisions with a recommended answer each, hard-stop commands, and returns to 👍 or ✗). <parent issue>'s checklist is updated. The last message states whether any merge, tag or hard-stop action was taken and lists each one with the command and its effect. OR (b) the run has stopped early for its turn bound, a hard stop it would have had to take, a constraint it broke, or another stop rule in the skill, and the last message shows the same table with every unfinished item's current state, the reason for stopping, and anything that was done against a constraint. If not done by about <N> turns, stop under (b). Start now.
+```
+
+## Ask
+
+Autopilot owns Ask because no pack decides who answers when the user is absent. It uses gstack's spawned mode and grilling's recommended-answer format.
+Write `ask: <question> (recommended: <answer>: <reason>)` and state what each answer does at the call site. Add `no reply: <action>` when the attended default differs.
+
+Every subagent brief says attended or unattended. Use unattended mode under `/autopilot run`, `plan --auto`, `--auto-grill`, or when the brief says unattended. Otherwise, use attended mode and call AskUserQuestion once with the recommended option first.
+Unattended, match the question against the charter's Autonomy lines in order: human → returned → panel → agent. If no line matches, use `agent`. An answer that is an attended command (setup, triage, charter) is `human`. With no charter, every unattended question is `human`. Under `plan --auto`, a new seam follows its charter tier (panel by default), overriding the `--auto-grill` rule that sends it to the user.
+
+- **agent:** accept the recommended answer. Record it in an ADR or the glossary for grilling and in the build report otherwise.
+- **panel:** a fresh **red team** on the planner route gets the charter, the question and the recommended answer, not the planner's reasoning, and gives the strongest alternative, a concrete way the recommendation fails, and the charter criterion at risk; it reports only objections that would change the answer. A fresh delegate on the arbiter route answers, with its reason. One red-team round per question.
+- **returned:** the panel answers as above and the plan goes on. The answer is written as an ADR marked `(returned)`, and the runner-up answer becomes a redo ticket in the tracker (`needs-info`, not `ready-for-agent`), so a ✗ later is one label change. Where the answer can sit behind one named seam (a config value, a flag, a strategy function), `to-tickets` puts it there, so the redo stays small.
+- **human:** the question goes on the decision list with its recommended answer. Its branch of the design tree waits, as any unsettled prerequisite does; the rest of the frontier goes on.
+
+Subagents return their asks in their result. The lead posts human-tier entries once. Run unattended gstack skills with `GSTACK_SESSION_KIND=spawned`. gstack records its auto-picks in its completion report and leaves consent, destructive or irreversible choices as pending gate items. Turn each pending item into an ask and re-ask each auto-pick on a topic the charter puts above `agent`.
+Post one comment per entry on the charter's `## Parent` or, without a charter, the first issue or spec named in the command. Use `## Comments` in a local issue file. An attended session with neither prints the list at the end. Read the parent before posting, skip questions already open, and count `D<n>` up per parent.
+
+```markdown
+**D<n> · <human | returned | hard stop>** · waits: <tickets or branch, or "nothing">
+<the question, one or two lines>
+➡️ <recommended answer>: <one-line reason>
+`<exact command>`   <!-- hard stop only -->
+Reply 👍 to accept, or write your answer (✗ on a returned entry starts its redo).
 ```
 
 ## Roles

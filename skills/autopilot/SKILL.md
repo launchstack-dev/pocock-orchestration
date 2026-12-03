@@ -246,7 +246,7 @@ Check out or create the spec's integration branch and run `/autopilot verify` th
    - **Blast radius.** Run `/pstack:blast-radius` on the diff, every time. It needs no verify skill.
    - **Cannot run it?** Report that as a Prove miss. The arbiter decides what happens next, and nothing merges.
    - Never use gstack `/build-check` here (it was `/verify`); it edits code.
-4. **Independent review.** Confirm every ticket review is clean. Dispatch a fresh session on the PR review route in [Roles](#roles). The PR review must also be clean before merge. The Claude adapter uses `claude -p`. Have it run Pocock `code-review` against the PR base, including integration edits, and post the result with `gh pr review`. Apply [Ticket weight](#ticket-weight).
+4. **Independent review.** Confirm every ticket review is clean. Dispatch a fresh session for the PR review on the review route chosen under [Roles](#roles) **Review**: heavy-review for Heavy work, behavioral integration edits or conflict resolutions, otherwise independent code review. The PR review must also be clean before merge. The Claude adapter uses `claude -p --model <that route's Claude target>`. Have it run Pocock `code-review` against the PR base, including integration edits, and post the result with `gh pr review`. Apply [Ticket weight](#ticket-weight).
 5. **Security.** Dispatch gstack `/cso --diff` on the review route selected under [Roles](#roles) when the diff touches auth, payments, email or secrets. Its findings go to the user and are never fixed automatically.
 
 **The arbiter** (autopilot's own). When proof, review or security fails, a fresh arbiter gets the spec, tickets and findings and chooses:

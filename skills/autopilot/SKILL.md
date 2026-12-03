@@ -45,6 +45,7 @@ This is the stack's `ask-matt`. Read the user's situation, then name the one sub
 ## `/autopilot routes [show | set | reset]`
 
 Follow the route editor in [T3 execution](T3.md). With no arguments show the effective assignments. Accept plain-language changes such as “use Sonnet for triage in this repo.”
+Without T3, validate the route’s Claude target against the models the Agent tool accepts and show the target resolved for Claude.
 
 ## `/autopilot setup` — attended, once per repo
 

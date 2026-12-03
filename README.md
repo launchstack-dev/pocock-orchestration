@@ -29,7 +29,7 @@ raw issues ──► triage ──┐
 idea ─► /office-hours ──┘   decide    implement-spec (parallel by wave)    gate
                             UX         design-review (UI)                   ▲
                             arch       Prove (only with --prove)            │
-                            eng        independent review ── arbiter ── cso ┘
+                            eng        independent review ── cso ── arbiter ┘
                             spec
                             tickets
 ```

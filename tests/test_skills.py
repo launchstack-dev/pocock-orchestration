@@ -16,6 +16,7 @@ HOME = Path.home()
 ROOTS = [HOME / ".claude/skills", HOME / ".agents/skills"]
 # The installed plugin, not the marketplace clone (Cursor-flavoured source).
 PSTACK = sorted(glob.glob(str(HOME / ".claude/plugins/cache/*/pstack/*/skills")))
+ALL_ROOTS = [*ROOTS, *PSTACK]
 
 GSTACK = ["plan-design-review", "plan-eng-review", "design-consultation",
           "design-shotgun", "design-review", "cso", "land-and-deploy", "canary",
@@ -38,7 +39,9 @@ BARE_STEP: Final = re.compile(r"\bsteps? \d")
 
 
 def found(name, roots):
-    return any((Path(r) / name / "SKILL.md").is_file() for r in roots)
+    return next(
+        (p for r in roots if (p := Path(r) / name / "SKILL.md").is_file()), None
+    )
 
 
 def test_skill_md_names_every_routed_skill():
@@ -109,14 +112,6 @@ def section(name: str) -> str:
     return text[heading.end():].split("\n## ", 1)[0]
 
 
-def installed_skill(name: str) -> Path | None:
-    roots = [*ROOTS, *(Path(root) for root in PSTACK)]
-    return next(
-        (path for root in roots if (path := root / name / "SKILL.md").is_file()),
-        None,
-    )
-
-
 def check_citations(source: Path, text: str) -> int:
     count = 0
     for body in re.split(r"(?m)(?=^## )", text):
@@ -127,7 +122,7 @@ def check_citations(source: Path, text: str) -> int:
             if owner is not None:
                 target = section(owner)
             elif pack is not None:
-                installed = installed_skill(pack)
+                installed = found(pack, ALL_ROOTS)
                 if installed is None:
                     continue
                 target = installed.read_text()
@@ -142,7 +137,7 @@ def check_citations(source: Path, text: str) -> int:
 
 def test_named_step_citations_resolve() -> None:
     sources = [SKILL, T3_GUIDE, README]
-    front_door = installed_skill("fable-prompt-engine")
+    front_door = found("fable-prompt-engine", ALL_ROOTS)
     if front_door is not None:
         sources.append(front_door)
 
@@ -152,7 +147,7 @@ def test_named_step_citations_resolve() -> None:
 
 
 def front_door_steps() -> tuple[str, str]:
-    engine = installed_skill("fable-prompt-engine")
+    engine = found("fable-prompt-engine", ALL_ROOTS)
     if engine is None:
         pytest.skip("fable-prompt-engine not installed")
     door = engine.read_text().partition("## Autopilot front door")[2]
@@ -171,8 +166,18 @@ def test_front_door_cites_build_setup_check_instead_of_listing_it() -> None:
 def test_front_door_charter_step_has_no_sentence_fragment() -> None:
     _, step2 = front_door_steps()
 
-    fragments = re.findall(r"[.!?] ([a-z][^.]{0,40})", step2)
+    fragments = sentence_fragments(step2)
     assert not fragments, f"step 2 has sentence fragments: {fragments}"
+
+
+def sentence_fragments(text: str) -> list[str]:
+    text = re.sub(r"\b(e\.g|i\.e|vs|etc)\.", r"\1", text)
+    return re.findall(r"[.!?] ([a-z][^.]{0,40})", text)
+
+
+def test_fragment_check_ignores_abbreviations() -> None:
+    assert sentence_fragments("Use a flag, e.g. foo, or bar vs. baz, i.e. qux.") == []
+    assert sentence_fragments("Done. then it stops") == ["then it stops"]
 
 
 def test_step_references_use_names() -> None:
@@ -344,6 +349,7 @@ def test_build_checks_ticket_graph():
     build = section("build")
     graph = build[step(build, "Ticket-graph check") : step(build, "Build")]
     assert "Blocked by:" in graph and "/autopilot triage" in graph
+    assert "Never build it" in graph, "untriaged issues are never built"
 
 
 def test_prove_is_off_unless_flagged():
@@ -351,6 +357,8 @@ def test_prove_is_off_unless_flagged():
     verify_check = build[step(build, "Verify-skill check") : step(build, "Ticket-graph check")]
     prove = build[step(build, "Prove") : step(build, "Independent review")]
     assert "--prove" in verify_check and "--prove" in prove
+    assert "only with `--prove`" in verify_check, "verify-skill check is flag-only"
+    assert "OFF by default" in prove, "Prove is off by default (owner decision)"
     assert "--prove" not in build[step(build, "Build") : step(build, "Prove")]
 
 
@@ -370,6 +378,7 @@ def test_models_are_assigned_per_delegation():
 def test_builders_escalate_and_can_be_overridden():
     models = SKILL.read_text().split("## Models")[1].split("\n## ")[0]
     assert "Escalation" in models and "Opus" in models and "Sonnet" in models
+    assert "attempt 3 and later run on Opus" in models
     assert "--builder opus" in models and "--judge sonnet" in models
 
 
@@ -403,13 +412,18 @@ def test_plan_maps_flows_before_grilling():
 
 def test_plan_auto_never_waits_for_the_user():
     auto = SKILL.read_text().split("### `plan --auto`")[1].split("\n## ")[0]
-    for step in ("grill-with-docs", "/plan-eng-review", "codebase-design", "to-spec", "to-tickets", "/plan-design-review"):
-        assert step in auto, f"--auto must say who answers {step}'s questions"
+    for skill in ("grill-with-docs", "/plan-eng-review", "codebase-design", "to-spec", "to-tickets", "/plan-design-review"):
+        assert skill in auto, f"--auto must say who answers {skill}'s questions"
 
 
 def test_plan_auto_commits_its_files_on_the_integration_branch():
     auto = SKILL.read_text().split("### `plan --auto`")[1].split("\n## ")[0]
     assert "plan/<spec-slug>" in auto and "integration branch" in auto
+
+
+def test_plan_auto_waits_for_nobody() -> None:
+    auto = section("plan").partition("### `plan --auto`")[2]
+    assert "Nothing in `--auto` waits for the user" in auto
 
 
 def test_run_is_done_when_the_acceptance_checks_pass():
@@ -463,6 +477,20 @@ def test_pstack_is_optional_with_one_skip_rule() -> None:
     assert SKIP_RULE in top, "the skip rule belongs before ## /autopilot help"
     rule = next(p for p in top.split("\n\n") if SKIP_RULE in p)
     assert "skip" in rule and "report" in rule
+    assert "ketchup" in rule, "the rule must cover the build report when ketchup is skipped"
+    assert "red flags" in rule, "the rule must cover plan's Architecture design red flags"
+
+
+def test_ticket_weight_names_the_independent_review_for_lite_and_standard() -> None:
+    weight = re.search(r"(?m)^## Ticket weight\n(.*?)(?=\n## |\Z)", SKILL.read_text(), re.DOTALL)
+    assert weight is not None
+    sentence = next(x for x in re.split(r"(?<=\.) ", weight.group(1)) if "Lite and Standard" in x)
+    assert "**Independent review**" in sentence
+
+
+def test_skill_has_no_html_comments_but_the_routing_marker() -> None:
+    comments = re.findall(r"<!--(?! autopilot)", SKILL.read_text())
+    assert not comments, f"{len(comments)} HTML comments besides the routing marker"
 
 
 def test_setup_offers_pstack_as_optional() -> None:

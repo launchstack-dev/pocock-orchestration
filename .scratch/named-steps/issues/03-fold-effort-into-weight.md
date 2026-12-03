@@ -1,6 +1,6 @@
 # 03: Fold `--effort` into ticket weight (pending owner D1)
 
-Status: ready-for-agent
+Status: resolved
 
 Blocked by: 02
 
@@ -31,3 +31,4 @@ Plan's **Spec and slice** cites the section instead of defining Heavy. In the T3
 
 - 2026-12-03: owner accepted every recommended decision (A–P in the planning thread); this ticket waits only on its `Blocked by:` tickets now.
 - 2026-12-03 (Codex) — Recorded ticket weight replaces `--effort`, with the same build and merge gate for Lite and Standard. README documents unattended `plan --auto` and its charter requirement, so its options match the skill's argument hint.
+- 2026-12-03: merged in PR #7 (squash 255b3ea on autopilot/t3-routing-followups) after a clean independent recheck at 57da10a.

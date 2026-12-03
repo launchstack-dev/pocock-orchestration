@@ -221,3 +221,5 @@ The owner accepted every recommended answer on this spec's decision list. Items 
 | PR #7 fix 2 | builder | codex gpt-6.2-sol medium | 2 | f15d0f2 | pr7-fix2-build-r1 | pr7-fix2-build-r1 (T3) | none | stopped: README row selector couldn't match the requested label (test bug) |
 | PR #7 fix 2 | TDD worker | claude sonnet (run override) | 2 | f15d0f2 | native Agent | ac9ce312b16604773 | 5402cb2 | selector fixed; same 7 red |
 | PR #7 fix 2 | builder | codex gpt-6.2-sol medium | 2 | 5402cb2 | pr7-fix2-build-r2 | pr7-fix2-build-r2 (T3) | b1553b8 | merged, 108 passed, tests/ untouched |
+| PR #7 | independent review (recheck) | claude sonnet-5-5 high | 2 | f553f41...57da10a | pr7-independent-review-r2 | pr7-independent-review-r2 (T3) | 57da10a | clean |
+| PR #7 | merge gate | orchestrator | — | 57da10a | — | — | 255b3ea | merged: review clean at head, 108 passed locally, Prove off, /cso n/a |

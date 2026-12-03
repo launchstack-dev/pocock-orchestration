@@ -1,6 +1,6 @@
 # 05: One copy each: help defers to the routing block, the front door to build's Setup check
 
-Status: ready-for-agent
+Status: resolved
 
 Blocked by: 04
 
@@ -41,3 +41,4 @@ Weight: Lite. Deletes duplicated rows and sentences; one file is outside the rep
 ```
 
 - 2026-12-03: Help points to the routing block and lists `/autopilot routes`. The fable front door uses build's Setup check and spells out charter approval and launch timing. Owner decision K makes pstack optional in setup and gives each skipped pstack step a one-line report entry.
+- 2026-12-03: merged in PR #7 (squash 255b3ea on autopilot/t3-routing-followups) after a clean independent recheck at 57da10a.

@@ -1,6 +1,6 @@
 # 04: Tests assert consistency and owner decisions, not sentences
 
-Status: ready-for-agent
+Status: resolved
 
 Blocked by: 02
 
@@ -22,3 +22,4 @@ Leave `test_run_guard.py` and the installed-pack tests untouched. Check 4 fails 
 - [ ] Check 6 catches a mutation: add "run Pocock `made-up-skill`" to SKILL.md and it turns red. Restore from a scratchpad backup.
 - [ ] `python3 -m pytest -q` is green (check 4 is xfail).
 - 2026-12-03 (TDD worker, test-only): applied the disposition table in tests/test_skills.py. Deleted `test_missing_setup_asks_then_runs_it`; replaced `test_help_routes_every_subcommand` with check 4 (xfail strict until ticket 05 adds the `routes` help row; 05 removes the mark); added check 6 plus a scan fixture; swapped sentence assertions for tokens or `step()` order. The build-ordering merge was already done in 02. Check 6 forced the installed-check lists to grow: GSTACK +qa-only, build-check; POCOCK +diagnosing-bugs, improve-codebase-architecture; PSTACK_SKILLS +arena (all named in SKILL.md, all installed). Mutation `run Pocock `made-up-skill`` fails check 6 naming it; restored, green (91 passed, 1 xfailed).
+- 2026-12-03: merged in PR #7 (squash 255b3ea on autopilot/t3-routing-followups) after a clean independent recheck at 57da10a.

@@ -1,6 +1,6 @@
 # 01: Build's steps are cited by name, and a test resolves every citation
 
-Status: ready-for-agent
+Status: resolved
 
 Blocked by: None (can start immediately)
 
@@ -24,3 +24,4 @@ While in the setup check, fix "If either is missing" (three bullets) to "If any 
 ## Comments
 
 - Named the build checks, renumbered the workflow, and updated its prose references. The citation resolver checks both reference shapes with a floor of five, and the build ordering tests use `step()`. `python3 -m pytest -q` passed with 79 tests. Renaming **Prove** to **Proof** produced one failure naming the dangling **Prove** citation. Restoring from the scratchpad backup returned the suite to green.
+- 2026-12-03: merged in PR #7 (squash 255b3ea on autopilot/t3-routing-followups) after a clean independent recheck at 57da10a.

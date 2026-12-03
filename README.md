@@ -22,22 +22,34 @@ Every step calls a skill from one of those packs. The [autopilot skill](skills/a
 
 Not sure where to start? `/autopilot help "<what you're trying to do>"`.
 
-## The flow
+## How it works
 
-```text
-raw issues ──► triage ──┐
-                        ├─► plan ─► build ─────────────────────────────► merge
-idea ─► /office-hours ──┘   decide    implement-spec (parallel by wave)    gate
-                            UX         design-review (UI)                   ▲
-                            arch       Prove (only with --prove)            │
-                            eng        independent review ── cso ── arbiter ┘
-                            spec
-                            tickets
+Autopilot is one skill file that calls skills from the packs in order. It adds only the rules no pack has: who answers a question when you're away (Ask), the merge gate, which model runs which role, ticket weight, and the unattended run. Two small scripts enforce what prose can't: [`run-guard.sh`](skills/autopilot/bin/run-guard.sh) blocks hard stops during a run, and [`acceptance`](skills/autopilot/bin/acceptance) decides when a run is done.
+
+```mermaid
+flowchart LR
+  you(["/autopilot &lt;command&gt;"]) --> skill["autopilot<br/>SKILL.md"]
+  skill -->|decide · design · spec · build · review| pocock["Matt Pocock's skills"]
+  skill -->|UX · eng review · security · QA| gstack["gstack"]
+  skill -.->|prove · blast radius · reflect<br/>optional| pstack["pstack"]
+  skill --> repo["your repo<br/>charter · tickets · PRs"]
+  guard["run-guard.sh"] -.blocks risky commands during a run.-> repo
+  acc["acceptance"] -->|DONE / NOT DONE| skill
 ```
 
-Outside the flow: `/qa-only` and `/qa` test the running app by hand, and `/pstack:arena` weighs competing designs.
+```mermaid
+flowchart LR
+  setup["setup<br/>once"] --> triage["triage"] --> plan["plan<br/>(attended)"] --> build["build<br/>(unattended)"] --> gate{"merge<br/>gate"} --> merged[(merged PR)]
+  charter["charter"] --> launch["launch"] --> run["run<br/>(unattended loop)"]
+  run -->|plan --auto| plan
+  run -->|build| build
+  run -->|bin/acceptance| done(["DONE"])
+  merged --> harden["harden"]
+```
 
-Hard stops wait for the user. [`run-guard.sh`](skills/autopilot/bin/run-guard.sh) defines the guarded stops. [`acceptance`](skills/autopilot/bin/acceptance) decides when an unattended run is done.
+The detailed diagrams (each pack's role, one build step by step, the launch-and-run sequence, and who answers questions) are in **[docs/how-it-works.md](docs/how-it-works.md)**. Every command, option, file and tool is listed in **[docs/reference.md](docs/reference.md)**.
+
+Outside the flow: `/qa-only` and `/qa` test the running app by hand, and `/pstack:arena` weighs competing designs.
 
 ## Commands
 
@@ -51,6 +63,10 @@ Hard stops wait for the user. [`run-guard.sh`](skills/autopilot/bin/run-guard.sh
 | `build [repo]` | no | Setup check → call `/autopilot verify` first when build is given `--prove` (needs pstack) → ticket-graph check → `implement-spec` → `/design-review` (UI) → Prove (**off by default**; `--prove` adds `verify-<app>` + `blast-radius`) → independent `claude -p` review → `/cso` when Heavy or risky (findings park the PR) → arbiter → merge gate → report. |
 | `verify [repo]` | yes | Creates the repo's verify skill if it is missing and refreshes it if stale. When called directly, it refreshes existing skills regardless of age. `build` calls it with `--prove`. |
 | `harden` | yes | Runs `reflect` and `correct` to propose types, lint rules, or tests for repeat mistakes. |
+| `routes [show \| set \| reset]` | yes | Shows or changes which harness and model runs each role, for this run, this repo or this machine. |
+| `charter` | yes | Writes `docs/agents/charter.md` and `docs/agents/acceptance.json` from your goals, dry-runs the checks and creates the parent issue: the standard an unattended run decides against. |
+| `launch [repo]` | yes, short | Preflight → Brief → Confirm → Start. Starts an unattended `run`: prints the `/goal` line on Claude Code, and opens the run thread itself under T3. |
+| `run` | no | The loop `launch` starts. It plans and builds from the charter until `bin/acceptance` says DONE or the turn bound is reached. |
 
 Options for the commands above
 
@@ -120,6 +136,12 @@ The check fails and names the skill if an upgrade removed or renamed one that au
 ## Layout
 
 ```text
-skills/autopilot/SKILL.md   the skill (the only file Claude reads)
-tests/test_skills.py        checks every routed skill is installed and key rules hold
+skills/autopilot/SKILL.md      the skill: the sequence and autopilot's own rules
+skills/autopilot/T3.md         T3 adapter: dispatch, checkouts, the route editor
+skills/autopilot/bin/          run-guard.sh (run guard hook) and acceptance (done verdict)
+skills/flows/SKILL.md          maps user flows before planning
+docs/how-it-works.md           diagrams: packs, build, launch and run, Ask
+docs/reference.md              commands, options, routes, files and tools
+docs/adr/                      decisions about autopilot itself
+tests/                         checks every routed skill is installed and key rules hold
 ```

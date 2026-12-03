@@ -26,21 +26,17 @@ This is the stack's `ask-matt`. Read the user's situation, then name the one sub
 | Situation | Run |
 |---|---|
 | First time in this repo, or on this machine | `/autopilot setup` |
+| Change which model runs a role | `/autopilot routes` |
 | An idea, and you're not sure what to build | `/office-hours` (you run it), then `/autopilot plan` |
 | Bugs, requests or issues piling up in the tracker | `/autopilot triage` |
 | A feature to design and turn into tickets | `/autopilot plan` |
-| A flat feature list, and you want to see the user flows it serves | `flows` |
+| A flat feature list, and you want to see the user flows it serves | `flows`, then `/autopilot plan` |
 | Goals or a feature list, and you want Fable to plan and build them unattended | `fable-prompt-engine` (writes the charter and the `/goal`), which launches `/autopilot run` |
 | Write or revise the decision standard for unattended planning | `/autopilot charter` |
 | Tickets are ready | `/autopilot build` |
 | The app changed and the proof map may be out of date | `/autopilot verify` |
 | After a few builds, or the same mistakes keep coming back | `/autopilot harden` |
-| A bug | Pocock `diagnosing-bugs` |
-| Review a branch or PR by hand | Pocock `code-review` |
-| Open a PR from a branch you built by hand ("ship it") | `/ship` (Claude Code's built-in; `/gstack-ship` for gstack's VERSION/CHANGELOG flow) |
-| Merge and deploy to production ("deploy", "land", "go live") | `/land-and-deploy`, then `/canary` |
-| One attempt at a design, interface or spec would lock in the wrong shape (occasional, token-heavy) | `/pstack:arena`, run by you |
-| Test the running app for bugs | gstack `/qa-only` (report only, feed the findings to `/autopilot triage`) or `/qa` (finds and fixes) |
+| Test the running app for bugs | gstack `/qa-only` (report only, feed the findings to `/autopilot triage`) |
 | Codebase upkeep, not a feature | `/autopilot architecture`, then `/autopilot triage` |
 | Which skill owns a job | the `## Skill routing` block in the repo's CLAUDE.md |
 

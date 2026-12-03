@@ -36,5 +36,5 @@ Weight: Standard, because it is prose plus one test. It changes which route audi
 - 2026-12-03 orchestrator: live proof. Dispatched build's Security step via `delegate_task` to `codex gpt-6.2-astra` (reasoningEffort high, clientRequestId `cso-t3-02-live-proof-astra`) against a recreated fixture (base/merge-base `0f74d25`, auth head `f61bd31`). The brief named `~/.codex/skills/gstack-cso/SKILL.md`, a clean detached checkout verified at the candidate, static `--diff --base` only, findings returned not posted, up to three nested challenge reviewers.
   - start: `/Users/jensencarlsen/.codex/skills/gstack/bin/gstack-cso-launcher start --repo <scratchpad>/cso-fixture-head --diff --base 0f74d25b88ac9178ecf6dd7adbe056b7f368cb0d`
   - run `1796327460319-e15dc34afc387bb7`, first line: `complete — default (diff against 0f74d25b88ac9178ecf6dd7adbe056b7f368cb0d)`
-  - supported finding: `54e10b685a50807fde2caffddc23647e`, high, `app.py:12`; hypotheses 0. Worktree removed; fixture deleted with `cc-clean`.
+  - supported finding: `54e10b685a50807fde2caffddc23647e`, high, `app.py:12`; hypotheses 0. Worktree removed. `cc-clean` refuses a directory holding a repository, so the fixture is left for the 24h scratchpad sweep.
   - So the T3-launched Codex child can run `/cso` (no sandbox prerequisite surfaced; spec's "Not verified" item 1 is answered).

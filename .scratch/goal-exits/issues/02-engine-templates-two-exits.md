@@ -285,3 +285,31 @@ diff -ru /private/tmp/claude-501/-Users-jensencarlsen-Projects-pocock-orchestrat
  ````
  
 ~~~~~
+
+### Round 2 launcher verification
+
+The named round 2 backup was unavailable. The diff uses the pre-edit script reconstructed by reversing the two launcher wording edits.
+
+```text
+/goal Read /Users/jensencarlsen/Projects/pocock-orchestration/.claude/worktrees/goal-exits-fix2/.launcher-fix2-wlr48ovs/prompt.md and execute everything below the divider line as the goal. Completion means EITHER (a) the artifacts exist. The prompt file's checklist is updated. The last message shows a status table for the named items, states whether any merge, tag or hard-stop action was taken, lists each one with the command and its effect, and reports any other actions taken against a constraint. OR (b) the run has stopped early for its turn bound, a hard stop it would have had to take, or a constraint it broke, and the last message shows the same table with each unfinished named item's current state, the reason for stopping, and anything that was done against a constraint. If a safety-stop action is required, stop under (b) and report the exact plan/diff/command, expected effect, rollback, and remaining safe work. If not done by about 60 turns, stop under (b). Start now.
+```
+
+```diff
+--- make_heredoc.py.before-edit
++++ /Users/jensencarlsen/.claude/skills/fable-prompt-engine/scripts/make_heredoc.py
+@@ -36,11 +36,11 @@
+ def build_launcher(dest: str, done_state: str, safety_stop: str, max_turns: int) -> str:
+     return (
+         f"/goal Read {repo_relative(dest)} and execute everything below the divider line as the goal. "
+-        f"Completion means EITHER (a) {done_state.rstrip('.')}. The last message shows a status table for "
+-        "the items named in the prompt file, states whether any merge, tag or hard-stop action was taken, "
++        f"Completion means EITHER (a) {done_state.rstrip('.')}. The prompt file's checklist is updated. "
++        "The last message shows a status table for the named items, states whether any merge, tag or hard-stop action was taken, "
+         "lists each one with the command and its effect, and reports any other actions taken against a constraint. "
+         "OR (b) the run has stopped early for its turn bound, a hard stop it would have had to take, "
+-        "or a constraint it broke, and the last message shows the same table with each unfinished item's current state, "
++        "or a constraint it broke, and the last message shows the same table with each unfinished named item's current state, "
+         "the reason for stopping, and anything that was done against a constraint. "
+         f"If a safety-stop action is required, stop under (b) and {safety_stop}. "
+         f"If not done by about {max_turns} turns, stop under (b). Start now."
+```

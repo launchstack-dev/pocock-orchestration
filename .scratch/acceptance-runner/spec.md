@@ -411,3 +411,11 @@ after 01 merges.
 ## Owner decisions (2026-12-03)
 
 The owner accepted every recommended answer on this spec's decision list. Items marked `(pending owner)` are settled as recommended.
+
+## Build record
+
+| Ticket | Role | Route | Base | Dispatch | Candidate | Result |
+|---|---|---|---|---|---|---|
+| 01 | TDD worker | claude sonnet | f781193 | native Agent | 63387b3 | 19 red as intended |
+| 01 | builder | codex gpt-6.2-sol medium | 63387b3 | acceptance-runner-01-build-r1 (T3) | 94dfdff | merged c061c3a, 288, tests/ untouched; runner 70 lines |
+| 02 | orchestrator (Lite) | session | c061c3a | direct, test-first | 1cae351 | 289; GLOSSARY terms from the spec |

@@ -602,10 +602,27 @@ def test_run_is_done_when_the_acceptance_checks_pass():
     charter = text.split("## `/autopilot charter`")[1].split("\n## `/autopilot plan`")[0]
     assert "acceptance.json" in charter and '"check": "owner"' in charter
     assert "stop before build: off" in charter and "- returned:" in charter
+    assert "bin/acceptance" in charter
     run = text.split("## `/autopilot run`")[1].split("\n## ")[0]
     assert "acceptance check" in run and "closing list" in run
-    assert "docs/agents/acceptance.json" in run, "launcher needs surfaced check output"
+    assert "bin/acceptance" in run and "bin/acceptance" in run_launcher(), "launcher asks for the runner's verdict"
+    assert "every acceptance check" not in run, "the run explains how to run the checks once"
     assert "Unattended run" in (SKILL.parent / "T3.md").read_text()
+
+
+def test_dry_run_and_t3_use_the_acceptance_runner() -> None:
+    text = SKILL.read_text()
+    t3 = T3_GUIDE.read_text()
+    for name, body in (("SKILL.md", text), ("T3.md", t3)):
+        for stale in ("every acceptance check", "clean checkout of the base branch"):
+            assert stale not in body, f"{name} re-explains how to run the checks: '{stale}'"
+    charter = text.split("## `/autopilot charter`")[1].split("\n## `/autopilot plan`")[0]
+    assert re.search(r"bin/acceptance <charter[- ]branch>", step_text(charter, "Dry run")), "dry run runs the runner on the charter branch"
+    run = text.split("## `/autopilot run`")[1].split("\n## ")[0]
+    missing = next(x for x in run.splitlines() if "**Charter without `acceptance.json`**" in x)
+    assert "bin/acceptance" in missing and "exit" in missing, "the missing-list trigger is the runner's exit 2"
+    unattended = t3.split("## Unattended run", 1)[1].split("\n## ", 1)[0]
+    assert unattended.count("bin/acceptance") == 1, "T3's Unattended run names the runner once"
 
 
 def test_ticket_weight_has_one_definition_and_no_effort_flag() -> None:
@@ -1548,3 +1565,7 @@ def test_t3_restates_nothing_from_the_security_step() -> None:
     t3 = T3_GUIDE.read_text()
     for stale in ("--base", "No supported findings", "auth, payments, email or secrets"):
         assert stale not in t3, f"T3.md restates build's Security step: '{stale}'"
+
+
+def test_build_hard_stops_park_a_changed_acceptance_list() -> None:
+    assert "acceptance.json" in build_hard_stops(), "a PR that edits the list never merges without the user"

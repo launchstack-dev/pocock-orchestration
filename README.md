@@ -36,7 +36,7 @@ idea ─► /office-hours ──┘   decide    implement-spec (parallel by wave
 
 Outside the flow: `/qa-only` and `/qa` test the running app by hand, and `/pstack:arena` weighs competing designs.
 
-Hard stops wait for the user. [`run-guard.sh`](skills/autopilot/bin/run-guard.sh) defines the guarded stops.
+Hard stops wait for the user. [`run-guard.sh`](skills/autopilot/bin/run-guard.sh) defines the guarded stops. [`acceptance`](skills/autopilot/bin/acceptance) decides when an unattended run is done.
 
 ## Commands
 

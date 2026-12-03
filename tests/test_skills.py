@@ -764,3 +764,30 @@ def test_routes_section_validates_without_t3_and_shows_claude_target() -> None:
     body = section("routes")
     assert "Agent" in body, "routes must validate against the models the Agent tool accepts"
     assert "Claude" in body, "routes must show the Claude-resolved target"
+
+
+# role-policy 02: each neutral rule lives once, in SKILL.md `## Roles`.
+def test_t3_guide_cites_roles_instead_of_restating_them() -> None:
+    text = T3_GUIDE.read_text()
+    assert "## Roles" in text, "T3.md must cite SKILL.md `## Roles`"
+    for stale in ("machine defaults", "role-specific overrides", "Round three", "round two"):
+        assert stale not in text, f"T3.md restates a neutral rule: '{stale}'"
+    for kept in ("orchestrator_capabilities", "delegate_task", "clientRequestId", "wait timeout",
+                 "Route editor", "Stage routes", "t3_worktree_list"):
+        assert kept in text, f"T3.md lost its T3 mechanics token '{kept}'"
+
+
+def test_t3_guide_has_no_closing_check_routing_line() -> None:
+    assert "Dispatch the closing check" not in T3_GUIDE.read_text(), "run's Stop owns the closing check route"
+
+
+def test_readme_does_not_restate_roles() -> None:
+    text = README.read_text()
+    for gone in ("## Models", "## The rules autopilot adds", "5 fixer"):
+        assert gone not in text, f"README must not contain '{gone}'"
+    for flag in ("--builder", "--judge"):
+        bullet = next(x for x in text.splitlines() if x.startswith(f"- `{flag} "))
+        assert "run override" in bullet and "/autopilot routes" in bullet, f"README {flag} bullet must say 'run override' and point to /autopilot routes"
+    outside = re.sub(r"(?ms)^\| Pack \|.*?\n\n", "", text)
+    hits = re.findall(r"(?i)\b(opus|sonnet|haiku)\b", outside)
+    assert not hits, f"README names model aliases outside the pack-install table: {sorted(set(hits))}"

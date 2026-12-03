@@ -204,3 +204,12 @@ skill.
 ## Owner decisions (2026-12-03)
 
 The owner accepted every recommended answer on this spec's decision list. Items marked `(pending owner)` are settled as recommended.
+
+## Build record
+
+| Ticket | Role | Route | Round | Base | Dispatch | Candidate | Result |
+|---|---|---|---|---|---|---|---|
+| 01 b1 | TDD worker | claude sonnet (TDD worker route) | 1 | a0f1ed4 | native Agent | 807b1e2 | 3 red as intended |
+| 01 b1 | builder | codex gpt-6.2-sol medium | 1 | 807b1e2 | verify-lifecycle-01-b1-build-r1 (T3) | 297eaab | green, 110 passed, tests/ untouched |
+| 01 b2 | TDD worker | claude sonnet | 1 | 297eaab | native Agent | 8ffc5e3 | 1 red as intended |
+| 01 b2 | builder | codex gpt-6.2-sol medium | 1 | 8ffc5e3 | verify-lifecycle-01-b2-build-r1 (T3) | ae9ab8f | merged, 112 passed, tests/ untouched |

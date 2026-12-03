@@ -207,38 +207,44 @@ def test_named_step_citations_resolve() -> None:
     assert count >= 10, f"Expected at least 10 named step citations, found {count}"
 
 
-def front_door_steps() -> tuple[str, str]:
+def test_engine_hands_off_to_launch() -> None:
+    # run-launch spec check 5 (replaces named-steps 05's front-door test: the front door is gone).
     engine = found("fable-prompt-engine", ALL_ROOTS)
     if engine is None:
         pytest.skip("fable-prompt-engine not installed")
-    door = engine.read_text().partition("## Autopilot front door")[2]
-    steps = dict(re.findall(r"(?m)^(\d)\. (.*)$", door.split("\n## ", 1)[0]))
-    return steps["1"], steps["2"]
+    text = engine.read_text()
+    assert "/autopilot launch" in text
+    assert "## Autopilot front door" not in text
+    assert "follow ~/.claude/skills/autopilot/SKILL.md" not in text.lower()
 
 
-def test_front_door_cites_build_setup_check_instead_of_listing_it() -> None:
-    step1, _ = front_door_steps()
-
-    assert "build's **Setup check**" in step1
-    for item in ("## Agent skills", "<!-- autopilot", "CONTEXT.md"):
-        assert item not in step1, f"step 1 lists a setup-check item: {item}"
+def steering_lines() -> list[str]:
+    block = SKILL.read_text().split("**Steering the lead**", 1)[1].split("\n\n", 1)[0]
+    return re.findall(r'"([^"]+)"', block)
 
 
-def test_front_door_charter_step_has_no_sentence_fragment() -> None:
-    _, step2 = front_door_steps()
+def test_steering_lines_match_the_engine_guidance(guidance: Path | None = None) -> None:
+    # run-launch spec check 6: run's Steering the lead quotes the engine's Fable guidance verbatim.
+    if guidance is None:
+        guidance = HOME / ".claude/skills/fable-prompt-engine/references/fable-5-agent-guidance.md"
+    if not guidance.is_file():
+        pytest.skip("fable-prompt-engine not installed")
+    text = guidance.read_text()
+    lines = steering_lines()
+    assert lines, "Steering the lead quotes no lines"
+    for line in lines:
+        assert line in text, f"steering line not in the guidance: {line[:60]}"
 
-    fragments = sentence_fragments(step2)
-    assert not fragments, f"step 2 has sentence fragments: {fragments}"
 
-
-def sentence_fragments(text: str) -> list[str]:
-    text = re.sub(r"\b(e\.g|i\.e|vs|etc)\.", r"\1", text)
-    return re.findall(r"[.!?] ([a-z][^.]{0,40})", text)
-
-
-def test_fragment_check_ignores_abbreviations() -> None:
-    assert sentence_fragments("Use a flag, e.g. foo, or bar vs. baz, i.e. qux.") == []
-    assert sentence_fragments("Done. then it stops") == ["then it stops"]
+def test_steering_check_catches_a_changed_word(tmp_path: Path) -> None:
+    src = HOME / ".claude/skills/fable-prompt-engine/references/fable-5-agent-guidance.md"
+    if not src.is_file():
+        pytest.skip("fable-prompt-engine not installed")
+    first = steering_lines()[0]
+    copy = tmp_path / "guidance.md"
+    copy.write_text(src.read_text().replace(first, first.replace("stopping", "pausing", 1)))
+    with pytest.raises(AssertionError):
+        test_steering_lines_match_the_engine_guidance(copy)
 
 
 def test_step_references_use_names() -> None:

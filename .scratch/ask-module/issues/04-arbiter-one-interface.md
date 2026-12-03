@@ -34,3 +34,4 @@ Weight: Standard. It redefines a glossary term and the arbiter's input and outpu
 ## Comments
 
 - 2026-12-03 orchestrator: `## Models` became `## Roles` (role-policy) before this was built, so the "Models table untouched" check reads "the Roles seed row's arbiter route covers every caller" (it does: Planner, heavy-review, arbiter). ADR-0002 was taken, so the ADR is `docs/adr/0003-the-arbiter-is-one-interface.md`.
+- 2026-12-03 orchestrator (PR #11 round 2): T3.md now states disputed-finding routing once (line 63, uphold or dismiss); the duplicate at line 5 was removed in round 1, so "two dispute lines" reads as one.

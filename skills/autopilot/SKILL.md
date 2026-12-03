@@ -178,7 +178,7 @@ Run it in one context. Don't compact before `to-tickets`, because `to-spec` buil
 0. **Flows.** Run `flows` (this repo's skill, because no pack maps user flows before grilling). It writes `docs/flows.md`: the actors and their jobs, each flow's steps and branches, the features hung on those steps, and the release slices. Skip it for a change that touches no user flow.
 1. **Decide.** Run Pocock `grill-with-docs`, which writes `GLOSSARY.md` and ADRs. Its design tree starts from the flow steps, and its first round is the open questions from `flows`. If you ran `/office-hours` first, start from its design doc.
    - **Attended** (the default): you answer each question.
-   - **`--auto-grill`** uses [Ask](#ask) for each grilling question: the agent drafts each recommended answer, and the arbiter approves it against the charter, or without one against Ask's `--auto-grill` rule, or sends it to you. A **new** seam always goes to you.
+   - **`--auto-grill`** uses [Ask](#ask) for each grilling question: the agent drafts each recommended answer, and the arbiter approves it against the charter, or without one against Ask's `--auto-grill` rule, or sends it to you. A **new** seam always goes to you (`plan --auto` overrides this in [Ask](#ask)).
 2. **UX** (UI features only):
    - Run gstack `/plan-design-review` with you there. It covers information architecture, the empty, error and loading states, user journeys and responsive layout.
    - For a new app, run `/design-consultation` once to produce `DESIGN.md`.
@@ -257,7 +257,7 @@ After **5** fixer runs per PR, the next failure follows **park**.
 
 Then run `gh pr merge <n> --squash --match-head-commit <sha>`. Deploys stay with the user: `/land-and-deploy`, then `/canary`.
 
-**Hard stops.** These wait for the user: ask attended, or post a hard-stop entry per [Ask](#ask) unattended. These never merge unattended:
+**Hard stops.** These wait for the user: post a hard-stop entry per [Ask](#ask) and go on with other work. These never merge unattended:
 - database migrations;
 - anything that emails real customers;
 - production config;
@@ -327,8 +327,8 @@ Autopilot's own, because no pack sequences plan → build → harden unattended.
 Autopilot owns Ask because no pack decides who answers when the user is absent. It uses gstack's spawned mode and grilling's recommended-answer format.
 Write `ask: <question> (recommended: <answer>: <reason>)` and state what each answer does at the call site.
 
-Every subagent brief says attended or unattended. Use unattended mode under `/autopilot run`, `plan --auto`, `--auto-grill`, or when the brief says unattended. Otherwise, use attended mode and call AskUserQuestion once with the recommended option first.
-Unattended, match the question against the charter's Autonomy lines in order: human → returned → panel → agent. If no line matches, use `agent`. An answer that is an attended command (setup, triage, charter) is `human`. A new seam is `human` under `--auto-grill`; under `plan --auto` it follows its charter line, or `panel` if no line matches. With no charter, every unattended question is `human` except under `--auto-grill`. There, send any proposal to add a new seam, delete an owner-facing command or flag, or contradict an ADR or the repo's `CLAUDE.md` to the human. A fresh delegate on the arbiter route approves every other draft answer or sends it to the human.
+Every subagent brief says attended or unattended. Use unattended mode under `/autopilot run`, `plan --auto`, `--auto-grill`, `/autopilot build` once its preflight checks pass, or when the brief says unattended. Otherwise, use attended mode and call AskUserQuestion once with the recommended option first.
+Under `--auto-grill`, the agent drafts each answer and the arbiter approves it against the charter or sends it to the human. A new seam always goes to the human. With no charter, so does any proposal to delete an owner-facing command or flag or to contradict an ADR or the repo's `CLAUDE.md`. Otherwise unattended, match the question against the charter's Autonomy lines in order: human → returned → panel → agent. If no line matches, use `agent`. An answer that is an attended command (setup, triage, charter) is `human`. Under `plan --auto`, a new seam follows its charter line, or `panel` if no line matches. With no charter, every such question is `human`.
 
 - **agent:** accept the recommended answer. Record it in an ADR or the glossary for grilling and in the build report otherwise.
 - **panel:** a fresh **red team** on the planner route gets the charter, the question and the recommended answer, not the planner's reasoning, and gives the strongest alternative, a concrete way the recommendation fails, and the charter criterion at risk; it reports only objections that would change the answer. The arbiter uses the charter, question and objections to choose the recommended answer or the red team's alternative. One red-team round per question.
@@ -338,7 +338,7 @@ Unattended, match the question against the charter's Autonomy lines in order: hu
 **The arbiter** is a fresh delegate on the arbiter route. Give it the question, the options with the recommended one marked, and the evidence. Withhold the asker's reasoning. It returns one option, a one-line reason, and high or low confidence. At every caller, the charter's `escalate` rule turns a low-confidence ruling on a hard-to-reverse decision into a human ask.
 
 Subagents return their asks and entry details in their result. The lead posts the entries once. Run unattended gstack skills with `GSTACK_SESSION_KIND=spawned`. gstack records its auto-picks in its completion report and leaves consent, destructive or irreversible choices as pending gate items. Turn each pending item into an ask and re-ask each auto-pick on a topic the charter puts above `agent`.
-Post one comment per entry on the charter's `## Parent` or, without a charter, the first issue or spec named in the command. Use `## Comments` in a local issue file. An attended session with neither prints the list at the end. Read the parent before posting, skip questions already open, and count `D<n>` up per parent.
+Post one comment per entry on the charter's `## Parent` or, without a charter, the first issue or spec named in the command. Use `## Comments` in a local issue file. An attended session with neither prints the list at the end. Read the parent before posting, skip questions already open, and count `D<n>` up per parent. A hard-stop entry's command is the user's to run; the lead never runs it and settles the entry only when the user reports it ran.
 
 ```markdown
 **D<n> · <human | returned | hard stop>** · waits: <tickets or branch, or "nothing">

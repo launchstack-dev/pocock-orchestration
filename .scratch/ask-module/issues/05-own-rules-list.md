@@ -26,3 +26,7 @@ On ✗, close this ticket with D1's answer as the reason.
 ## Comments
 
 - 2026-12-03: owner accepted every recommended decision (A–P in the planning thread); this ticket waits only on its `Blocked by:` tickets now.
+
+## Comments
+
+- 2026-12-03 orchestrator: README no longer has an own-rules list (role-policy removed its rules section), so D1 changes two lists: SKILL.md's intro and CLAUDE.md.

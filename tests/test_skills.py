@@ -1639,3 +1639,14 @@ def test_launch_is_in_the_argument_hint_and_help_routes_goals_to_it() -> None:
     assert "launch" in [x.strip() for x in hint.group(1).split("  ")[0].split("|")]
     row = next(r for r in section("help").splitlines() if r.startswith("| Goals or a feature list"))
     assert "`/autopilot launch`" in row.split("|")[2]
+
+
+def test_routing_long_run_line_names_launch_and_matches_claude_md() -> None:
+    # run-launch spec check 4: setup's routing template and this repo's CLAUDE.md send long runs to launch.
+    def long_run(text: str) -> str:
+        return next(x for x in text.splitlines() if x.startswith("- Long unattended run"))
+    template = long_run(SKILL.read_text())
+    assert "/autopilot launch" in template and "fable-prompt-engine writes" not in template
+    assert long_run((ROOT / "CLAUDE.md").read_text()) == template
+    assert "/autopilot launch" in README.read_text().split("## Quick start", 1)[1].split("\n## ", 1)[0]
+

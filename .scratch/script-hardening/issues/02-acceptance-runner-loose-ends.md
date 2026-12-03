@@ -1,0 +1,33 @@
+# 02: Acceptance runner loose ends
+
+Status: ready-for-agent
+Blocked by: None (can start immediately)
+Weight: Standard. A script that kills process groups and removes worktrees, so it needs the `/cso` and `/adhd` reviews.
+
+## Parent
+
+`.scratch/script-hardening/spec.md`
+
+## What to build
+
+Review-debt 26's "Smaller, fix when the runner is next touched" list is the contract:
+
+- bounded check output;
+- a second signal during the grace period still ends in SIGKILL;
+- a failed `git worktree add` leaves no empty directory and no "Kept" message;
+- the checkout root is correct when run from a submodule;
+- the setsid note is confirmed covered by the charter rule.
+
+The `bin/acceptance` interface stays the same: its arguments, exit codes 0, 1 and 2, and the verdict line.
+
+## Acceptance criteria
+
+- [ ] A check that prints far past the limit can't grow its output file without bound, and the tail is still shown (test).
+- [ ] A second signal during the grace period still ends in SIGKILL (test, or a by-hand check stated in the PR).
+- [ ] A failed worktree add leaves nothing behind and says so (test).
+- [ ] Run from a submodule, the checkout lands in the submodule's `.claude/worktrees/` (test).
+- [ ] The exit codes and verdict line are unchanged.
+- [ ] `/cso` and `/adhd` have run on `bin/acceptance`. Their findings are fixed or listed for the owner.
+- [ ] `python3 -m pytest -q` is green.
+
+## Comments

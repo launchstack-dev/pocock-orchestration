@@ -1,0 +1,23 @@
+# 01: Prefactor the citation test helpers
+
+Status: ready-for-agent
+Blocked by: None (can start immediately)
+Weight: Lite. Test-only.
+
+## Parent
+
+`.scratch/skill-hygiene/spec.md`
+
+## What to build
+
+The citation tests check citations instead of restating them. The name resolver and the no-bare-numbers ban replace the hard-coded list of about 25 (section, step) pairs, and one citation regex serves every test that needs it. Review-debt 18's body is the contract.
+
+## Acceptance criteria
+
+- [ ] There is no hard-coded list of citation pairs.
+- [ ] Mutation check: a dangling citation turns the suite red.
+- [ ] Mutation check: a citation by number turns the suite red.
+- [ ] Every citation test uses the one citation regex.
+- [ ] `python3 -m pytest -q` is green.
+
+## Comments

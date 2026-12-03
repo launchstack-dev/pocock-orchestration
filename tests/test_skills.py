@@ -506,6 +506,16 @@ def test_triage_routes_ready_issues_to_a_build_order():
     assert "/autopilot build #<n>" in t and "/autopilot plan" in t
 
 
+def test_triage_groups_by_dependency_and_shows_waves_before_approval():
+    group = step_text(section("triage"), "Group the `ready-for-agent` issues")
+    assert "never by theme" in group, "groups follow dependencies and shared files, not topics"
+    assert "same files" in group and "one group" in group, "dependent or file-sharing issues form one group"
+    assert "independent" in group, "separate groups must be independent"
+    assert "waves" in group and "before you approve" in group, "triage shows the waves before approval"
+    end = step_text(section("triage"), "End")
+    assert "never a dependency" in end, "the command list is not an ordering mechanism"
+
+
 def test_unattended_run_has_charter_bound_and_tracker_evidence():
     text = SKILL.read_text()
     assert text.find("## `/autopilot charter`") < text.find("## `/autopilot plan`"), "charter before plan"

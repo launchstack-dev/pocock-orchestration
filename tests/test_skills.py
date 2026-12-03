@@ -1140,7 +1140,6 @@ def build_ask_sites() -> dict[str, str]:
     graph = build[step(build, "Ticket-graph check"):step(build, "Build")]
     return {
         "Setup check": step_text(build, "Setup check"),
-        "Verify-skill check": step_text(build, "Verify-skill check"),
         "untriaged work": graph[graph.index("untriaged"):graph.index("Check the edges")],
         "missing edges": graph[graph.index("If edges are missing"):],
     }
@@ -1163,14 +1162,15 @@ def test_every_ask_call_site_carries_a_recommended_answer() -> None:
             assert "(recommended:" in line, f"ask without a recommended answer: {line.strip()[:80]}"
 
 
-def test_build_has_four_ask_call_sites_by_step_name() -> None:
+def test_build_has_three_ask_call_sites_by_step_name() -> None:
     for name, text in build_ask_sites().items():
         assert re.search(r"\bask:", text), f"build's {name} must be an ask"
 
 
-def test_stale_verify_map_ask_keeps_its_no_reply_default() -> None:
-    stale = build_ask_sites()["Verify-skill check"]
-    assert re.search(r"no reply:[^.\n]*build with the current map", stale)
+def test_verify_skill_check_refreshes_without_asking() -> None:
+    # verify-lifecycle (PR #8) made a stale verify skill refresh without a question,
+    # superseding the ask-module spec's stale-map ask.
+    assert not re.search(r"\bask:", step_text(section("build"), "Verify-skill check"))
 
 
 def test_run_leaves_build_questions_to_ask() -> None:

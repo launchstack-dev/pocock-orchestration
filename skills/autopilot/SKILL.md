@@ -215,7 +215,7 @@ If any check fails, ask: Run setup for `<repo>` before building? (recommended: r
 
 **Verify-skill check.** Run only with `--prove`.
 If `skill blast-radius` fails, stop the run before any build work: `--prove` needs pstack.
-Check out or create the spec's integration branch. If the verify skill is stale under `/autopilot verify`'s **Refresh** rule, ask: Refresh the verify skill before building? (recommended: refresh: proof should reflect the current app). On refresh or if the skill is missing, run `/autopilot verify` there before any build work. Land any verify commit before tickets. On decline, keep the current skill. `no reply: build with the current map`. Pass the branch to `implement-spec`.
+Check out or create the spec's integration branch and run `/autopilot verify` there before any build work. The verify commit lands before any ticket lands. Pass that branch to `implement-spec`.
 
 **Ticket-graph check.** `implement-spec` runs every ticket on its frontier at once. A ticket with no blocking edges is on the frontier, so a backlog without edges gets built all in parallel, in no order.
 1. **Find the work.** `build` takes exactly one of:

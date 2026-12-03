@@ -14,4 +14,10 @@ Weight: Standard. Changes when every unattended run is allowed to stop.
 
 ## Comments
 
-- The filled launcher is 1,227 characters, including `/goal` and excluding the Markdown fences. The count uses `zero-stack-213-autopilot` for the slug, `zero-stack#213` for the parent issue, and `70` for the turn bound.
+- The filled launcher is 1,259 characters, including `/goal` and excluding the Markdown fences. The count uses `zero-stack-213-autopilot` for the slug, `zero-stack#213` for the parent issue, and `70` for the turn bound.
+
+Dry read against the run outcomes in the spec.
+
+- zero-stack #213 passes under (a) with all three PRs and their passing gates in the status table and the 30-turn overrun noted.
+- party-app passes under (b) with the current status table and the broken constraint listed as the stop reason. The builder ran `bun run doctor`, which contacted the remote.
+- nonprofit-factory passes under (b) when the report lists each unfinished in-scope item individually and explains that new buildable issues kept appearing during the run.

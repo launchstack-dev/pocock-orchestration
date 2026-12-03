@@ -1182,3 +1182,20 @@ def test_setup_deny_rules_are_a_subset_of_two_guard_categories() -> None:
     assert "subset" in para and "force-push" in para and "push-to-main" in para, (
         "deny rules must be described as a subset of the force-push and push-to-main categories"
     )
+
+
+def test_run_guard_is_driven_by_on_off_and_status() -> None:
+    text = SKILL.read_text()
+    assert not re.search(r"touch[^\n]*autopilot-run", text), "run must call run-guard.sh on, not touch the marker"
+    assert "remove that file" not in text.lower()
+    run_sec = section("run")
+    first = next(l for l in run_sec.splitlines() if l.startswith("**First turn.**"))
+    assert re.search(r"run-guard\.sh\S*\s+on\s+<run", first), "First turn must call run-guard.sh on <run id>"
+    stop = next(l for l in run_sec.splitlines() if l.startswith("6. **Stop"))
+    report = next(l for l in run_sec.splitlines() if l.startswith("5. **Report"))
+    assert re.search(r"off\s+<run", stop), "Stop must name off <run id>"
+    assert re.search(r"off\s+<run", report), "the turn-bound stop in Report must name off <run id>"
+    assert "status claude" in run_sec.split("**First turn.**", 1)[0], "run intro must check status claude"
+    guard_step = section("setup").split("**Run guard, once per machine.**", 1)[1].split("\n   - Re-check", 1)[0]
+    assert "status claude" in guard_step, "setup's Run guard step must check status claude"
+    assert re.search(r"status[^\n]*each selected harness", T3_GUIDE.read_text()), "T3.md must say to run status for each selected harness"

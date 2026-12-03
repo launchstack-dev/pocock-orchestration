@@ -100,3 +100,99 @@ def test_fails_closed_without_jq(repo, tmp_path):
     r = subprocess.run([str(bindir / "bash"), str(GUARD)], input=payload, text=True, capture_output=True,
                        cwd=repo, env={**os.environ, "PATH": str(bindir)})
     assert r.returncode == 2, r.stderr
+
+
+# --- lifecycle: on, off, status -------------------------------------------------
+
+@pytest.fixture
+def fresh(tmp_path):
+    d = tmp_path / "repo"
+    subprocess.run(["git", "init", "-q", str(d)], check=True)
+    return d
+
+
+def guard(*args, cwd, home=None):
+    env = {**os.environ, "HOME": str(home)} if home else None
+    return subprocess.run([str(GUARD), *args], cwd=cwd, text=True, capture_output=True, env=env)
+
+
+def hook(repo, cmd="void deploy"):
+    payload = json.dumps({"tool_name": "Bash", "cwd": str(repo), "tool_input": {"command": cmd}})
+    return subprocess.run([str(GUARD)], input=payload, text=True, capture_output=True)
+
+
+def test_on_blocks_and_off_allows(fresh):
+    assert guard("on", "r1", cwd=fresh).returncode == 0
+    assert hook(fresh).returncode == 2
+    assert guard("off", "r1", cwd=fresh).returncode == 0
+    assert hook(fresh).returncode == 0
+
+
+def test_on_twice_with_the_same_id_succeeds(fresh):
+    assert guard("on", "r1", cwd=fresh).returncode == 0
+    assert guard("on", "r1", cwd=fresh).returncode == 0
+    assert hook(fresh).returncode == 2
+
+
+def test_on_with_another_id_refuses_and_keeps_blocking(fresh):
+    guard("on", "r1", cwd=fresh)
+    r = guard("on", "r2", cwd=fresh)
+    out = r.stdout + r.stderr
+    assert r.returncode == 1 and "r1" in out and re.search(r"20\d\d", out), out
+    assert hook(fresh).returncode == 2
+
+
+def test_off_with_another_id_leaves_the_marker(fresh):
+    guard("on", "r1", cwd=fresh)
+    guard("off", "r2", cwd=fresh)
+    assert hook(fresh).returncode == 2
+
+
+def test_block_message_names_run_start_time_and_off_command(fresh):
+    guard("on", "r1", cwd=fresh)
+    err = hook(fresh).stderr
+    assert "r1" in err and re.search(r"20\d\d", err), err
+    assert re.search(r"run-guard\.sh\S*\s+off\s+r1\b", err), err
+
+
+def test_legacy_empty_marker_blocks_and_its_printed_off_command_clears_it(fresh):
+    common = subprocess.run(["git", "-C", str(fresh), "rev-parse", "--path-format=absolute", "--git-common-dir"],
+                            capture_output=True, text=True).stdout.strip()
+    (Path(common) / "autopilot-run").touch()
+    r = hook(fresh)
+    assert r.returncode == 2
+    m = re.search(r"(\S*run-guard\.sh\S*)\s+off(?:\s+([\w.-]+))?", r.stderr)
+    assert m, r.stderr
+    cmd = [m.group(1).strip("'\""), "off", *([m.group(2).rstrip(".")] if m.group(2) else [])]
+    assert subprocess.run(cmd, cwd=fresh).returncode == 0
+    assert hook(fresh).returncode == 0
+
+
+def test_on_outside_a_git_repo_fails(tmp_path):
+    assert guard("on", "r1", cwd=tmp_path).returncode != 0
+
+
+def registered_home(tmp_path):
+    home = tmp_path / "home"
+    (home / ".claude").mkdir(parents=True)
+    entry = {"matcher": "Bash", "hooks": [{"type": "command",
+             "command": "~/.claude/skills/autopilot/bin/run-guard.sh"}]}
+    (home / ".claude/settings.json").write_text(json.dumps({"hooks": {"PreToolUse": [entry]}}))
+    return home
+
+
+def test_status_claude_reflects_registration(fresh, tmp_path):
+    bare = tmp_path / "bare"
+    bare.mkdir()
+    assert guard("status", "claude", cwd=fresh, home=registered_home(tmp_path)).returncode == 0
+    assert guard("status", "claude", cwd=fresh, home=bare).returncode == 1
+
+
+def test_status_codex_is_always_missing(fresh, tmp_path):
+    assert guard("status", "codex", cwd=fresh, home=registered_home(tmp_path)).returncode == 1
+
+
+def test_status_prints_the_active_run_or_none(fresh):
+    assert "none" in guard("status", cwd=fresh).stdout.lower()
+    guard("on", "r1", cwd=fresh)
+    assert "r1" in guard("status", cwd=fresh).stdout

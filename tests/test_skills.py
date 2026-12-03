@@ -737,3 +737,30 @@ def test_every_role_has_a_seed_row() -> None:
     inherits = {m.lower() for m in re.findall(r"inherits? \*\*([^*]+)\*\*", roles)}
     missing = named - covered - inherits
     assert not missing, f"roles with no seed row: {sorted(missing)}"
+
+
+# Key tokens from .scratch/role-policy/spec.md "Glossary and ADR proposals".
+GLOSSARY_TOKENS = {
+    "Role": "planner",
+    "Attempt": "expected red test",
+    "Escalation route": "third attempt",
+    "Availability fallback": "quota",
+}
+
+
+@pytest.mark.parametrize("term,token", GLOSSARY_TOKENS.items())
+def test_glossary_defines_role_policy_terms(term: str, token: str) -> None:
+    assert f"**{term}**" in (ROOT / "GLOSSARY.md").read_text(), f"GLOSSARY.md must define {term}"
+    assert token in glossary_entry(term), f"{term} entry must say '{token}'"
+
+
+def test_adr_0001_names_routes_file_as_only_model_table() -> None:
+    text = next((ROOT / "docs" / "adr").glob("0001-*.md")).read_text()
+    assert "only model table" in text, "ADR-0001 must say the routes file is the only model table"
+    assert "routes.md" in text, "ADR-0001 must name routes.md"
+
+
+def test_routes_section_validates_without_t3_and_shows_claude_target() -> None:
+    body = section("routes")
+    assert "Agent" in body, "routes must validate against the models the Agent tool accepts"
+    assert "Claude" in body, "routes must show the Claude-resolved target"

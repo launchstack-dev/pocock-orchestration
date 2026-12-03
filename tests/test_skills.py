@@ -151,6 +151,30 @@ def test_named_step_citations_resolve() -> None:
     assert count >= 10, f"Expected at least 10 named step citations, found {count}"
 
 
+def front_door_steps() -> tuple[str, str]:
+    engine = installed_skill("fable-prompt-engine")
+    if engine is None:
+        pytest.skip("fable-prompt-engine not installed")
+    door = engine.read_text().partition("## Autopilot front door")[2]
+    steps = dict(re.findall(r"(?m)^(\d)\. (.*)$", door.split("\n## ", 1)[0]))
+    return steps["1"], steps["2"]
+
+
+def test_front_door_cites_build_setup_check_instead_of_listing_it() -> None:
+    step1, _ = front_door_steps()
+
+    assert "build's **Setup check**" in step1
+    for item in ("## Agent skills", "<!-- autopilot", "CONTEXT.md"):
+        assert item not in step1, f"step 1 lists a setup-check item: {item}"
+
+
+def test_front_door_charter_step_has_no_sentence_fragment() -> None:
+    _, step2 = front_door_steps()
+
+    fragments = re.findall(r"[.!?] ([a-z][^.]{0,40})", step2)
+    assert not fragments, f"step 2 has sentence fragments: {fragments}"
+
+
 def test_step_references_use_names() -> None:
     plan_auto = section("plan").partition("### `plan --auto`")[2]
     sources = [

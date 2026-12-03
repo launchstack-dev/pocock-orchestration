@@ -244,7 +244,7 @@ def test_step_references_use_names() -> None:
             {("plan", name) for name in ("Flows", "Decide", "UX", "Architecture", "Spec and slice")},
         ),
         ("build", section("build"), {("plan", "Architecture")}),
-        ("run", section("run"), {("charter", "Draft"), ("harden", "Verify map")}),
+        ("run", section("run"), {("charter", "Draft"), ("harden", "Reflect and correct")}),
         (T3_GUIDE.name, T3_GUIDE.read_text(), {("run", "Stop")}),
         (README.name, README.read_text(), {("setup", "Packs")}),
     ]
@@ -261,9 +261,28 @@ def test_step_references_use_names() -> None:
 
 def test_harden_steps_have_names() -> None:
     harden = section("harden")
-    assert 0 <= step(harden, "Verify map") < step(harden, "Reflect and correct"), (
-        "Harden must declare Verify map before Reflect and correct"
-    )
+    assert step(harden, "Reflect and correct") >= 0, "Harden must name its Reflect and correct step"
+    assert step(harden, "Verify map") < 0, "Harden must not have a Verify map step; verify owns it"
+
+
+def test_only_verify_names_the_pstack_verification_skills() -> None:
+    text = SKILL.read_text()
+    outside = text.replace(section("verify"), "")
+    for name in ("create-verification-skill", "maintain-verification-skill"):
+        assert name not in outside, f"{name} must appear only in the verify section"
+
+
+def test_setup_calls_verify_for_the_verify_skill() -> None:
+    setup = section("setup")
+    verify_step = setup[step(setup, "Verify skill") : step(setup, "Commit and push")]
+    assert "/autopilot verify" in verify_step, "setup's Verify skill step must call /autopilot verify"
+
+
+def test_harden_and_run_leave_the_verify_map_to_verify() -> None:
+    for name in ("harden", "run"):
+        body = section(name)
+        assert "verification-skill" not in body, f"{name} must not name a pstack verification skill"
+        assert "verify map" not in body.lower(), f"{name} must not mention the verify map"
 
 
 def test_no_bare_step_numbers() -> None:

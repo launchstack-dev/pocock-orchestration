@@ -59,7 +59,8 @@ flowchart TD
   start -->|an idea| oh["/office-hours (you run it)"] --> plan
   start -->|a feature| plan
   start -->|messy codebase| arch["/autopilot architecture<br/>findings filed as needs-triage"] --> triage
-  triage -->|related or big| plan
+  triage -->|too big| plan
+  triage -->|shares files or needs an order| spec["to-spec → to-tickets<br/>one spec with edges"] --> build
   triage -->|standalone ready issue| build
   plan["/autopilot plan<br/>flows → grill-with-docs → UX → codebase-design<br/>→ /plan-eng-review → to-spec → to-tickets"] --> build
   build["/autopilot build (unattended)"] --> merged[(merged PR)]
@@ -197,7 +198,7 @@ flowchart TD
   c --> t["/autopilot triage (you)"]
   t -->|reject| x["closed + ADR"]
   t -->|small, alone| b1["/autopilot build #n"]
-  t -->|related| s["to-spec → to-tickets"] --> b2["/autopilot build spec<br/>or launch with the spec named"]
+  t -->|shares files or needs an order| s["to-spec → to-tickets"] --> b2["/autopilot build spec<br/>or launch with the spec named"]
   t -->|new seam| pl["/autopilot plan<br/>Decide = the skill's Grilling loop"] --> b2
 ```
 

@@ -47,7 +47,8 @@ flowchart LR
   sources -->|needs-triage| triage["triage<br/>(attended)"]
   setup["setup<br/>once"] --> triage
   triage -->|ready-for-agent, alone| build
-  triage -->|related or big| plan["plan<br/>(attended)"]
+  triage -->|shares files or needs an order| spec["to-spec, to-tickets<br/>(one spec, edges)"] --> build
+  triage -->|too big| plan["plan<br/>(attended)"]
   plan -->|spec + tickets| build["build<br/>(unattended)"] --> gate{"merge<br/>gate"} --> merged[(merged PR)]
   charter["charter"] --> launch["launch"] --> run["run<br/>(unattended loop)"]
   run -->|plan --auto| plan

@@ -328,7 +328,7 @@ Autopilot owns Ask because no pack decides who answers when the user is absent. 
 Write `ask: <question> (recommended: <answer>: <reason>)` and state what each answer does at the call site.
 
 Every subagent brief says attended or unattended. Use unattended mode under `/autopilot run`, `plan --auto`, `--auto-grill`, `/autopilot build` once its **Setup check**, **Verify-skill check** and **Ticket-graph check** pass, or when the brief says unattended. Otherwise, use attended mode and call AskUserQuestion once with the recommended option first.
-Under `--auto-grill`, the agent drafts each answer and the arbiter approves it against the charter or sends it to the human. A new seam always goes to the human. With no charter, so does any proposal to delete an owner-facing command or flag or to contradict an ADR or the repo's `CLAUDE.md`. Otherwise unattended, match the question against the charter's Autonomy lines in order: human → returned → panel → agent. If no line matches, use `agent`. An answer that is an attended command (setup, triage, charter) is `human`. Under `plan --auto`, a new seam follows its charter line, or `panel` if no line matches. With no charter, every unattended question outside `--auto-grill` is `human`.
+Under `--auto-grill` outside `plan --auto`, the agent drafts each answer and the arbiter approves it against the charter or sends it to the human. A new seam always goes to the human. With no charter, so does any proposal to delete an owner-facing command or flag or to contradict an ADR or the repo's `CLAUDE.md`. Otherwise unattended, match the question against the charter's Autonomy lines in order: human → returned → panel → agent. If no line matches, use `agent`. An answer that is an attended command (setup, triage, charter) is `human`. Under `plan --auto`, a new seam follows its charter line, or `panel` if no line matches. With no charter, every unattended question outside `--auto-grill` is `human`.
 
 - **agent:** accept the recommended answer. Record it in an ADR or the glossary for grilling and in the build report otherwise.
 - **panel:** a fresh **red team** on the planner route gets the charter, the question and the recommended answer, not the planner's reasoning, and gives the strongest alternative, a concrete way the recommendation fails, and the charter criterion at risk; it reports only objections that would change the answer. The arbiter uses the charter, question and objections to choose the recommended answer or the red team's alternative. One red-team round per question.
@@ -337,15 +337,15 @@ Under `--auto-grill`, the agent drafts each answer and the arbiter approves it a
 
 **The arbiter** is a fresh delegate on the arbiter route. Give it the question, the options with the recommended one marked, and the evidence. Withhold the asker's reasoning. It returns one option, a one-line reason, and high or low confidence. At every caller, the charter's `escalate` rule turns a low-confidence ruling on a hard-to-reverse decision into a human ask.
 
-Subagents return their asks and entry details in their result. The lead posts the entries once. Run unattended gstack skills with `GSTACK_SESSION_KIND=spawned`. gstack records its auto-picks in its completion report and leaves consent, destructive or irreversible choices as pending gate items. Turn each pending item into an ask and re-ask each auto-pick on a topic the charter puts above `agent`.
-Post one comment per entry on the charter's `## Parent` or, without a charter, the first issue or spec named in the command. Use `## Comments` in a local issue file. An attended session with neither prints the list at the end. Read the parent before posting, skip questions already open, and count `D<n>` up per parent. A hard-stop entry's command is the user's to run, and the lead never runs it. A 👍 on it means the user ran it, which settles the entry.
+Subagents return their asks and entry details in their result. The lead posts the entries once. Run unattended gstack skills with `GSTACK_SESSION_KIND=spawned`. gstack records its auto-picks in its completion report and leaves consent, destructive or irreversible choices as pending gate items. Turn each pending item into an ask and re-ask each auto-pick on a topic the charter puts above `agent`. With no charter, the auto-picks stand and only the pending gate items come back as asks.
+Post one comment per entry on the charter's `## Parent` or, without a charter, the first issue or spec named in the command. Use `## Comments` in a local issue or spec file, adding the heading if it is missing. A session with neither prints the list at its end. Read the parent before posting, skip questions already open, and count `D<n>` up per parent. A hard-stop entry's command is the user's to run, and the lead never runs it. A 👍 on it means the user ran it, which settles the entry.
 
 ```markdown
 **D<n> · <human | returned | hard stop>** · waits: <tickets or branch, or "nothing">
 <the question, one or two lines>
 ➡️ <recommended answer>: <one-line reason>
 `<exact command>`   <!-- hard stop only -->
-Reply 👍 to accept, or write your answer (✗ on a returned entry starts its redo).
+Reply 👍 to accept, or write your answer (✗ on a returned entry starts its redo; on a hard stop, 👍 means you ran the command).
 ```
 
 ## Roles

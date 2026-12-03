@@ -1,6 +1,6 @@
 # 01: The run decides "done" with `bin/acceptance` (tracer bullet)
 
-Status: ready-for-agent
+Status: resolved (merged to integration)
 
 Weight: Standard. A new ~70-line script, bounded, but it kills process
 groups and removes worktrees, so the owner's rule requires `/cso` and `/adhd`

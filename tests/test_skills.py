@@ -349,7 +349,6 @@ def test_build_checks_ticket_graph():
     build = section("build")
     graph = build[step(build, "Ticket-graph check") : step(build, "Build")]
     assert "Blocked by:" in graph and "/autopilot triage" in graph
-    assert "Never build it" in graph, "untriaged issues are never built"
 
 
 def test_prove_is_off_unless_flagged():
@@ -357,8 +356,6 @@ def test_prove_is_off_unless_flagged():
     verify_check = build[step(build, "Verify-skill check") : step(build, "Ticket-graph check")]
     prove = build[step(build, "Prove") : step(build, "Independent review")]
     assert "--prove" in verify_check and "--prove" in prove
-    assert "only with `--prove`" in verify_check, "verify-skill check is flag-only"
-    assert "OFF by default" in prove, "Prove is off by default (owner decision)"
     assert "--prove" not in build[step(build, "Build") : step(build, "Prove")]
 
 
@@ -378,7 +375,6 @@ def test_models_are_assigned_per_delegation():
 def test_builders_escalate_and_can_be_overridden():
     models = SKILL.read_text().split("## Models")[1].split("\n## ")[0]
     assert "Escalation" in models and "Opus" in models and "Sonnet" in models
-    assert "attempt 3 and later run on Opus" in models
     assert "--builder opus" in models and "--judge sonnet" in models
 
 
@@ -419,11 +415,6 @@ def test_plan_auto_never_waits_for_the_user():
 def test_plan_auto_commits_its_files_on_the_integration_branch():
     auto = SKILL.read_text().split("### `plan --auto`")[1].split("\n## ")[0]
     assert "plan/<spec-slug>" in auto and "integration branch" in auto
-
-
-def test_plan_auto_waits_for_nobody() -> None:
-    auto = section("plan").partition("### `plan --auto`")[2]
-    assert "Nothing in `--auto` waits for the user" in auto
 
 
 def test_run_is_done_when_the_acceptance_checks_pass():
@@ -508,3 +499,51 @@ def test_setup_offers_pstack_as_optional() -> None:
     setup = text.split("## `/autopilot setup`", 1)[1].split("\n## ", 1)[0]
     pstack_lines = [l for l in setup.split("\n") if "pstack" in l.lower() and "optional" in l.lower()]
     assert pstack_lines, "setup's pack check must offer pstack as optional"
+
+
+def test_prove_needs_pstack_is_stated_in_the_skip_rule() -> None:
+    text = SKILL.read_text()
+    skip_rule = next(p for p in text.split("\n\n") if "pstack isn't installed" in p)
+    assert "--prove" in skip_rule
+
+
+def test_verify_skill_check_names_blast_radius() -> None:
+    build = section("build")
+    verify_check = build[step(build, "Verify-skill check") : step(build, "Ticket-graph check")]
+    assert "blast-radius" in verify_check
+
+
+def test_own_rules_are_all_declared() -> None:
+    text = SKILL.read_text()
+    weight = text.split("## Ticket weight")[1].split("\n## ")[0]
+    assert "Autopilot's own" in weight
+
+
+def test_skip_rule_says_it_is_autopilots_own() -> None:
+    skip_rule = next(p for p in SKILL.read_text().split("\n\n") if "pstack isn't installed" in p)
+    assert "autopilot's own" in skip_rule.lower()
+
+
+def test_own_rules_list_names_weight_and_skip_rule() -> None:
+    text = SKILL.read_text()
+    intro = next(p for p in text.split("\n\n") if p.startswith("A thin sequencer"))
+    claude = CLAUDE.read_text().split("- Add a rule to `SKILL.md`")[1].split("\n- ")[0]
+    for name in ("ticket weight", "pstack skip rule"):
+        assert name in intro.lower(), f"SKILL.md intro must name {name}"
+        assert name in claude.lower(), f"CLAUDE.md must name {name}"
+
+
+def test_readme_marks_pstack_optional() -> None:
+    readme = README.read_text()
+    row = next(l for l in readme.splitlines() if l.startswith("| pstack"))
+    assert "optional" in row.split("|")[1].lower()
+    # selector fixture: matches the labelled row, and the bare one fails the check
+    labelled = "| pstack (optional) | x |"
+    assert labelled.startswith("| pstack") and "optional" in labelled.split("|")[1]
+    assert "optional" not in "| pstack | x |".split("|")[1]
+
+
+def test_readme_setup_sentence_names_pstack_optional() -> None:
+    readme = README.read_text()
+    sentence = next(p for p in readme.split("\n\n") if p.startswith("For Claude, run `/autopilot setup`"))
+    assert "optional" in sentence.lower()

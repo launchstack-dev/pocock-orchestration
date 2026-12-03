@@ -843,7 +843,12 @@ def test_t3_guide_and_build_agree_on_which_reviews_the_gate_needs() -> None:
     assert review == gate, f"Independent review {review} vs merge gate {gate}"
     t3 = T3_GUIDE.read_text()
     assert "SKILL.md#roles" in t3, "T3.md must reference ## Roles for review duties"
-    assert review_kinds(t3) == gate, f"T3.md reviews {review_kinds(t3)} vs merge gate {gate}"
+    dispatch = next(p for p in t3.split("\n\n") if "delegate_task" in p and "reviewer" in p)
+    assert review_kinds(dispatch) == gate, f"T3.md review dispatch {review_kinds(dispatch)} vs merge gate {gate}"
+
+
+def test_t3_guide_does_not_restate_the_recheck_route_rule() -> None:
+    assert "Re-evaluate the route on every recheck" not in T3_GUIDE.read_text(), "T3.md restates ## Roles Review"
 
 
 def test_review_kinds_flags_a_dropped_ticket_review() -> None:

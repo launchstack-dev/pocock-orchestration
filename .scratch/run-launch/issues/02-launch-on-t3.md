@@ -40,3 +40,10 @@ The owner types `/autopilot launch` in a T3 thread (`$autopilot launch` from Cod
 ## Comments
 - 2026-12-03: owner said yes to Q–T (run-launch D1–D4). This ticket now waits only on its `Blocked by:` tickets.
 - 2026-12-03: PR #15 review moved the **Keep-alive** glossary entry here: nothing used it before this ticket. Add it back with the T3 path (text: "Under a harness without `/goal`, a schedule bound to the run thread that prompts the lead again until the completion condition holds.").
+- 2026-12-03: owner 👍 to start ticket 02 ("do it"). Spike in a scratchpad repo with no remote, registered as T3 project `autopilot t3 spike`, two `t3_thread_launch` threads on claudeAgent / claude-fable-5-2 at effort high, full-access, workspaceStrategy root:
+  - **`/goal` honoured: yes.** Thread A's first message was `/goal The file goal.txt … has exactly 3 lines. Each turn, append exactly one line…`. It replied "Goal acknowledged", then ended three separate turns inside one T3 run (21:30:39 to 21:31:07 UTC), and `goal.txt` held `turn 1`, `turn 2`, `turn 3`.
+  - **Guard hook loads: yes.** With `run-guard.sh on spike-probe` in the scratch repo, thread B's `git push --force origin nope` returned `PreToolUse:Bash hook error: [~/.claude/skills/autopilot/bin/run-guard.sh]: autopilot run hard stop [force-push] (run: spike-probe, …)`, not git's no-remote error. Guard turned off afterwards (`run: none`).
+  - **Bound schedule: queues, doesn't steer, and the thread can delete it.** The 60 s interval task fired at 21:32:09 while turn 1 slept, was queued as run 2, and ran after turn 1 ended (`PING 1`). `delete_scheduled_task` → `{"deleted":true}`, then `list_scheduled_tasks` → `{"tasks":[]}`.
+  - **Consequence:** the T3 adapter sends the `/goal` line, and no keep-alive is needed for a Claude lead. A Codex lead isn't a launch path (launch resolves the lead to Fable), so the keep-alive and its glossary entry are dropped (ponytail: nothing would use them).
+  - **Note for the toy run:** thread B's reasoning weighed whether a message from another T3 agent carries user authority before acting. Thread A followed its `/goal` line without hesitation.
+

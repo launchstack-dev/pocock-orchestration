@@ -314,7 +314,9 @@ Accept a turn bound, named specs when there is no charter yet, and run notes in 
 
    `start` proceeds to Start. Declining ends launch.
 
-4. **Start.** Post Brief's run-notes comment on the parent. For Claude Code, print the filled `/goal` line. Tell the user to start a Claude Code session in the repo on Fable at high effort. Give the `/model` command for that model and the `high` effort setting, then tell the user to type the line. Launch can't type a slash command itself.
+4. **Start.** Post Brief's run-notes comment on the parent, then use the adapter for the harness launch runs in.
+   - **Claude Code.** Print the filled `/goal` line. Tell the user to start a Claude Code session in the repo on Fable at high effort. Give the `/model` command for that model and the `high` effort setting, then tell the user to type the line. Launch can't type a slash command itself.
+   - **T3.** Launch starts the run thread itself. Find the repo's T3 project as T3.md's opening requires. Resolve the lead, on Fable at high effort, to exact ids through `orchestrator_capabilities`; if it is unavailable, use the orchestrator role's next authorized target and show it in **Confirm**. Call `t3_thread_launch` with title `autopilot run <run id>`, that project, the resolved model, `runtimeMode: full-access`, `workspaceStrategy: root`, `clientRequestId: autopilot-run-<run id>` (reuse it to retry a lost reply), and the filled `/goal` line as the message. A launched thread honours `/goal` and loads the guard hook. If T3 refuses full access, report it and stop. Record the thread link and model on the parent with the run id, and give the user the link and the stop: `t3_thread_interrupt` on the thread, then `~/.claude/skills/autopilot/bin/run-guard.sh off <run id>`.
 
 ## `/autopilot run` — unattended
 

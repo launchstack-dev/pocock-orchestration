@@ -61,7 +61,7 @@ _Avoid_: acceptance test (it may not be a test).
 The last line of `bin/acceptance`'s output: DONE, NOT DONE or ERROR.
 
 **Launch**  
-Starting an unattended run through Preflight, Brief and one confirmation, then starting the run lead with the completion condition (on Claude Code, the `/goal` line the user types).  
+Starting an unattended run through Preflight, Brief and one confirmation, then starting the run lead with the completion condition (the `/goal` line, which the user types on Claude Code and launch sends as the run thread's first message under T3).  
 _Avoid_: kickoff, front door.
 
 **Completion condition**  

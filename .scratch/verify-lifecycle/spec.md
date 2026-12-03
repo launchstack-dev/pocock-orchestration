@@ -221,3 +221,5 @@ The owner accepted every recommended answer on this spec's decision list. Items 
 | 02 b3 | builder | codex gpt-6.2-sol medium | 1 | ba69bf8 | verify-lifecycle-02-b3-build-r1 (T3) | 914da96 | merged, 119 passed, tests/ untouched |
 | review fix | TDD worker | claude sonnet | 1 | 484d44d | native Agent | f7d57a9 | tightened tests; 3 red as intended |
 | review fix | builder | codex gpt-6.2-sol medium | 1 | f7d57a9 | verify-lifecycle-fix-build-r1 (T3) | 6514bc7 | merged, 124 passed, tests/ untouched |
+| PR #8 | independent review | claude sonnet-5-5 high | 1 | a0f1ed4...fa1700f | pr8-independent-review-r1 (T3) | fa1700f | changes requested (7 findings) |
+| PR #8 | arbiter | claude opus | 1 | fa1700f | native Agent | — | continue (round 2/5): fix 1–5, 7; reject build-side "goes on"; defer 6 to review-debt 20 |

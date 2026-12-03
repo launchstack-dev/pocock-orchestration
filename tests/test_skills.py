@@ -84,14 +84,31 @@ def test_build_checks_run_before_build_in_order() -> None:
     assert 0 <= setup < verify < graph < start, f"Expected step order: {names}"
 
 
-def test_verify_map_refresh_only_up_front_or_in_harden():
+THRESHOLDS = ("3 or more days", "10 or more commits")
+
+
+def test_verify_section_holds_the_staleness_rule_once() -> None:
+    verify = section("verify")
+    text = SKILL.read_text()
+    for threshold in THRESHOLDS:
+        assert threshold in verify, f"verify must state the staleness rule: {threshold}"
+        assert text.count(threshold) == 1, f"{threshold!r} must appear only in verify"
+
+
+def test_build_leaves_the_verify_lifecycle_to_verify() -> None:
     build = section("build")
-    start = step(build, "Build")
-    preflight, after_start = build[:start], build[start:]
-    harden = section("harden")
-    assert "maintain-verification-skill" not in after_start, "maintain runs mid-build"
-    assert "stale" in preflight.lower(), "build must offer a stale-map refresh up front"
-    assert "maintain-verification-skill" in harden
+    for name in ("create-verification-skill", "maintain-verification-skill"):
+        assert name not in build, f"build must not name {name}; verify owns it"
+    check = build[step(build, "Verify-skill check") : step(build, "Ticket-graph check")]
+    assert "/autopilot verify" in check, "build's Verify-skill check must call /autopilot verify"
+
+
+def test_verify_section_owns_creation_commit_and_regression_rules() -> None:
+    verify = section("verify")
+    for name in ("/pstack:create-verification-skill", "/pstack:maintain-verification-skill"):
+        assert name in verify, f"verify must name {name}"
+    assert "caller" in verify and "draft PR" in verify, "verify must state the commit rule"
+    assert "regression" in verify and "never patched" in verify, "regressions are reported, not patched"
 
 
 def test_routing_names_one_owner_per_job():

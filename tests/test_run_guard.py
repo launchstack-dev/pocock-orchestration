@@ -188,8 +188,69 @@ def test_status_claude_reflects_registration(fresh, tmp_path):
     assert guard("status", "claude", cwd=fresh, home=bare).returncode == 1
 
 
-def test_status_codex_is_always_missing(fresh, tmp_path):
-    assert guard("status", "codex", cwd=fresh, home=registered_home(tmp_path)).returncode == 1
+def codex_hooks(root, matcher="^Bash$"):
+    root.mkdir(parents=True, exist_ok=True)
+    entry = {"matcher": matcher, "hooks": [{"type": "command",
+             "command": "~/.claude/skills/autopilot/bin/run-guard.sh"}]}
+    (root / "hooks.json").write_text(json.dumps({"hooks": {"PreToolUse": [entry]}}))
+    return root
+
+
+def status(*harnesses, cwd, home, codex_home=None):
+    env = {k: v for k, v in os.environ.items() if k != "CODEX_HOME"}
+    env["HOME"] = str(home)
+    if codex_home is not None:
+        env["CODEX_HOME"] = str(codex_home)
+    return subprocess.run([str(GUARD), "status", *harnesses], cwd=cwd, text=True, capture_output=True, env=env).returncode
+
+
+def test_status_codex_reads_codex_home(fresh, tmp_path):
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    bare = tmp_path / "bare"
+    bare.mkdir()
+    assert status("codex", cwd=fresh, home=bare, codex_home=codex_hooks(tmp_path / "ch")) == 0
+    assert status("codex", cwd=fresh, home=bare, codex_home=empty) == 1
+
+
+def test_status_codex_defaults_to_home_dot_codex(fresh, tmp_path):
+    home = tmp_path / "home"
+    codex_hooks(home / ".codex")
+    assert status("codex", cwd=fresh, home=home) == 0
+    assert status("codex", cwd=fresh, home=tmp_path / "nohome") == 1
+
+
+def test_status_codex_needs_the_bash_matcher(fresh, tmp_path):
+    ch = codex_hooks(tmp_path / "ch", matcher="^Read$")
+    assert status("codex", cwd=fresh, home=tmp_path, codex_home=ch) == 1
+
+
+def test_status_claude_and_codex_needs_both(fresh, tmp_path):
+    ch = codex_hooks(tmp_path / "ch")
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    both = registered_home(tmp_path)
+    bare = tmp_path / "bare"
+    bare.mkdir()
+    assert status("claude", "codex", cwd=fresh, home=both, codex_home=ch) == 0
+    assert status("claude", "codex", cwd=fresh, home=both, codex_home=empty) == 1
+    assert status("claude", "codex", cwd=fresh, home=bare, codex_home=ch) == 1
+
+
+def test_codex_payload_replay(fresh):
+    assert guard("on", "r1", cwd=fresh).returncode == 0
+
+    def codex(cmd):
+        payload = json.dumps({
+            "session_id": "01a23d7f-7c62-7da2-bc5e-cd4028307639", "turn_id": "t1", "transcript_path": None,
+            "cwd": str(fresh), "hook_event_name": "PreToolUse", "model": "gpt-6.2-sol",
+            "permission_mode": "bypassPermissions", "tool_name": "Bash", "tool_input": {"command": cmd},
+            "tool_use_id": "exec-19653883-7b9b-4e3a-93db-97bc069211b9"})
+        return subprocess.run([str(GUARD)], input=payload, text=True, capture_output=True)
+
+    r = codex("wrangler deploy")
+    assert r.returncode == 2 and "[deploy]" in r.stderr
+    assert codex("ls").returncode == 0
 
 
 def test_status_prints_the_active_run_or_none(fresh):

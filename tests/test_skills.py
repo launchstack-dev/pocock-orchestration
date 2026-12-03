@@ -33,7 +33,7 @@ PSTACK_SKILLS = ["create-verification-skill", "maintain-verification-skill",
                  "reflect", "correct", "architect", "setup-pstack", "arena"]
 
 STEP_CITATION: Final = re.compile(
-    r"(?:\b(?P<owner>setup|charter|plan|build|harden|run|architecture|triage)"
+    r"(?:\b(?P<owner>setup|charter|plan|build|harden|run|launch|architecture|triage)"
     r"|`(?P<pack>[\w-]+)`)'s \*\*(?P<external>[^*\n]+)\*\*"
     r"|\bthe \*\*(?P<local>[^*\n]+)\*\* step\b"
 )
@@ -504,13 +504,14 @@ def test_unattended_run_has_charter_bound_and_tracker_evidence():
     text = SKILL.read_text()
     assert text.find("## `/autopilot charter`") < text.find("## `/autopilot plan`"), "charter before plan"
     run = text.split("## `/autopilot run`")[1].split("\n## ")[0]
-    assert "charter.md" in run and "about <N> turns" in run, "run needs a charter and a turn bound"
-    assert "tracker query" in run, "the /goal evaluator must see tracker output"
+    launch = section("launch")
+    assert "charter.md" in run + launch, "run needs a charter"
+    assert "about <N> turns" in launch, "the launch condition carries the turn bound"
+    assert "tracker query" in launch, "the /goal evaluator must see tracker output"
 
 
 def run_launcher() -> str:
-    run = SKILL.read_text().split("## `/autopilot run`")[1].split("\n## ")[0]
-    return next(line for line in run.splitlines() if line.startswith("/goal "))
+    return next(line for line in section("launch").splitlines() if line.startswith("/goal "))
 
 
 def test_run_launcher_has_two_exits() -> None:
@@ -552,7 +553,7 @@ def test_run_keeps_a_turn_tally_that_stops_dispatch_at_n_minus_3() -> None:
     assert "turn tally" in report, "the tally sits in the wave-report step"
     assert "N minus 3" in report or "N − 3" in report, "it stops dispatching and writes the table at N minus 3"
     assert "check-ins" in report, "the tally counts background-task notices and check-ins"
-    assert "**Launcher**" in report, "the Report step names the Launcher so 'about N' and (b) resolve"
+    assert "**Brief**" in report or "**Launcher**" in report, "the Report step names the condition's home so 'about N' and (b) resolve"
 
 
 def test_run_launcher_branch_a_updates_the_parent_checklist() -> None:
@@ -1569,3 +1570,71 @@ def test_t3_restates_nothing_from_the_security_step() -> None:
 
 def test_build_hard_stops_park_a_changed_acceptance_list() -> None:
     assert "acceptance.json" in build_hard_stops(), "a PR that edits the list never merges without the user"
+
+
+# run-launch 01: one launch module, no prompt file.
+
+def run_section() -> str:
+    return section("run")
+
+
+def test_goal_template_exists_once_and_only_in_launch() -> None:
+    text = SKILL.read_text()
+    lines = [x for x in text.splitlines() if x.startswith("/goal ")]
+    assert len(lines) == 1, f"the /goal template must occur once in SKILL.md, found {len(lines)}"
+    assert lines[0] in section("launch"), "the /goal template belongs to the launch section"
+    assert lines[0] not in run_section()
+    assert not [x for x in T3_GUIDE.read_text().splitlines() if x.startswith("/goal ")]
+
+
+def test_launch_section_sits_just_before_run_and_names_its_placeholders() -> None:
+    text = SKILL.read_text()
+    heading = re.search(r"(?m)^## `/autopilot launch(?: \[repo\])?`", text)
+    assert heading is not None, "launch needs a section heading styled like the other subcommands"
+    assert heading.start() < text.index("## `/autopilot run`")
+    assert text[heading.end():].split("\n## ", 2)[1].startswith("`/autopilot run`"), "launch sits just before run"
+    goal = run_launcher()
+    for token in ("<run id>", "<parent issue>", "<N>", "bin/acceptance", "tracker query"):
+        assert token in goal, f"the condition must carry {token}"
+
+
+def test_filled_condition_is_under_4000_characters_and_reads_no_prompt_file() -> None:
+    goal = run_launcher()
+    url = "https://github.com/some-owner/some-repository/issues/1234567"
+    assert len(url) >= 60
+    filled = (goal.replace("<run id>", "party-votes-20261203").replace("<parent issue>", url)
+              .replace("<N>", "999").replace("<base>", "main"))
+    assert len(filled) < 4000, f"filled condition is {len(filled)} characters"
+    plain = goal.replace("`", "")
+    assert plain.startswith(
+        "/goal Follow ~/.claude/skills/autopilot/SKILL.md /autopilot run as run <run id> for <parent issue>"
+    ), "the condition starts by following run as the named run, not by reading a prompt file"
+    assert "Read ./" not in goal
+
+
+def test_no_prompt_file_in_skill_or_t3_guide() -> None:
+    for path in (SKILL, T3_GUIDE):
+        assert "prompts/" not in path.read_text(), f"{path.name} still names a prompt file"
+
+
+def test_run_first_turn_cites_launch_preflight() -> None:
+    first = run_section().split("**First turn.**", 1)[1].split("**Each turn:**", 1)[0]
+    cites = [m for m in STEP_CITATION.finditer(first) if m["owner"] == "launch" and m["external"] == "Preflight"]
+    assert cites, "run's First turn must cite launch's **Preflight**"
+
+
+def test_launch_has_the_four_named_steps_and_confirm_is_an_ask_to_start() -> None:
+    launch = section("launch")
+    for name in ("Preflight", "Brief", "Confirm", "Start"):
+        assert step(launch, name) >= 0, f"launch is missing the {name} step"
+    confirm = step_text(launch, "Confirm")
+    ask = re.search(r"ask:[^\n]*\(recommended: start\b", confirm)
+    assert ask, "Confirm is an ask whose recommended answer is start"
+
+
+def test_launch_is_in_the_argument_hint_and_help_routes_goals_to_it() -> None:
+    hint = re.search(r'(?m)^argument-hint: "(.*)"$', SKILL.read_text())
+    assert hint is not None
+    assert "launch" in [x.strip() for x in hint.group(1).split("  ")[0].split("|")]
+    row = next(r for r in section("help").splitlines() if r.startswith("| Goals or a feature list"))
+    assert "`/autopilot launch`" in row.split("|")[2]

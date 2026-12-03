@@ -1,0 +1,13 @@
+# 01: The run launcher has two exits, a reported constraint and a keepable bound
+
+Status: ready-for-agent
+Blocked by: None (can start immediately)
+Weight: Standard. Changes when every unattended run is allowed to stop.
+
+**What to build:** spec sections 1–4 for autopilot only. Run's **Launcher** becomes the either/or condition: (a) the acceptance runner output and status table, with the last message stating whether any merge, tag or hard-stop action was taken (command and effect each); or (b) stopped early (about-N bound, a hard stop it would have needed, or a broken constraint) with the same table, each unfinished item's state and the reason. `No hard-stop action executed` and the exact `Stop after <N> turns` go. Run's **Report** keeps a running turn tally on the parent and stops dispatching at N minus 3. The sizing rule (about 10 turns per ticket per review round, plus 5 per long gate run, minimum 40) is stated once. Run's **Stop** reports "nothing takeable" under (b) instead of the condition naming it.
+
+- [ ] `grep -n "No hard-stop action executed\|Stop after <N> turns" skills/autopilot/SKILL.md tests/` returns nothing.
+- [ ] The filled launcher (realistic values) fits 4,000 characters; count it in the ticket comments.
+- [ ] Dry read: the three failed runs in the spec each pass under (a) or (b), written out in the ticket comments.
+- [ ] Tests pin: two branches present, no "never happened" clause, "about" before the bound, the sizing rule appears once.
+- [ ] `python3 -m pytest -q` green.

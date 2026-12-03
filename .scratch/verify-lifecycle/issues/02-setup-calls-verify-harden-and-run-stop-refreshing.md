@@ -1,6 +1,6 @@
 # 02: Setup calls `/autopilot verify`; harden and run stop refreshing the verify skill
 
-Status: ready-for-agent
+Status: resolved
 Blocked by: 01
 Weight: Lite (deletes prose and one harden step; one caller line; no behavior added)
 
@@ -40,3 +40,4 @@ decision 1 = c: harden step 11 becomes "if the repo has a verify skill, run
 
 - 2026-12-03: owner accepted every recommended decision (A–P in the planning thread); this ticket waits only on its `Blocked by:` tickets now.
 - 2026-12-03: Completed behaviours 1–3. Setup delegates to `/autopilot verify` under `--prove`, and harden and run leave refreshes to verify. The README reflects that ownership. The glossary defines Verify skill and Stale, and ADR-0002 records the decision to maintain the skill only for Prove.
+- 2026-12-03: merged in PR #8 (squash b700151 on autopilot/t3-routing-followups), owner-approved with review-debt 21 for four untested rules.

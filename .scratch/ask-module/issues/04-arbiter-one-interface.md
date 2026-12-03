@@ -1,6 +1,6 @@
 # 04: The arbiter is one interface with six callers
 
-Status: resolved (merged to integration)
+Status: resolved via PR #11
 Blocked by: 01
 Weight: Standard. It redefines a glossary term and the arbiter's input and output at six call sites. No money, auth or data model.
 

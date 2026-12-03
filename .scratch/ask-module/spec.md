@@ -238,3 +238,5 @@ The owner accepted every recommended answer on this spec's decision list. Items 
 | 04 | TDD worker | claude sonnet | 297e9fb | native Agent | 61bc78b | 4 red as intended |
 | 04 | builder | codex gpt-6.2-sol medium | 61bc78b | ask-module-04-build-r1 (T3) | ce0e1a7 | merged 9bd9fbe (conflicts with 02/03 resolved), 211; ADR 0003 |
 | 05 | orchestrator (Lite) | session | 9bd9fbe | direct, test-first | 54a9d5c | 212; README has no own-rules list since role-policy |
+| review fix r1–r4 | orchestrator | session | 54a9d5c | direct | 47d7e2e | four fixer rounds of five; 213 passed |
+| recheck r4 | independent code review | claude claude-sonnet-5-5 | 0bd0a77 | pr11-recheck-r4 (T3) | 47d7e2e | CLEAN; PR #11 merged as 645b19b |

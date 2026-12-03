@@ -57,7 +57,7 @@ Each pack writes its own config into a repo. gstack's write collides with autopi
      - **gstack:** `git clone --single-branch --depth 1 https://github.com/garrytan/gstack.git ~/.claude/skills/gstack && cd ~/.claude/skills/gstack && ./setup`, then `gstack-config set update_check false`, `gstack-config set auto_upgrade false`, `gstack-config set disabled_skills ship` and `gstack-config set skill_routing off` (since v1.103 gstack routes every matching prompt through a hook, which contradicts the routing block below).
      - **Pocock:** `npx skills@latest add mattpocock/skills -g -y`, plus `-s implement-spec`.
      - **pstack:** `claude plugin marketplace add cursor/plugins && claude plugin install pstack@cursor-plugins`.
-   - **If `~/.claude/rules/pstack-models.md` is missing,** follow `setup-pstack`'s steps 1–6, which choose a model and budget per role. Recommend the `medium — high reasoning` budget. The default, `large`, runs every pstack judge at xhigh, which makes Prove's `blast-radius` slow and costly for little gain. Skip its step 7 (step 3 below builds the verify skill) and its step 8 (formal verification is not part of this flow).
+   - **If `~/.claude/rules/pstack-models.md` is missing,** choose a model and budget per role by following `setup-pstack`'s **Detect available models** through `setup-pstack`'s **Confirm**. Recommend the `medium — high reasoning` budget. The default, `large`, runs every pstack judge at xhigh, which makes `blast-radius` in build's **Prove** slow and costly for little gain. Skip `setup-pstack`'s **Offer a verification skill** (the **Verify skill** step below builds it) and `setup-pstack`'s **Offer a formal verification skill** (formal verification is not part of this flow).
    - **Run guard, once per machine.** Unless `~/.claude/settings.json` already registers `~/.claude/skills/autopilot/bin/run-guard.sh`, show the user the hook entry and the deny rules below and ask once. On yes, add them with the `update-config` skill. The hook only acts in a repo where `/autopilot run` is active, so interactive deploys elsewhere still work. The deny rules are always on, because no session should run them:
      - PreToolUse hook, matcher `Bash`, command `~/.claude/skills/autopilot/bin/run-guard.sh`
      - `permissions.deny`: `Bash(git push --force *)`, `Bash(git push -f *)`, `Bash(git push origin main *)`, `Bash(git push origin main)`
@@ -65,7 +65,7 @@ Each pack writes its own config into a repo. gstack's write collides with autopi
 1. **Pocock.** Follow `setup-matt-pocock-skills`; the user answers its questions. It writes the `## Agent skills` block and `docs/agents/*`, and creates the tracker labels.
    - **Glossary name.** Pocock now calls the glossary `GLOSSARY.md`, not `CONTEXT.md`. When setup offers to `git mv` a legacy `CONTEXT.md` (or `CONTEXT-MAP.md`) to its `GLOSSARY` name, answer yes. A repo with both names makes skills disagree about which one to read.
 2. **Routing.** Write the block below into the same `CLAUDE.md` or `AGENTS.md`.
-   - gstack routes through a prompt hook instead, which step 0 turns off, so autopilot's block is the only router.
+   - In the **Packs** step, turn off gstack's routing hook so autopilot's block is the only router.
    - If gstack's block is already there, replace it, and show the user the diff first.
 3. **Verify skill** (only with `--prove`; Prove is off by default). Unless a `verify-*` skill exists under `.claude/skills/` or `.cursor/skills/`, build one with `/pstack:create-verification-skill`.
 4. **Commit and push.** Commit it all as `chore: autopilot setup` on a branch, and push it as a draft PR.
@@ -96,7 +96,7 @@ Use only the owner listed for a job:
 
 Runs an architecture review and saves its findings to the tracker, so they can be triaged and worked through one at a time later. The filing step is autopilot's own: Pocock `improve-codebase-architecture` goes straight from its report to grilling, and nothing keeps the other candidates once the session ends.
 
-1. **Review.** Follow Pocock `improve-codebase-architecture`, steps 1 and 2 only: explore, then write and open the HTML report. A `direction` argument goes to its step 1. Verify the top candidate's main claim in the code yourself; the explorer is a fresh reader, not a judge.
+1. **Review.** Follow only `improve-codebase-architecture`'s **Explore** (pass it any `direction` argument) and `improve-codebase-architecture`'s **Present candidates as an HTML report**. Verify the top candidate's main claim in the code yourself; the explorer is a fresh reader, not a judge.
 2. **File.** Use the repo's issue tracker (`docs/agents/issue-tracker.md`):
    - **One parent issue**, `Architecture review <YYYY-MM-DD>`. It lists the candidates in the order you'd tackle them, the top recommendation and why, and the timing constraints (a freeze or an event date). It also names the local report path; that file is temporary, so the issues are the record.
    - **One sub-issue per candidate**, titled with the deepening, e.g. `Deepen: a server-owned Reveal timeline`. Each one carries the card's content in Markdown:
@@ -108,7 +108,7 @@ Runs an architecture review and saves its findings to the tracker, so they can b
    - **Order.** Write a `Blocked by:` line for every candidate that needs another one first; on GitHub also add native blocked-by links and attach each issue as a sub-issue of the parent.
    - **A live bug** found along the way gets its own `bug` issue, linked from its candidate.
    - **Labels:** `needs-triage` plus `enhancement` on every sub-issue, so `build` never takes one untriaged.
-3. **Stop.** Print the parent issue link and the sub-issue list. Don't grill here. When `/autopilot triage` routes a candidate to `/autopilot plan`, plan step 1 runs `improve-codebase-architecture` step 3 (its grilling loop) on that issue. A rejected candidate is closed with its reason, plus an ADR when a future review would otherwise suggest it again.
+3. **Stop.** Print the parent issue link and the sub-issue list. Don't grill here. When `/autopilot triage` routes a candidate to `/autopilot plan`, plan's **Decide** runs `improve-codebase-architecture`'s **Grilling loop** on that issue. A rejected candidate is closed with its reason, plus an ADR when a future review would otherwise suggest it again.
 
 ## `/autopilot triage` — attended
 
@@ -132,7 +132,7 @@ The charter is the user's recorded voice for unattended planning: `plan --auto` 
 2. **Interview for gaps only,** with Pocock `grilling`: one question at a time, each with a recommended answer the user can 👍. Ask only about fields you guessed or that are thin, and always ask about **Autonomy**. Questions about the domain itself (data shapes, seams, slicing) belong to `plan`, not here.
 3. **Dry run.** Run every acceptance check once on the base branch and show the output (red is expected; a check that errors for the wrong reason gets fixed now). Walk the main user flow from the charter's Users and jobs, then list 3–5 decisions the run will likely face and show how the charter settles each one. Fix any gap that shows.
 4. **Create the parent issue** before launch: a `wayfinder` map (charted with the destination taken from the charter, not grilled for) when the destination needs more than one plan, otherwise an issue titled with the destination. Put its link under `## Parent`.
-5. **Commit** it and `acceptance.json` to the base branch through a PR the user merges before launch, so every integration branch cut later contains them. If the user said not to ask, skip step 2, mark every guessed field `(assumed)`, and still show the dry run.
+5. **Commit** it and `acceptance.json` to the base branch through a PR the user merges before launch, so every integration branch cut later contains them. If the user said not to ask, skip the **Interview for gaps only** step, mark every guessed field `(assumed)`, and still show the dry run.
 
 ```markdown
 # Charter
@@ -183,17 +183,17 @@ Run it in one context. Don't compact before `to-tickets`, because `to-spec` buil
 
 **Nothing in `--auto` waits for the user.** Every question a plan step's skill would put to the user is answered by the charter's Autonomy tiers instead, with no AskUserQuestion and no pausing for a reply. That covers `flows`, every `grill-with-docs` round and grilling's closing "confirm we share an understanding" (the arbiter confirms against the charter), `/plan-design-review`, `/design-shotgun`'s pick, `codebase-design`, `/plan-eng-review`, `to-spec`'s seam check and `to-tickets`' slicing approval. A human-tier question goes on the decision list with its recommended answer, and only the work that depends on it waits. The step goes on with everything else.
 
-- **Flows and decide (steps 0–1).** The charter's Autonomy tiers answer the open questions from `flows` the same way as the grilling rounds below. Run `grill-with-docs` as usual: rounds over the design tree's frontier, each question with a recommended answer, terms written to `GLOSSARY.md` and ADRs offered by `domain-modeling`'s rule. Each round's answers come from the charter's Autonomy tier instead of the user:
+- In the **Flows** step, the charter's Autonomy tiers answer the open questions from `flows` the same way as the grilling rounds below. In the **Decide** step, run `grill-with-docs` as usual: rounds over the design tree's frontier, each question with a recommended answer, terms written to `GLOSSARY.md` and ADRs offered by `domain-modeling`'s rule. Each round's answers come from the charter's Autonomy tier instead of the user:
   - **agent:** accept the recommended answer.
   - **panel:** a fresh **red team** gets the charter, the question and the recommended answer, not the planner's reasoning, and gives the strongest alternative, a concrete way the recommendation fails, and the charter criterion at risk; it reports only objections that would change the answer. A fresh **arbiter** answers, with its reason. One red-team round per question.
   - **returned:** the panel answers as above and the plan goes on. The answer is written as an ADR marked `(returned)`, and the runner-up answer becomes a redo ticket in the tracker (`needs-info`, not `ready-for-agent`), so a ✗ later is one label change. Where the answer can sit behind one named seam (a config value, a flag, a strategy function), `to-tickets` puts it there, so the redo stays small.
   - **human:** the question goes on the decision list with its recommended answer. Its branch of the design tree waits, as any unsettled prerequisite does; the rest of the frontier goes on.
 
   This replaces the attended rule that a new seam always goes to the user: a new seam goes to whichever tier the charter gives it (the panel by default). The same tiers answer `to-spec`'s seam confirmation and `to-tickets`' slicing approval. Keep the decision trail with `/pstack:show-me-your-work`.
-- **UX (step 2).** Answer `/plan-design-review` from the charter's Design direction. Keep every `/design-shotgun` variant; the arbiter picks one provisionally, and the decision list links the rest.
+- In the **UX** step, answer `/plan-design-review` from the charter's Design direction. Keep every `/design-shotgun` variant; the arbiter picks one provisionally, and the decision list links the rest.
 - **Too big for one plan** (the destination needs more than one session of decisions): use a Pocock `wayfinder` map, reusing the charter's `## Parent` if it is one and taking the destination from the charter instead of grilling for it. Its grilling and prototype tickets get the same tiers. That deliberately overrides `wayfinder`'s rule that those tickets need the human, and only for the decisions the charter covers; write that into the map's `## Notes` so later sessions see it. A human-tier ticket is assigned to the user, which is wayfinder's own claim, and stays open. If charting finds no fog, skip the map and plan directly. Plan each region once its route is clear.
 - **Commit the plan's files.** Everything the plan writes to the repo (`docs/flows.md`, `GLOSSARY.md`, ADRs, an approved mockup) goes on a new branch, `plan/<spec-slug>`, as its first commit, so the files are never left uncommitted in the shared checkout. That branch becomes the spec's integration branch: `implement-spec` uses it instead of creating its own, as build does with a new verify skill, so the plan's files merge with the spec's PR through the merge gate. A plan that ends with only the decision list pushes the branch too, so its files survive until the decisions come back.
-- **End.** If the decision list is empty, run steps 3–5 and finish with the spec and its tickets. If not, `to-spec` waits, because grilling isn't done until the frontier is empty; end with the decision list. If the charter says `stop before build: on`, stop after the spec either way; the user's 👍 starts `build`. Under `run`, that means plan every region and build none.
+- **End.** If the decision list is empty, run the **Architecture** step through the **Spec and slice** step and finish with the spec and its tickets. If not, `to-spec` waits, because grilling isn't done until the frontier is empty; end with the decision list. If the charter says `stop before build: on`, stop after the spec either way; the user's 👍 starts `build`. Under `run`, that means plan every region and build none.
 
 ## `/autopilot build` — unattended
 
@@ -253,7 +253,7 @@ If the skill exists, check whether it is stale. Find the last commit that touche
 **The arbiter** (autopilot's own). After any failed Prove, review or security check, a fresh agent gets the spec, the tickets and every round's findings, then chooses one of:
 - **continue**: run one fresh fixer, then rerun from the **Design review** step on;
 - **park**: the PR waits for the user, along with the findings;
-- **scrap**: go back to plan step 3. This is `/architect`'s scrap rule: two departures of the same kind, or casts needed to compile.
+- **scrap**: go back to plan's **Architecture**. This is `/architect`'s scrap rule: two departures of the same kind, or casts needed to compile.
 
 There are at most **5** fixer runs per PR; the next failure parks it.
 
@@ -285,8 +285,8 @@ Run the verify-skill work on its own, between builds. If there is no `verify-*` 
 
 ## `/autopilot harden` — attended
 
-11. If the repo has a `verify-*` skill, run `/pstack:maintain-verification-skill` first (skip it otherwise; it drives every feature live and is token-heavy). It drives every feature in the map and ends as clean, changed (one PR of corrections to the skill only) or blocked, so the next build proves against a map that still matches the app. A product regression it finds is reported to the user and never patched in the skill.
-12. Run `/pstack:reflect`, which waits for your approval. Then run `/pstack:correct`, which turns repeated mistakes into types, lint or tests. Any workflow change goes through the `github-actions-budget` skill.
+1. **Verify map.** If the repo has a `verify-*` skill, run `/pstack:maintain-verification-skill` first (skip it otherwise; it drives every feature live and is token-heavy). It drives every feature in the map and ends as clean, changed (one PR of corrections to the skill only) or blocked, so the next build proves against a map that still matches the app. A product regression it finds is reported to the user and never patched in the skill.
+2. **Reflect and correct.** Run `/pstack:reflect`, which waits for your approval. Then run `/pstack:correct`, which turns repeated mistakes into types, lint or tests. Any workflow change goes through the `github-actions-budget` skill.
 
 ## `/autopilot run` — unattended, Fable as the lead
 
@@ -296,7 +296,7 @@ Fable drives the whole loop and organizes itself through the tracker: tickets ar
 - **Charter merged:** run the full loop below.
 - **No charter yet** (its PR not merged, or none): the run may still build specs that are already triaged with ready tickets and named in the prompt file, since that is ordinary `build` work and needs no charter. It does no `plan --auto` and makes no panel decisions; every decision goes on the decision list. Status comments go on the first named spec until a parent exists. Reload the charter each turn, and switch to the full loop once it lands.
 - **Nothing to build without a charter:** stop and report.
-- **Charter without `acceptance.json`** (written before the acceptance list existed): draft it from the Success measures as `/autopilot charter` step 1 does, open it as a PR, put that PR on the decision list, and until it merges stop when no unit is takeable.
+- **Charter without `acceptance.json`** (written before the acceptance list existed): draft it from the Success measures as in charter's **Draft**, open it as a PR, put that PR on the decision list, and until it merges stop when no unit is takeable.
 
 The run never asks with AskUserQuestion.
 
@@ -308,7 +308,7 @@ The run never asks with AskUserQuestion.
    - a spec with ready tickets → `build` for that spec;
    - a research, audit or spike question → a `wayfinder` ticket;
    - every spec merged but a check still red → Pocock `diagnosing-bugs` on that check, and its fix goes in as a `ready-for-agent` ticket that the next `build` takes; the run isn't done because the tickets ran out;
-   - after every 3 merged PRs, or the same failure twice → `harden` step 11 (verify map), with `reflect` and `correct` proposals going on the decision list.
+   - after every 3 merged PRs, or the same failure twice → harden's **Verify map**, with proposals from harden's **Reflect and correct** going on the decision list.
 3. **Delegate one unit per fresh subagent.** A decision or research ticket is one unit; a whole spec is one unit. Its subagent (model from the Models table: `sonnet` for a build) is briefed to read `~/.claude/skills/autopilot/SKILL.md` and follow `/autopilot build` for that spec, since autopilot can't be started through the Skill tool. That keeps `implement-spec`'s integration branch, the independent review (the fresh verifier) and the merge gate. Every brief passes on the no-questions rule: a question goes in the result with a recommended answer, not to AskUserQuestion. Take back each result with evidence.
    - **Retry before parking.** Agents misjudge difficulty and give up early. A unit that comes back blocked or "infeasible" gets one more fresh agent, one model up (the Models table's escalation), with the first attempt's notes. Only a second blocked report parks it on the decision list.
    - **At most 3 units at once.** Every unit's worktree and dev processes share this machine, and disk is the constraint. When a unit finishes, check that its worktree is removed and its processes stopped before starting the next. The lead does not work units itself.

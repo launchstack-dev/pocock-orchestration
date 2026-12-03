@@ -37,3 +37,4 @@ Fix `test_setup_installs_packs_first_with_one_approval`, which this ticket break
 - `test_number_ban_flags_singular_and_plural_citations` proves the ban catches `step 6 of` and `steps 7–10`.
 - `test_claude_documents_named_step_rule` requires the rule, its **Prove** example and suite enforcement under "Working in this repo".
 - `test_setup_installs_packs_first_with_one_approval` checks **Packs** before **Pocock** by name and retains the AskUserQuestion token.
+- Builder migrated the citations and named both harden steps. The resolver checked 29 citations across the repo prose. All 84 tests passed. Restoring “go on to step 9” failed only the number-ban test, and the original prose was restored from backup.

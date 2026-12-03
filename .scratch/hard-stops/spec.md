@@ -1,6 +1,6 @@
 # Spec: run-guard is the one definition of a hard stop
 
-Status: ready-for-agent
+Status: resolved via PR #13
 Candidate 3 of the architecture review (slug `hard-stops`). Planned with `/autopilot plan --auto-grill` at HEAD e38126d; Pocock and gstack only, no pstack.
 
 ## Problem Statement
@@ -181,3 +181,7 @@ The owner accepted every recommended answer on this spec's decision list. Items 
 | 03 | builder | codex gpt-6.2-sol medium | 1353424 | hard-stops-03-build-r1 (T3) | 845d5a2 | 219, tests/ untouched; guard 102 lines (reason in ticket) |
 | base merge | orchestrator | session | beab6d5 + t3 df38b3b | direct | 8ca44ab | ask-module conflicts resolved, 240 |
 | 03 merge | orchestrator | session | 8ca44ab | direct | 9e8a6a9 | setup ask kept Ask's form, 245 |
+| review fix r1 | orchestrator | session | e6ae832 | direct, test-first | 492c102 | code-review findings: off exit, Bash-only, git -C, codex when installed; base merge with cso-t3; 258 |
+| review | independent code review | claude claude-sonnet-5-5 | e6ae832 | pr13-review-492c102 (T3) | 492c102 | NOT CLEAN, 4 findings |
+| review fix r2 | orchestrator | session | 492c102 | direct, test-first | ecac198 | push terminators, refs/heads, -fu; Codex trust caveat; no self-disarm; 270 |
+| recheck r2 | independent code review | claude claude-sonnet-5-5 | 492c102 | pr13-recheck-r2-ecac198 (T3) | ecac198 | CLEAN; PR #13 merged as 1ef1ccd |

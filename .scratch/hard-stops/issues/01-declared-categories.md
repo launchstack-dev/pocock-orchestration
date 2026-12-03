@@ -1,6 +1,6 @@
 # 01: The guard declares the guarded stops; prose points to it
 
-Status: resolved (merged to integration)
+Status: resolved via PR #13
 Blocked by: None (can start immediately)
 Weight: Standard — it restructures a safety guard's patterns under an existing test suite, with no new seam or global config.
 

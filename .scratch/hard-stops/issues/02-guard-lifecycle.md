@@ -1,6 +1,6 @@
 # 02: The guard owns on, off and status
 
-Status: resolved (merged to integration)
+Status: resolved via PR #13
 Blocked by: 01
 Weight: Standard — it changes the run's start and stop behaviour and the stale-marker semantics, with tests, but adds no new seam.
 

@@ -1,0 +1,24 @@
+3c3
+< description: launch long-running autonomous claude fable runs and write prompt packages for them. in a repo, turns goals, a feature list or wayfinder directions into an autopilot charter plus a /goal that has fable plan, build and organize itself through tracker tickets (/autopilot run). also writes file-backed /goal prompts for other harnesses, critiques existing prompts, and holds fable 5.2 prompting guidance. use when the user asks to engineer, package or critique a long prompt, set up an unattended fable or /goal run, or design autonomous agent instructions, guardrails or definitions of done.
+---
+> description: launch long-running autonomous claude fable runs and write prompt packages for them. in a repo, an unattended plan-and-build run is started by /autopilot launch, and this skill hands off to it. also writes file-backed /goal prompts for other harnesses, critiques existing prompts, and holds fable 5.2 prompting guidance. use when the user asks to engineer, package or critique a long prompt, set up an unattended fable or /goal run, or design autonomous agent instructions, guardrails or definitions of done.
+28c28
+<    - `autopilot-run` (default for planning or building inside a repo): Fable runs `/autopilot run` under `/goal`; autopilot is the harness, tickets are the delegation. See "Autopilot front door" below; it replaces workflow steps 2–5 and the split-output rules. The tracker, the charter and `docs/agents/acceptance.json` are the run's state. The acceptance list is this engine's `tests.json`: the definition of done, written as checks before building. Autopilot's run loop is the startup ritual and its launcher is the template, so skip progress.md, the divider and the rubric's launcher checks.
+---
+>    - `autopilot-run` (default for planning or building inside a repo): read `~/.claude/skills/autopilot/SKILL.md` and run its `/autopilot launch`, which owns the charter, the acceptance checks, the completion condition and the start. This engine writes no prompt file for it and adds nothing to it.
+36c36
+< 2. **Build an IntentSpec** (for `autopilot-run`, the charter interview below replaces this step)
+---
+> 2. **Build an IntentSpec** (not for `autopilot-run`)
+77,87d76
+< ## Autopilot front door
+< 
+< For `autopilot-run`, the engine writes no pipeline of its own. Autopilot (`~/.claude/skills/autopilot/SKILL.md`, user-only, so read and follow it) owns planning, tickets, building, gates and the run loop. The engine:
+< 
+< 1. **Runs** build's **Setup check**. If it fails, run `/autopilot setup` with the user first. The tracker is whatever `docs/agents/issue-tracker.md` names.
+< 2. **Runs `/autopilot charter`** and commits the charter through a PR. Draft it from the user's goals, feature list or wayfinder directions. Interview the user only about gaps, offer a recommended answer to each question, and always ask about Autonomy. Show the acceptance list with each Success measure's check so the user can 👍 what done means. Run every check once in the dry run and show the results. With "don't ask", skip the interview, label the assumptions, and still show the dry run. Launch may go ahead before the PR merges when triaged specs are ready. The `run` command builds those specs and holds planning until the charter lands.
+< 3. **Writes a short prompt file** `./prompts/<slug>.md` covering the mission and why, a one-sentence statement of done (every acceptance check other than `owner` green on the base branch), the authority order (hard stops, then the charter and acceptance list, then repo evidence, then this prompt), the prompt flex block, pointers to the charter, the acceptance list and the parent issue, the run bound, the reporting cadence and any run-specific constraints. Loop and gate rules live in autopilot and the charter; don't restate them.
+< 4. **Emits the launcher** from autopilot's `/autopilot run` section, with the paths and approximate turn bound filled in. Size N at about 10 turns per ticket per expected review round, plus 5 per long gate run the agent must wait for, with a minimum of 40 turns. For `<parent issue>`, use the charter's `## Parent` link, which `/autopilot charter` creates before launch. Tell the user to start the session on Fable at high effort; the run turns on autopilot's run guard itself.
+< 
+< Goal and spec: the condition points at `docs/agents/acceptance.json` and the parent issue and asks for surfaced check output and tracker output; it never copies the checks, because the condition stays fixed on resume and a copy would drift. The run may not edit the spec or tickets to finish. A spec that turns out wrong gets parked as a conflict, and that decision goes back to planning.
+< 

@@ -11,9 +11,17 @@ edits on the checked-out branch are live immediately.
 - `python3 -m pytest -q` checks that every skill `SKILL.md` names is still
   installed. Run it after upgrading any pack. pstack checks skip until its
   plugin is installed; set `AUTOPILOT_REQUIRE_PSTACK=1` to make them fail.
+- Test runs cost compute on a shared machine, so run the smallest set that
+  proves the change. `tests/test_skills.py` (prose, about 1 s) is the loop
+  for skill text. `tests/test_acceptance.py` and `tests/test_run_guard.py`
+  spawn processes (about 20 s); run them only when `skills/autopilot/bin/` or
+  those files change. The full suite runs once per push, by whoever pushes,
+  and its last line goes in the commit message. Reviewers and rechecks run
+  only the test files their diff touches and cite that line for the rest.
+  Set `TMPDIR` outside any checkout.
 - Cite each step by name (for example, build's **Prove**). The test suite rejects citations by number.
 - Add a rule to `SKILL.md` only when no pack skill does the job, and say so in
-  the line. Today that is Ask (who answers when the user is absent: the charter's tiers, the panel and the arbiter), the merge gate, filing architecture findings, `/autopilot run`, the pstack skip rule, ticket weight, the role policy (`## Roles`: dispatch, attempts and escalation, the run record, the TDD-worker handoff), the verify skill's staleness rule (pstack refreshes but never says when), and the `flows` skill (no pack maps user flows before grilling).
+  the line. Today that is Ask (who answers when the user is absent: the charter's tiers, the panel and the arbiter), the merge gate, filing architecture findings, `/autopilot run` and its launch, the pstack skip rule, ticket weight, the role policy (`## Roles`: dispatch, attempts and escalation, the run record, the TDD-worker handoff), the verify skill's staleness rule (pstack refreshes but never says when), and the `flows` skill (no pack maps user flows before grilling).
 - The previous engine (frontier script, modes, gates) is in git history before
   the `autopilot/thin` branch.
 
@@ -48,6 +56,6 @@ Use only the owner listed for a job:
 - Ship (open or update a PR from a branch) → /ship, Claude Code's built-in: opens the PR, reviews it, watches it until merged, never merges. gstack's VERSION/CHANGELOG pipeline is /gstack-ship.
 - Deploy (merge and release to production) → /land-and-deploy, which runs the repo's deploy script, then /canary
 - Inside /autopilot build, PRs come from implement-spec and merge through the merge gate. /ship is not called there.
-- Long unattended run (plan → build from goals) → fable-prompt-engine writes docs/agents/charter.md and the /goal; /autopilot run executes it
+- Long unattended run (plan → build from goals) → /autopilot launch, which starts /autopilot run; fable-prompt-engine holds the prompting guidance
 - Human only: /office-hours, /autoplan, /pstack:arena
 - Not used here: /review, /investigate, /spec, /build-check (gstack's old /verify)

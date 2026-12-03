@@ -59,3 +59,18 @@ _Avoid_: acceptance test (it may not be a test).
 
 **Verdict**  
 The last line of `bin/acceptance`'s output: DONE, NOT DONE or ERROR.
+
+**Launch**  
+Starting an unattended run through Preflight, Brief and one confirmation, then starting the run lead with the completion condition (on Claude Code, the `/goal` line the user types).  
+_Avoid_: kickoff, front door.
+
+**Completion condition**  
+The one text that says when a run is done, including the acceptance verdict, tracker output, status table and closing list, or the turn bound. It is the `/goal` condition on Claude Code and the stop rule elsewhere.  
+_Avoid_: launcher (the whole `/goal` line), goal prompt.
+
+**Run id**  
+The name launch gives a run, made from the repo folder plus the launch date. The guard and a resume use the same id.  
+_Avoid_: prompt slug.
+
+**Run notes**  
+Instructions for one run only, posted as one comment on the run's parent issue. Lasting instructions go in the charter.

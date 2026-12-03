@@ -15,6 +15,7 @@ Every step calls a skill from one of those packs. The [autopilot skill](skills/a
 /autopilot triage    # sort raw issues into ready work, with a build order
 /autopilot plan      # design a feature and turn it into tickets
 /autopilot build     # unattended: build, review, merge (add --prove for runtime proof)
+/autopilot launch    # unattended: charter, acceptance checks, then a started run
 /autopilot harden    # reflect on repeat mistakes and propose checks
 /autopilot help      # which command or skill fits your situation
 ```

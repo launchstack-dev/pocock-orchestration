@@ -39,3 +39,4 @@ for `bin/acceptance`'s verdict, matching autopilot's template.
 
 - 2026-12-03: owner accepted every recommended decision (A–P in the planning thread); this ticket waits only on its `Blocked by:` tickets now.
 - 2026-12-03: superseded by run-launch ticket 03 (the engine hands off to `/autopilot launch`), which the owner approved.
+- 2026-12-03: its front-door parts are superseded by run-launch 03, which deleted the engine's "Autopilot front door" section.

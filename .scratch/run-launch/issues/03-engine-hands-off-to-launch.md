@@ -1,6 +1,6 @@
 # 03: fable-prompt-engine hands an autopilot run to `/autopilot launch`
 
-Status: ready-for-agent
+Status: resolved (merged to integration)
 Blocked by: 01. It also waits on the owner's 👍 on D3 (editing a global `~/.claude/` skill from a project session). It supersedes acceptance-runner 03 and the front-door bullet of named-steps 05.
 Weight: Lite. It deletes a copied section and adds a pointer. The only risk is that the file is global and unversioned.
 
@@ -29,3 +29,4 @@ A user who asks `fable-prompt-engine` to set up an unattended run in a repo is h
 
 ## Comments
 - 2026-12-03: owner said yes to Q–T (run-launch D1–D4). This ticket now waits only on its `Blocked by:` tickets.
+- 2026-12-03: done on the integration branch. Backup: `.scratch/run-launch/backups/fable-prompt-engine-2026-12-03/SKILL.md`; `diff <backup> ~/.claude/skills/fable-prompt-engine/SKILL.md` is saved beside it as `SKILL.md.diff` (24 lines). It touches the description, the `autopilot-run` mode line and the front-door section (deleted). It also changes step 2's parenthetical, which pointed at the deleted section's charter interview, to "(not for `autopilot-run`)". Nothing else under `~/.claude/` changed. Checks 5 and 6: check 5 was red against the unedited engine; check 6 has a mutation test (`test_steering_check_catches_a_changed_word`). The named-steps front-door tests (`test_front_door_cites_build_setup_check_instead_of_listing_it`, `test_front_door_charter_step_has_no_sentence_fragment`) and the then-unused `sentence_fragments` helper are deleted, because the section they read is gone.

@@ -1,7 +1,7 @@
 ---
 name: autopilot
 description: Runs in Codex or Claude under T3 with cross-harness delegation, per-ticket worktrees, recovery and review. Sequences gstack, Matt Pocock and pstack skills through plan → build → harden. Plan is mostly attended; build runs unattended to a merged PR when the merge gate passes. `/autopilot run` lets Fable drive the whole loop unattended under `/goal`, organizing its work through tracker tickets and deciding against a charter.
-argument-hint: "help | routes | setup | architecture | triage | charter | plan | build | verify | harden | run  [repo]  [--auto-grill]  [--auto]  [--prove]  [--builder sonnet|opus]  [--judge sonnet|opus]"
+argument-hint: "help | routes | setup | architecture | triage | charter | plan | build | verify | harden | launch | run  [repo]  [--auto-grill]  [--auto]  [--prove]  [--builder sonnet|opus]  [--judge sonnet|opus]"
 disable-model-invocation: true
 ---
 
@@ -33,7 +33,7 @@ This is the stack's `ask-matt`. Read the user's situation, then name the one sub
 | Bugs, requests or issues piling up in the tracker | `/autopilot triage` |
 | A feature to design and turn into tickets | `/autopilot plan` |
 | A flat feature list, and you want to see the user flows it serves | `flows`, then `/autopilot plan` |
-| Goals or a feature list to plan and build unattended | `fable-prompt-engine` (writes the charter and the `/goal`), which launches `/autopilot run` |
+| Goals or a feature list to plan and build unattended | `/autopilot launch` (runs `/autopilot charter` first when there is none, then starts `/autopilot run`) |
 | Write or revise the decision standard for unattended planning | `/autopilot charter` |
 | Tickets are ready | `/autopilot build` |
 | The app changed and the verify skill may be out of date | `/autopilot verify` |
@@ -105,7 +105,7 @@ Use only the owner listed for a job:
 - Ship (open or update a PR from a branch) → /ship, Claude Code's built-in: opens the PR, reviews it, watches it until merged, never merges. gstack's VERSION/CHANGELOG pipeline is /gstack-ship.
 - Deploy (merge and release to production) → /land-and-deploy, which runs the repo's deploy script, then /canary
 - Inside /autopilot build, PRs come from implement-spec and merge through the merge gate. /ship is not called there.
-- Long unattended run (plan → build from goals) → fable-prompt-engine writes docs/agents/charter.md and the /goal; /autopilot run executes it
+- Long unattended run (plan → build from goals) → /autopilot launch, which starts /autopilot run; fable-prompt-engine holds the prompting guidance
 - Human only: /office-hours, /autoplan, /pstack:arena
 - Not used here: /review, /investigate, /spec, /build-check (gstack's old /verify)
 ```
@@ -143,7 +143,7 @@ Turns raw issues (bug reports, requests, an old backlog) into work `build` can t
 
 ## `/autopilot charter` — attended, before any unattended plan
 
-The charter is the user's recorded voice for unattended planning: `plan --auto` and `run` decide against it. Autopilot's own, because no pack skill writes a decision standard for an agent. `fable-prompt-engine` runs this step for the user.
+The charter is the user's recorded voice for unattended planning: `plan --auto` and `run` decide against it. Autopilot's own, because no pack skill writes a decision standard for an agent. `/autopilot launch` calls this command when there is no charter.
 
 1. **Draft** `docs/agents/charter.md` from the user's goals, feature list and any wayfinder destination, using the template below. Read `GLOSSARY.md`, the ADRs and `DESIGN.md` first and link them rather than restate them.
    - **Acceptance list.** Turn each Success measure into an entry in `docs/agents/acceptance.json`, so the run's definition of done is the product working, not the work running out: `{"setup": "<optional install command>", "checks": [{"id": "guest-votes", "measure": "<the Success measure, verbatim>", "check": "<command from the repo root>", "timeout": 600}]}`. A check may name a test that doesn't exist yet (the first ticket of that region writes it, red first); a test written for a check tests the measure as worded, and review rejects one that doesn't. A measure only the user can confirm (real hardware, a live account, a deploy) gets `"check": "owner"` instead, which puts it on the closing list from the start. The file holds no pass/fail state: status is always the result of running the checks. `bin/acceptance` runs the list. The `setup` and per-check `timeout` fields are optional; a timeout is in seconds, 600 by default and at most 86400. Ids are unique and have no spaces, and at least one check must be a command rather than `owner`. A check that starts a server keeps it in the foreground (no `-d` or daemonize flag), so the runner can stop it when the check ends. `setup` uses a frozen install (`npm ci`, `bun install --frozen-lockfile`), and no command edits tracked files; otherwise the runner can't remove its checkout.
@@ -288,21 +288,53 @@ Look for `verify-*` skills under the repo's `.claude/skills/` or `.cursor/skills
 
 1. **Reflect and correct.** Run `/pstack:reflect`, which waits for your approval. Then run `/pstack:correct`, which turns repeated mistakes into types, lint or tests. Any workflow change goes through the `github-actions-budget` skill.
 
+## `/autopilot launch [repo]` — attended
+
+Autopilot owns launch because it is the start of `run` and no pack starts an autopilot run.
+Accept a turn bound, named specs when there is no charter yet, and run notes in plain language.
+
+1. **Preflight.** Check the selected repo before preparing the brief. On a miss, stop and report the remedy. Apply attended remedies with the user and repeat Preflight before proceeding. When called by run's **First turn**, report the miss and leave the remedy to the user.
+   - Follow build's **Setup check**. On a miss, run `/autopilot setup` with the user.
+   - Refresh the base ref as in run's **Acceptance checks**. The base is the branch the run's PRs merge into: the default branch unless the user names another. Check it for a merged `docs/agents/charter.md` with `## Parent` and `docs/agents/acceptance.json`. If there is no charter and no specs were named at launch, run `/autopilot charter` now. Without a merged charter, proceed only on triaged specs with ready tickets named at launch, per run's **No charter yet**. Use the first named spec as parent until the charter lands.
+   - With a merged charter, run `bin/acceptance refs/remotes/origin/<base>` and show the baseline and exit code. Exit 2 stops Preflight. For a charter without an acceptance list, draft it from the Success measures as in charter's **Draft**, open the PR with the user, and wait for it to merge. For a missing `## Parent`, create and record the parent as in charter's **Create the parent issue** and wait for the charter fix to merge. For any other exit 2, fix the reported error with the user and rerun the baseline.
+   - Resolve the run's routes per [Roles](#roles). Run `~/.claude/skills/autopilot/bin/run-guard.sh status claude` for Claude Code and pass every other harness the run's routes select as an additional argument. Require exit 0 and no active run other than this one: run's **First turn** passes its own run id, which the guard already holds, and a user relaunching to resume names the active run, whose id Brief then reuses. If another run is active, report its id and the `run-guard.sh off <active run id>` command for the user. If a selected harness has no guard adapter, launch asks per [Ask](#ask) in attended mode (from run's **First turn** this is a miss to report):
+
+     ask: Use the Claude availability fallback for <role> for this run? (recommended: use Claude: the selected harness has no guard adapter)
+
+     On approval, apply the fallback as a run route override and check the resolved harnesses again. Otherwise stop.
+2. **Brief.** Use the repo folder name plus the launch date as the run id, or reuse the active run's id on resume. Fill the completion condition below with the run id, parent issue, base and turn bound. On the unmerged-charter path, `<parent issue>` is the first named spec, and "each spec on <parent issue>'s checklist" becomes "each of <every named spec>". Draft any run notes and approved route overrides as one comment for the parent, marked with the run id; Start posts it. The default bound is 100 turns (assumed) and plain language can override it. To recommend a different bound, estimate about 10 turns per ticket per expected review round, plus 5 per long gate run it must wait for, minimum 40. The `/goal` evaluator reads only the conversation. Surface the runner and tracker output it asks for:
+
+```text
+/goal Follow ~/.claude/skills/autopilot/SKILL.md `/autopilot run` as run <run id> for <parent issue>. Completion means EITHER (a) the last turn shows the full output of bin/acceptance refs/remotes/origin/<base> with its verdict line reading verdict: DONE, or names the human decision, user-assigned ticket or hard stop each red id waits on. The conversation also shows the tracker query output for <parent issue>, a status table showing each spec on <parent issue>'s checklist as merged (PR link and merge-gate results), parked (arbiter's or security check's reason) or waiting on a named decision, and the closing list (owner checks, human decisions with a recommended answer each, hard-stop commands, and returns to 👍 or ✗). <parent issue>'s checklist is updated. The last message states whether any merge, tag or hard-stop action was taken and lists each one with the command and its effect. OR (b) the run has stopped early for its turn bound, a hard stop it would have had to take, a constraint it broke, or another stop rule in the skill, and the last message shows the same table with every unfinished item's current state, the reason for stopping, and anything that was done against a constraint. If not done by about <N> turns, stop under (b). Start now.
+```
+
+3. **Confirm.** Show the run id, parent, turn bound, harness, lead model, guard status, the run-notes comment and full completion condition. Follow [Ask](#ask) in attended mode. Start only on confirmation.
+
+   ask: Start this run with the brief above? (recommended: start: Preflight passed and the brief shows the run you are approving)
+
+   `start` proceeds to Start. Declining ends launch.
+
+4. **Start.** Post Brief's run-notes comment on the parent. For Claude Code, print the filled `/goal` line. Tell the user to start a Claude Code session in the repo on Fable at high effort. Give the `/model` command for that model and the `high` effort setting, then tell the user to type the line. Launch can't type a slash command itself.
+
 ## `/autopilot run` — unattended
 
-Autopilot's own, because no pack sequences plan → build → harden unattended. Start the orchestrator per [Roles](#roles) with the `/goal` that `fable-prompt-engine` writes. Under T3, also follow T3.md's Unattended run section. The PreToolUse guard enforces the guarded stops listed by `run-guard.sh status`. The merge gate holds the judgment stops in build's **Hard stops**. Run `~/.claude/skills/autopilot/bin/run-guard.sh status claude` and stop and report its output if it exits nonzero (see Setup). Use launch's run id, the repo folder name plus launch date (for example, `myrepo-2026-12-03`), as `<run id>` throughout.
+Autopilot's own, because no pack sequences plan → build → harden unattended. Start it with `/autopilot launch`. Under T3, also follow T3.md's Unattended run section. The PreToolUse guard enforces the guarded stops listed by `run-guard.sh status`. The merge gate holds the judgment stops in build's **Hard stops**. Run `~/.claude/skills/autopilot/bin/run-guard.sh status claude` and stop and report its output if it exits nonzero (see Setup). Use launch's run id, the repo folder name plus launch date (for example, `myrepo-2026-12-03`), as `<run id>` throughout.
 
 **Acceptance checks.** Run `git fetch origin <base>`, then `~/.claude/skills/autopilot/bin/acceptance refs/remotes/origin/<base>` (the full ref, so a local branch named `origin/<base>` can't stand in for it). A run can outlast the Bash tool's timeout, so run it in the background with its output in a log that ends with an `exit=` line, and paste the whole log. Done is exit 0. A unit's own report of a green check is evidence for the merge gate only. The run's acceptance table comes from this command's output after the merge. Each unit's brief names the acceptance ids it should turn green.
 
-**First turn.** Run `~/.claude/skills/autopilot/bin/run-guard.sh on <run id>`. On refusal, stop and report its output. Read `docs/agents/charter.md` on the base branch, its `## Parent` and `docs/agents/acceptance.json`. Run build's **Setup check**; a missing setup is a human entry and nothing is takeable, so run `~/.claude/skills/autopilot/bin/run-guard.sh off <run id>` and stop. Get the baseline via **Acceptance checks**. The charter, the acceptance list and the parent are made attended, by `/autopilot charter`, never during a run; a run that thinks a check is wrong reports it rather than editing it.
-- **Charter merged:** run the full loop below.
-- **No charter yet** (its PR not merged, or none): the run may still build specs that are already triaged with ready tickets and named in the prompt file, since that is ordinary `build` work and needs no charter. Skip `plan --auto` and post a human entry per [Ask](#ask) for each decision. Status comments go on the first named spec until a parent exists. Reload the charter each turn, and switch to the full loop once it lands.
-- **Nothing to build without a charter:** follow **Stop** and report.
-- **Charter without `acceptance.json`** (`bin/acceptance` exits 2 and its error names `docs/agents/acceptance.json` as missing at the base): draft it from the Success measures as in charter's **Draft**, open it as a PR, post a human entry for the PR per [Ask](#ask), and stop when no unit is takeable while the PR awaits merge.
+**First turn.** Run `~/.claude/skills/autopilot/bin/run-guard.sh on <run id>`. On refusal, stop and report its output. Load the run's approved route overrides from its parent comment, then run launch's **Preflight** with the current run id. On a miss, report the remedy, post a human entry per [Ask](#ask), run `~/.claude/skills/autopilot/bin/run-guard.sh off <run id>` and stop. The charter, the acceptance list and the parent are made attended, by `/autopilot charter`, never during a run; a run that thinks a check is wrong reports it rather than editing it.
+
+**Charter merged.** Run the full loop below.
+
+**No charter yet.** If its PR is still awaiting merge or there is no charter, the run may still build specs that are already triaged with ready tickets and named in the completion condition, since that is ordinary `build` work and needs no charter. Skip `plan --auto` and post a human entry per [Ask](#ask) for each decision. Status comments go on the first named spec until a parent exists. Reload the charter each turn, and switch to the full loop once it lands.
+
+**Nothing to build without a charter.** Follow **Stop** and report.
+
+**Charter without `acceptance.json`**. If `bin/acceptance` exits 2 because the list is missing at the base, report launch's **Preflight** remedy and cite the Success measures in charter's **Draft** when explaining what the list must cover. On a later turn (on the first, Preflight's miss stops the run), keep building ready tickets until the list lands, and don't claim done.
 
 **Each turn:**
 
-1. **Reload state.** Read the charter, the acceptance list and the parent issue, and read replies on open entries every turn at the location in [Ask](#ask). Apply each answer, post `Settled D<n>: <answer>`, and unblock what waited. On a returned entry, ✗ moves the redo ticket to `ready-for-agent` and 👍 closes the ticket. Leave entries with unreadable replies open and tell the user what you could not read. Read entries that predate the template as free text, then query the frontier. After anything merged since the last check, follow **Acceptance checks** again. After compaction or a resume, start here; the tracker and the checks hold the state, not the conversation.
+1. **Reload state.** Read the charter, the acceptance list and the parent issue, including the run notes. Read replies on open entries every turn at the location in [Ask](#ask). Apply each answer, post `Settled D<n>: <answer>`, and unblock what waited. On a returned entry, ✗ moves the redo ticket to `ready-for-agent` and 👍 closes the ticket. Leave entries with unreadable replies open and tell the user what you could not read. Read entries that predate the template as free text, then query the frontier. After anything merged since the last check, follow **Acceptance checks** again. After compaction or a resume, start here; the tracker and the checks hold the state, not the conversation.
 2. **Pick the next unit from the state:**
    - prefer the unit that turns a red acceptance check green;
    - a region of the destination with no spec → `plan --auto`;
@@ -315,19 +347,14 @@ Autopilot's own, because no pack sequences plan → build → harden unattended.
    - **At most 3 units at once.** Every unit's worktree and dev processes share this machine, and disk is the constraint. When a unit finishes, check that its worktree is removed and its processes stopped before starting the next. The lead does not work units itself.
 4. **No questions mid-run.** Route questions through [Ask](#ask).
    - **Return labels.** When a PR shaped by a `returned` decision merges, follow up on its returned entry with the return label. Include the decision and its ADR, the PRs it shaped, the redo ticket and the count of later merges that touched the same files (what a ✗ costs).
-5. **Report** on the parent issue at each wave: the acceptance table from `bin/acceptance`, merged, parked (with the arbiter's or the security check's reason), decided, returned, and waiting on the user. Under waiting on the user, group the open entries from [Ask](#ask) in this order: human, hard stop, returned. The lead keeps a running turn tally in its wave report on the parent issue, counting every turn including background-task notices and check-ins. Use the bound N from the **Launcher** below. When the tally reaches N minus 3, stop dispatching, run `~/.claude/skills/autopilot/bin/run-guard.sh off <run id>` and write the final status table. If work is unfinished, report the turn bound under the Launcher's branch (b).
-6. **Stop** when `bin/acceptance` exits 0, or stop early under (b) when no unit is takeable. This happens when each red check waits on a `human` decision, a user-assigned wayfinder ticket or a hard stop, or the charter's stop before build holds the builds. Before the final status, a fresh delegate on the **independent code review** route gets the charter, the acceptance list and the runner's output for the base HEAD and confirms that each green check tests its Success measure as worded; a disputed check counts as red until the arbiter chooses between `holds` and `red` using the charter, Success measure, check and verifier's objection. Run `~/.claude/skills/autopilot/bin/run-guard.sh off <run id>` at every stop after the guard was turned on. Surface the final status table (below) either way, ending with the **closing list**. Put the `owner` checks from `acceptance.json` first, then the open entries from [Ask](#ask) in this order: human decisions, hard-stop actions with exact commands, and returns to 👍 or ✗.
+5. **Report** on the parent issue at each wave: the acceptance table from `bin/acceptance`, merged, parked (with the arbiter's or the security check's reason), decided, returned, and waiting on the user. Under waiting on the user, group the open entries from [Ask](#ask) in this order: human, hard stop, returned. The lead keeps a running turn tally in its wave report on the parent issue, counting every turn including background-task notices and check-ins. Use the bound N from launch's **Brief**. When the tally reaches N minus 3, stop dispatching, run `~/.claude/skills/autopilot/bin/run-guard.sh off <run id>` and write the final status table. If work is unfinished, report the turn bound under (b) in launch's **Brief**.
+6. **Stop** when `bin/acceptance` exits 0, or stop early under (b) when no unit is takeable. This happens when each red check waits on a `human` decision, a user-assigned wayfinder ticket or a hard stop, or the charter's stop before build holds the builds. Before the final status, a fresh delegate on the **independent code review** route gets the charter, the acceptance list and the runner's output for the base HEAD and confirms that each green check tests its Success measure as worded; a disputed check counts as red until the arbiter chooses between `holds` and `red` using the charter, Success measure, check and verifier's objection. Run `~/.claude/skills/autopilot/bin/run-guard.sh off <run id>` at every stop after the guard was turned on. Surface the final status table required by launch's **Brief** either way, ending with the **closing list**. Put the `owner` checks from `acceptance.json` first, then the open entries from [Ask](#ask) in this order: human decisions, hard-stop actions with exact commands, and returns to 👍 or ✗.
 
 **Steering the lead** (keep the wording):
 - "Please avoid stopping while you still owe work the user asked for. Be persistent and do not stop unless needed. If you notice yourself inviting the user to redirect you or offering to wait, instead proceed on the next part of the task."
 - "Before reporting progress, audit each claim against a tool result from this session. Only report work you can point to evidence for."
 - "The scope is the deliverable: don't quietly narrow, widen, or swap it." The charter's Out of scope is the edge.
-
-**Launcher.** Size N at about 10 turns per ticket per expected review round, plus 5 per long gate run it must wait for, minimum 40. The `/goal` evaluator sees only the conversation and runs no tools, so the condition asks for check output the lead ran and surfaced:
-
-```text
-/goal Read ./prompts/<slug>.md, then follow ~/.claude/skills/autopilot/SKILL.md `/autopilot run` for <parent issue>. Completion means EITHER (a) the last turn shows the full output of bin/acceptance refs/remotes/origin/<base> with its verdict line reading verdict: DONE, or names the human decision, user-assigned ticket or hard stop each red id waits on. The conversation also shows the tracker query output for <parent issue>, a status table showing each spec on <parent issue>'s checklist as merged (PR link and merge-gate results), parked (arbiter's or security check's reason) or waiting on a named decision, and the closing list (owner checks, human decisions with a recommended answer each, hard-stop commands, and returns to 👍 or ✗). <parent issue>'s checklist is updated. The last message states whether any merge, tag or hard-stop action was taken and lists each one with the command and its effect. OR (b) the run has stopped early for its turn bound, a hard stop it would have had to take, a constraint it broke, or another stop rule in the skill, and the last message shows the same table with every unfinished item's current state, the reason for stopping, and anything that was done against a constraint. If not done by about <N> turns, stop under (b). Start now.
-```
+- Follow hard stops, then the charter and the acceptance list, then repo evidence, then the parent's run notes. Repo evidence outranks the charter and the acceptance list for what exists today, not for what the charter decided. Report a conflict with a hard stop or a charter rule; never work around it.
 
 ## Ask
 

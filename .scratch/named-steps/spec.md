@@ -200,3 +200,5 @@ The owner accepted every recommended answer on this spec's decision list. Items 
 | 01 | builder | codex gpt-6.2-sol medium | 1 | f553f41 | named-steps-01-r1 | named-steps-01-r1 (T3) | 5726b78 | merged, 79 passed |
 | 02 | TDD worker | codex gpt-6.2-sol medium | 1 | d08a605 | named-steps-02-tdd-r1 | named-steps-02-tdd-r1 (T3) | 7dbab2e | 5 red as intended |
 | 02 | builder | codex gpt-6.2-sol medium | 1 | 7dbab2e + 3d596a4 | named-steps-02-build-r1 | named-steps-02-build-r1 (T3) | c8d4826 | merged, 84 passed, tests/ untouched |
+| 03 b1 | TDD worker | claude sonnet (run override) | 1 | 0ddcfcb | native Agent | a54e33e552775f549 | 4b1db04 | 1 red as intended |
+| 03 b1 | builder | codex gpt-6.2-sol medium | 1 | 4b1db04 | named-steps-03-b1-build-r1 | named-steps-03-b1-build-r1 (T3) | | running |

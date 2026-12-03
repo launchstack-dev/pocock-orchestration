@@ -437,6 +437,14 @@ def test_prove_is_off_unless_flagged():
     assert "--prove" not in build[step(build, "Build") : step(build, "Prove")]
 
 
+def test_independent_review_names_the_selected_review_role() -> None:
+    build = section("build")
+    text = build[step(build, "Independent review") : step(build, "Security")]
+    assert "independent code review" in text and "heavy-review" in text
+    assert "pr review route" not in text.lower()
+    assert "claude -p --model" in text
+
+
 def test_arena_is_human_only_and_not_in_build():
     text = SKILL.read_text()
     assert "/pstack:arena" in text.split("## `/autopilot help")[0]

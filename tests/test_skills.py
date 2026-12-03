@@ -384,3 +384,16 @@ def test_ticket_weight_has_one_definition_and_no_effort_flag() -> None:
     assert "Ticket weight" in spec_slice and "Heavy means" not in spec_slice
     weighting = next(p for p in t3.split("\n") if p.startswith("Record Lite, Standard or Heavy"))
     assert "## Ticket weight" in weighting and "Lite is a bounded change" not in weighting
+
+
+def test_skill_flags_match_readme_options() -> None:
+    hint = re.search(r'(?m)^argument-hint: "(.*)"$', SKILL.read_text())
+    assert hint is not None, "SKILL.md has no argument-hint"
+    options = README.read_text().split("Options for the commands above\n", 1)[1]
+    options = options.split("\n\n", 1)[0]
+    skill_flags = set(re.findall(r"--[a-z-]+", hint.group(1)))
+    readme_flags = set(re.findall(r"(?m)^- `(--[a-z-]+)", options))
+    assert skill_flags == readme_flags, (
+        f"only in SKILL.md: {sorted(skill_flags - readme_flags)}; "
+        f"only in README.md: {sorted(readme_flags - skill_flags)}"
+    )

@@ -39,3 +39,5 @@ Weight: Lite. Deletes duplicated rows and sentences; one file is outside the rep
  4. **Emits the launcher** from autopilot's `/autopilot run` section, with the turn bound and paths filled in. For `<parent issue>`, use the charter's `## Parent` link, which `/autopilot charter` creates before launch. Tell the user to start the session on Fable at high effort; the run turns on autopilot's run guard itself.
  
 ```
+
+- 2026-12-03: Help points to the routing block and lists `/autopilot routes`. The fable front door uses build's Setup check and spells out charter approval and launch timing. Owner decision K makes pstack optional in setup and gives each skipped pstack step a one-line report entry.

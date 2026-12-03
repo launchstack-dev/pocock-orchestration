@@ -13,6 +13,8 @@ A thin sequencer. Each step calls one skill from a pack. Every rule here belongs
 
 **Calling skills.** gstack skills run through the Skill tool. Pocock and pstack skills are user-only (`disable-model-invocation`), so read their `SKILL.md` and follow it. That is Pocock's `chief-of-staff` pattern, and it is what pstack's Claude Code adapter prescribes.
 
+If pstack isn't installed, skip every `/pstack:` step and name each skipped step in a one-line note in the report.
+
 ```bash
 skill() { for d in ~/.claude/skills ~/.agents/skills ~/.claude/plugins/cache/*/pstack/*/skills; do [ -f "$d/$1/SKILL.md" ] && echo "$d/$1/SKILL.md" && return; done; echo "missing: $1" >&2; return 1; }
 ```
@@ -48,16 +50,16 @@ Follow the route editor in [T3 execution](T3.md). With no arguments show the eff
 
 Each pack writes its own config into a repo. gstack's write collides with autopilot, because it offers its own `## Skill routing` block, which routes to `/review`, `/investigate`, `/spec` and `/autoplan`. Setup configures every pack in one pass, with one owner per job.
 
-0. **Packs, once per machine.** Check that the packs resolve, using `skill`: gstack `office-hours`, Pocock `grill-with-docs` and `implement-spec`, and pstack `blast-radius`.
-   - **If any are missing,** list them and ask once with AskUserQuestion before installing (recommend yes). gstack's `./setup` needs Bun 1.3.3 or newer and registers hooks in `settings.json`, and pstack adds about 4.8k tokens to every session. On yes, install the missing ones yourself:
+0. **Packs, once per machine.** Use `skill` to check the required packs for gstack's `office-hours` and Pocock's `grill-with-docs` and `implement-spec`.
+   - **If any are missing,** list them and ask once with AskUserQuestion before installing (recommend yes). gstack's `./setup` needs Bun 1.3.3 or newer and registers hooks in `settings.json`. On yes, install the missing ones yourself:
      - **gstack:** `git clone --single-branch --depth 1 https://github.com/garrytan/gstack.git ~/.claude/skills/gstack && cd ~/.claude/skills/gstack && ./setup`, then `gstack-config set update_check false`, `gstack-config set auto_upgrade false`, `gstack-config set disabled_skills ship` and `gstack-config set skill_routing off` (since v1.103 gstack routes every matching prompt through a hook, which contradicts the routing block below).
      - **Pocock:** `npx skills@latest add mattpocock/skills -g -y`, plus `-s implement-spec`.
-     - **pstack:** `claude plugin marketplace add cursor/plugins && claude plugin install pstack@cursor-plugins`.
-   - **If `~/.claude/rules/pstack-models.md` is missing,** choose a model and budget per role by following `setup-pstack`'s **Detect available models** through `setup-pstack`'s **Confirm**. Recommend the `medium — high reasoning` budget. The default, `large`, runs every pstack judge at xhigh, which makes `blast-radius` in build's **Prove** slow and costly for little gain. Skip `setup-pstack`'s **Offer a verification skill** (the **Verify skill** step below builds it) and `setup-pstack`'s **Offer a formal verification skill** (formal verification is not part of this flow).
+   - **pstack (optional).** If `skill blast-radius` fails, offer to install pstack with `claude plugin marketplace add cursor/plugins && claude plugin install pstack@cursor-plugins`. It adds about 4.8k tokens to every session.
+   - **If pstack is installed and `~/.claude/rules/pstack-models.md` is missing,** choose a model and budget per role by following `setup-pstack`'s **Detect available models** through `setup-pstack`'s **Confirm**. Recommend the `medium — high reasoning` budget. The default, `large`, runs every pstack judge at xhigh, which makes `blast-radius` in build's **Prove** slow and costly for little gain. Skip `setup-pstack`'s **Offer a verification skill** (the **Verify skill** step below builds it) and `setup-pstack`'s **Offer a formal verification skill** (formal verification is not part of this flow).
    - **Run guard, once per machine.** Unless `~/.claude/settings.json` already registers `~/.claude/skills/autopilot/bin/run-guard.sh`, show the user the hook entry and the deny rules below and ask once. On yes, add them with the `update-config` skill. The hook only acts in a repo where `/autopilot run` is active, so interactive deploys elsewhere still work. The deny rules are always on, because no session should run them:
      - PreToolUse hook, matcher `Bash`, command `~/.claude/skills/autopilot/bin/run-guard.sh`
      - `permissions.deny`: `Bash(git push --force *)`, `Bash(git push -f *)`, `Bash(git push origin main *)`, `Bash(git push origin main)`
-   - Re-check with `skill` before going on.
+   - Re-check the required packs with `skill` before going on.
 1. **Pocock.** Follow `setup-matt-pocock-skills`; the user answers its questions. It writes the `## Agent skills` block and `docs/agents/*`, and creates the tracker labels.
    - **Glossary name.** Pocock now calls the glossary `GLOSSARY.md`, not `CONTEXT.md`. When setup offers to `git mv` a legacy `CONTEXT.md` (or `CONTEXT-MAP.md`) to its `GLOSSARY` name, answer yes. A repo with both names makes skills disagree about which one to read.
 2. **Routing.** Write the block below into the same `CLAUDE.md` or `AGENTS.md`.

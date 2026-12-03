@@ -1,6 +1,6 @@
 # 02: The guard owns on, off and status
 
-Status: ready-for-agent
+Status: resolved (merged to integration)
 Blocked by: 01
 Weight: Standard — it changes the run's start and stop behaviour and the stale-marker semantics, with tests, but adds no new seam.
 

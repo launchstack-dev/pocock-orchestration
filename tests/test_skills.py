@@ -3,6 +3,7 @@
 import glob
 import os
 import re
+import subprocess
 from pathlib import Path
 from typing import Final
 
@@ -1347,6 +1348,112 @@ def test_ask_no_charter_default_covers_every_unattended_question() -> None:
     ask = ask_section()
     assert re.search(r"[Ww]ith no charter, every unattended question[^.]*`human`", ask), "Ask: with no charter, every unattended question is human"
     assert "every such question" not in ask, "Ask: 'such' narrows the no-charter default to one case"
+
+
+# --- hard stops: the guard script declares the categories, prose points to it ---
+
+GUARD = ROOT / "skills" / "autopilot" / "bin" / "run-guard.sh"
+# One topic regex per guarded category (names come from `run-guard.sh status`).
+STOP_TOPICS: Final = {
+    "deploy": r"deploy",
+    "remote-data": r"remote",
+    "secrets": r"secret",
+    "live-money": r"stripe|\blive\b",
+    "force-push": r"force",
+    "push-to-main": r"push(?:es)? (?:to|origin) main",
+    "admin-merge": r"admin",
+}
+
+
+def guard_categories() -> list[str]:
+    out = subprocess.run([str(GUARD), "status"], capture_output=True, text=True, check=True).stdout
+    return next(line for line in out.splitlines() if line.startswith("stops:")).split()[1:]
+
+
+def test_every_guarded_category_has_a_topic_pattern() -> None:
+    assert set(guard_categories()) == set(STOP_TOPICS), "STOP_TOPICS must track the guard's categories"
+
+
+def sibling_groups(text: str) -> list[str]:
+    """Runs of consecutive lines at one indent: a paragraph, or the sibling items of one list level."""
+    groups: list[list[str]] = []
+    prev = None
+    for line in text.splitlines():
+        indent = len(line) - len(line.lstrip())
+        if not line.strip():
+            prev = None
+        elif prev == indent:
+            groups[-1].append(line)
+            continue
+        else:
+            groups.append([line])
+            prev = indent
+    return ["\n".join(g) for g in groups]
+
+
+def test_no_doc_restates_the_guarded_list() -> None:
+    # Structural: a restated list is one paragraph, or one run of sibling list items, that names
+    # 3+ distinct guarded categories. A parent item and its nested sub-list are separate groups,
+    # so setup's deny rules (force-push and push-to-main only) stay under the bar.
+    for path in (SKILL, README, SKILL.parent / "T3.md"):
+        for block in sibling_groups(path.read_text()):
+            hits = [c for c in guard_categories() if re.search(STOP_TOPICS[c], block, re.I)]
+            assert len(hits) < 3, f"{path.name} restates guarded stops {hits}: {block[:80]!r}"
+
+
+def build_hard_stops() -> str:
+    return section("build").split("**Hard stops.**", 1)[1].split("\n\n**Report**", 1)[0]
+
+
+def test_build_hard_stops_cite_the_guard_and_hold_the_judgment_list() -> None:
+    text = build_hard_stops().lower()
+    assert "run-guard.sh status" in text, "Hard stops must point to the guard's category list"
+    for item in ("migration", "customer", "production config", "secrets", "irreversible"):
+        assert item in text, f"judgment list must hold: {item}"
+
+
+def test_run_intro_cites_the_guard_without_calling_judgment_stops_mechanical() -> None:
+    intro = section("run").split("**First turn.**", 1)[0]
+    assert "run-guard.sh" in intro, "run intro must cite the guard"
+    for sentence in re.split(r"(?<=[.:])\s+", intro):
+        if "mechanical" in sentence.lower():
+            assert not re.search(r"email|production config", sentence, re.I), sentence
+
+
+def test_readme_has_one_hard_stops_line_and_it_points_to_the_guard() -> None:
+    lines = [ln for ln in README.read_text().splitlines() if re.search(r"hard.stops?", ln, re.I)]
+    assert len(lines) == 1, f"README needs exactly one hard-stops line, found {len(lines)}"
+    assert "run-guard.sh" in lines[0]
+
+
+def test_setup_deny_rules_are_a_subset_of_two_guard_categories() -> None:
+    para = section("setup").split("**Run guard, once per machine.**", 1)[1].split("\n   - Re-check", 1)[0]
+    assert "subset" in para and "force-push" in para and "push-to-main" in para, (
+        "deny rules must be described as a subset of the force-push and push-to-main categories"
+    )
+
+
+def test_run_guard_is_driven_by_on_off_and_status() -> None:
+    text = SKILL.read_text()
+    assert not re.search(r"touch[^\n]*autopilot-run", text), "run must call run-guard.sh on, not touch the marker"
+    assert "remove that file" not in text.lower()
+    run_sec = section("run")
+    first = next(l for l in run_sec.splitlines() if l.startswith("**First turn.**"))
+    assert re.search(r"run-guard\.sh\S*\s+on\s+<run", first), "First turn must call run-guard.sh on <run id>"
+    stop = next(l for l in run_sec.splitlines() if l.startswith("6. **Stop"))
+    report = next(l for l in run_sec.splitlines() if l.startswith("5. **Report"))
+    assert re.search(r"off\s+<run", stop), "Stop must name off <run id>"
+    assert re.search(r"off\s+<run", report), "the turn-bound stop in Report must name off <run id>"
+    assert "status claude" in run_sec.split("**First turn.**", 1)[0], "run intro must check status claude"
+    guard_step = section("setup").split("**Run guard, once per machine.**", 1)[1].split("\n   - Re-check", 1)[0]
+    assert "status claude" in guard_step, "setup's Run guard step must check status claude"
+    assert re.search(r"status[^\n]*each selected harness", T3_GUIDE.read_text()), "T3.md must say to run status for each selected harness"
+
+
+def test_setup_guard_step_adds_the_codex_hook_in_the_same_ask() -> None:
+    step = section("setup").split("**Run guard, once per machine.**", 1)[1].split("\n   - Re-check", 1)[0]
+    assert "hooks.json" in step and "codex" in step.lower(), "setup's Run guard step must show and add the Codex hooks.json entry"
+    assert "status codex" in step, "setup's Run guard step must check status codex"
 
 
 CSO_LAUNCHER = HOME / ".claude/skills/gstack/bin/gstack-cso-launcher"

@@ -1,6 +1,9 @@
 """run-guard.sh blocks hard stops only in a repo with an active autopilot run."""
 
 import json
+import os
+import re
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -16,12 +19,13 @@ def repo(tmp_path_factory):
     return d
 
 
-def run(cmd, repo, on=True):
+def run(cmd, repo, on=True, err=False):
     marker = Path(subprocess.run(["git", "-C", str(repo), "rev-parse", "--path-format=absolute",
                                   "--git-common-dir"], capture_output=True, text=True).stdout.strip()) / "autopilot-run"
     marker.touch() if on else marker.unlink(missing_ok=True)
     payload = json.dumps({"tool_name": "Bash", "cwd": str(repo), "tool_input": {"command": cmd}})
-    return subprocess.run([str(GUARD)], input=payload, text=True, capture_output=True).returncode
+    r = subprocess.run([str(GUARD)], input=payload, text=True, capture_output=True)
+    return (r.returncode, r.stderr) if err else r.returncode
 
 
 def stderr_of(cmd, repo):
@@ -35,6 +39,10 @@ def stderr_of(cmd, repo):
     "infisical secrets set X=1", "stripe-live get /v1/balance", "stripe prices create --live",
     "git push --force origin feat", "git push -f", "git push origin main", "git push origin HEAD:main",
     "gh pr merge 3 --squash --admin",
+    "git -C app push --force", "git -c core.x=y push origin main", "git push origin +main",
+    'bash -c "git push origin main"', 'bash -c "git push -f"', "(git push origin main)",
+    "git push origin main; echo", "git push origin HEAD:refs/heads/main", "git push origin refs/heads/main",
+    "git push -fu origin feat", "git push -uf origin feat",
 ])
 def test_blocks_hard_stops(cmd, repo):
     assert run(cmd, repo) == 2, cmd
@@ -47,6 +55,7 @@ def test_blocks_hard_stops(cmd, repo):
     "git push -u origin autopilot/fable-run", "gh pr merge 3 --squash --match-head-commit abc",
     "bun run test", "wrangler d1 migrations apply DB --local", "stripe get /v1/account",
     "git log main..HEAD", "grep -r deploy docs/",
+    "git push -u origin main-fix", "git push origin feature/main", "git push --follow-tags origin feat",
 ])
 def test_allows_routine_work(cmd, repo):
     assert run(cmd, repo) == 0, cmd
@@ -59,3 +68,223 @@ def test_off_when_no_run_is_active(repo):
 def test_off_outside_a_git_repo(tmp_path):
     payload = json.dumps({"tool_name": "Bash", "cwd": str(tmp_path), "tool_input": {"command": "void deploy"}})
     assert subprocess.run([str(GUARD)], input=payload, text=True, capture_output=True).returncode == 0
+
+
+CATEGORIES = {
+    "deploy": "wrangler deploy",
+    "remote-data": "wrangler d1 execute DB --remote --command 'select 1'",
+    "secrets": "wrangler secret put KEY",
+    "live-money": "stripe-live get /v1/balance",
+    "force-push": "git push --force origin feat",
+    "push-to-main": "git push origin main",
+    "admin-merge": "gh pr merge 3 --squash --admin",
+}
+
+
+def declared_categories():
+    out = subprocess.run([str(GUARD), "status"], text=True, capture_output=True).stdout
+    line = next(l for l in out.splitlines() if l.startswith("stops:"))
+    return set(re.findall(r"[a-z][a-z-]*", line[len("stops:"):]))
+
+
+def test_declared_categories_match_examples():
+    assert declared_categories() == set(CATEGORIES)
+
+
+@pytest.mark.parametrize("category", CATEGORIES)
+def test_each_category_blocks_and_names_itself(category, repo):
+    code, err = run(CATEGORIES[category], repo, err=True)
+    assert code == 2 and f"[{category}]" in err, err
+
+
+def test_remote_blocked_local_allowed(repo):
+    assert run('wrangler d1 execute DB --remote --command "select 1"', repo) == 2
+    assert run('wrangler d1 execute DB --local --command "select 1"', repo) == 0
+
+
+def test_fails_closed_without_jq(repo, tmp_path):
+    run("true", repo)  # activates the run
+    bindir = tmp_path / "nojq"
+    bindir.mkdir()
+    for tool in ["bash", "git", "grep", "cat", "env", "dirname", "sed", "tr", "head"]:
+        if shutil.which(tool):
+            (bindir / tool).symlink_to(shutil.which(tool))
+    payload = json.dumps({"tool_name": "Bash", "cwd": str(repo), "tool_input": {"command": "ls"}})
+    r = subprocess.run([str(bindir / "bash"), str(GUARD)], input=payload, text=True, capture_output=True,
+                       cwd=repo, env={**os.environ, "PATH": str(bindir)})
+    assert r.returncode == 2, r.stderr
+
+
+# --- lifecycle: on, off, status -------------------------------------------------
+
+@pytest.fixture
+def fresh(tmp_path):
+    d = tmp_path / "repo"
+    subprocess.run(["git", "init", "-q", str(d)], check=True)
+    return d
+
+
+def guard(*args, cwd, home=None):
+    env = {**os.environ, "HOME": str(home)} if home else None
+    return subprocess.run([str(GUARD), *args], cwd=cwd, text=True, capture_output=True, env=env)
+
+
+def hook(repo, cmd="void deploy"):
+    payload = json.dumps({"tool_name": "Bash", "cwd": str(repo), "tool_input": {"command": cmd}})
+    return subprocess.run([str(GUARD)], input=payload, text=True, capture_output=True)
+
+
+def test_on_blocks_and_off_allows(fresh):
+    assert guard("on", "r1", cwd=fresh).returncode == 0
+    assert hook(fresh).returncode == 2
+    assert guard("off", "r1", cwd=fresh).returncode == 0
+    assert hook(fresh).returncode == 0
+
+
+def test_on_twice_with_the_same_id_succeeds(fresh):
+    assert guard("on", "r1", cwd=fresh).returncode == 0
+    assert guard("on", "r1", cwd=fresh).returncode == 0
+    assert hook(fresh).returncode == 2
+
+
+def test_on_with_another_id_refuses_and_keeps_blocking(fresh):
+    guard("on", "r1", cwd=fresh)
+    r = guard("on", "r2", cwd=fresh)
+    out = r.stdout + r.stderr
+    assert r.returncode == 1 and "r1" in out and re.search(r"20\d\d", out), out
+    assert hook(fresh).returncode == 2
+
+
+def test_off_with_another_id_leaves_the_marker(fresh):
+    guard("on", "r1", cwd=fresh)
+    assert guard("off", "r2", cwd=fresh).returncode == 1, "a caller trusting off's exit must see the miss"
+    assert hook(fresh).returncode == 2
+
+
+def test_other_tools_pass_but_a_bash_call_without_a_command_blocks(fresh):
+    guard("on", "r1", cwd=fresh)
+    read = json.dumps({"tool_name": "Read", "cwd": str(fresh), "tool_input": {"file_path": "x"}})
+    assert subprocess.run([str(GUARD)], input=read, text=True, capture_output=True).returncode == 0
+    bash = json.dumps({"tool_name": "Bash", "cwd": str(fresh), "tool_input": {}})
+    assert subprocess.run([str(GUARD)], input=bash, text=True, capture_output=True).returncode == 2
+
+
+def test_block_message_names_run_start_time_and_off_command(fresh):
+    guard("on", "r1", cwd=fresh)
+    err = hook(fresh).stderr
+    assert "r1" in err and re.search(r"20\d\d", err), err
+    assert re.search(r"run-guard\.sh\S*\s+off\s+r1\b", err), err
+
+
+def test_legacy_empty_marker_blocks_and_its_printed_off_command_clears_it(fresh):
+    common = subprocess.run(["git", "-C", str(fresh), "rev-parse", "--path-format=absolute", "--git-common-dir"],
+                            capture_output=True, text=True).stdout.strip()
+    (Path(common) / "autopilot-run").touch()
+    r = hook(fresh)
+    assert r.returncode == 2
+    m = re.search(r"(\S*run-guard\.sh\S*)\s+off(?:\s+([\w.-]+))?", r.stderr)
+    assert m, r.stderr
+    cmd = [m.group(1).strip("'\""), "off", *([m.group(2).rstrip(".")] if m.group(2) else [])]
+    assert subprocess.run(cmd, cwd=fresh).returncode == 0
+    assert hook(fresh).returncode == 0
+
+
+def test_on_outside_a_git_repo_fails(tmp_path):
+    # The ceiling stops git finding an enclosing repo (a TMPDIR inside a checkout), where `on` would arm the real guard.
+    env = {**os.environ, "GIT_CEILING_DIRECTORIES": str(tmp_path.parent)}
+    r = subprocess.run([str(GUARD), "on", "r1"], cwd=tmp_path, text=True, capture_output=True, env=env)
+    assert r.returncode != 0
+
+
+def registered_home(tmp_path):
+    home = tmp_path / "home"
+    (home / ".claude").mkdir(parents=True)
+    entry = {"matcher": "Bash", "hooks": [{"type": "command",
+             "command": "~/.claude/skills/autopilot/bin/run-guard.sh"}]}
+    (home / ".claude/settings.json").write_text(json.dumps({"hooks": {"PreToolUse": [entry]}}))
+    return home
+
+
+def test_status_claude_reflects_registration(fresh, tmp_path):
+    bare = tmp_path / "bare"
+    bare.mkdir()
+    assert guard("status", "claude", cwd=fresh, home=registered_home(tmp_path)).returncode == 0
+    assert guard("status", "claude", cwd=fresh, home=bare).returncode == 1
+
+
+def codex_hooks(root, matcher="^Bash$"):
+    root.mkdir(parents=True, exist_ok=True)
+    entry = {"matcher": matcher, "hooks": [{"type": "command",
+             "command": "~/.claude/skills/autopilot/bin/run-guard.sh"}]}
+    (root / "hooks.json").write_text(json.dumps({"hooks": {"PreToolUse": [entry]}}))
+    return root
+
+
+def status(*harnesses, cwd, home, codex_home=None):
+    env = {k: v for k, v in os.environ.items() if k != "CODEX_HOME"}
+    env["HOME"] = str(home)
+    if codex_home is not None:
+        env["CODEX_HOME"] = str(codex_home)
+    return subprocess.run([str(GUARD), "status", *harnesses], cwd=cwd, text=True, capture_output=True, env=env).returncode
+
+
+def test_status_codex_reads_codex_home(fresh, tmp_path):
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    bare = tmp_path / "bare"
+    bare.mkdir()
+    assert status("codex", cwd=fresh, home=bare, codex_home=codex_hooks(tmp_path / "ch")) == 0
+    assert status("codex", cwd=fresh, home=bare, codex_home=empty) == 1
+
+
+def test_status_codex_defaults_to_home_dot_codex(fresh, tmp_path):
+    home = tmp_path / "home"
+    codex_hooks(home / ".codex")
+    assert status("codex", cwd=fresh, home=home) == 0
+    assert status("codex", cwd=fresh, home=tmp_path / "nohome") == 1
+
+
+def test_status_codex_needs_the_bash_matcher(fresh, tmp_path):
+    ch = codex_hooks(tmp_path / "ch", matcher="^Read$")
+    assert status("codex", cwd=fresh, home=tmp_path, codex_home=ch) == 1
+
+
+def test_status_claude_and_codex_needs_both(fresh, tmp_path):
+    ch = codex_hooks(tmp_path / "ch")
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    both = registered_home(tmp_path)
+    bare = tmp_path / "bare"
+    bare.mkdir()
+    assert status("claude", "codex", cwd=fresh, home=both, codex_home=ch) == 0
+    assert status("claude", "codex", cwd=fresh, home=both, codex_home=empty) == 1
+    assert status("claude", "codex", cwd=fresh, home=bare, codex_home=ch) == 1
+
+
+def test_codex_payload_replay(fresh):
+    assert guard("on", "r1", cwd=fresh).returncode == 0
+
+    def codex(cmd):
+        payload = json.dumps({
+            "session_id": "01a23d7f-7c62-7da2-bc5e-cd4028307639", "turn_id": "t1", "transcript_path": None,
+            "cwd": str(fresh), "hook_event_name": "PreToolUse", "model": "gpt-6.2-sol",
+            "permission_mode": "bypassPermissions", "tool_name": "Bash", "tool_input": {"command": cmd},
+            "tool_use_id": "exec-19653883-7b9b-4e3a-93db-97bc069211b9"})
+        return subprocess.run([str(GUARD)], input=payload, text=True, capture_output=True)
+
+    r = codex("wrangler deploy")
+    assert r.returncode == 2 and "[deploy]" in r.stderr
+    assert codex("ls").returncode == 0
+
+
+def test_status_prints_the_active_run_or_none(fresh):
+    assert "none" in guard("status", cwd=fresh).stdout.lower()
+    guard("on", "r1", cwd=fresh)
+    assert "r1" in guard("status", cwd=fresh).stdout
+
+
+def test_unreadable_marker_block_names_the_command(fresh):
+    marker = fresh / ".git" / "autopilot-run"
+    marker.symlink_to(fresh / "missing")
+    r = hook(fresh, "void deploy")
+    assert r.returncode == 2 and "void deploy" in r.stderr, r.stderr

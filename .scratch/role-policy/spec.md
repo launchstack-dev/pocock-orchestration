@@ -316,3 +316,5 @@ The owner accepted every recommended answer on this spec's decision list except 
 | 05 | builder | codex gpt-6.2-sol medium | b71e015 | role-policy-05-build-r1 (T3) | 53f9130 | merged, 150, tests/ untouched |
 | review fix | TDD worker | claude sonnet | 1d47e34 | native Agent | 7c58b58 | 6 red as intended; fable added to the scan |
 | review fix | builder | codex gpt-6.2-sol medium | 7c58b58 | role-policy-fix-build-r1 (T3) | 00c026c | merged, 156, tests/ untouched |
+| round 6 (owner-approved past cap) | orchestrator | session | 5eb0af6 + t3 09bab62 | direct | 92df0b9 | merged goal-exits in; restored run's no-questions brief rule (test-first); 187 passed |
+| recheck r6 | independent code review | claude claude-sonnet-5-5 | 5eb0af6 | pr9-recheck-r6-92df0b9 (T3) | 92df0b9 | CLEAN; PR #9 merged as 8c4ef72 |

@@ -221,3 +221,20 @@ Reply 👍 to accept, or write your answer.
 ## Owner decisions (2026-12-03)
 
 The owner accepted every recommended answer on this spec's decision list. Items marked `(pending owner)` are settled as recommended.
+
+## Build record
+
+| Ticket | Role | Route | Base | Dispatch | Candidate | Result |
+|---|---|---|---|---|---|---|
+| 01 b1 | TDD worker | claude sonnet | 1b01617 | native Agent | 32dfb15 | 4 red as intended |
+| 01 b1 | builder | codex gpt-6.2-sol medium | 32dfb15 | ask-module-01-b1-build-r1 (T3) | f0324bc | green, 191; SKILL.md 363→380 |
+| 01 b2 | TDD worker | claude sonnet | f0324bc | native Agent | 4cbc050 | 6 red as intended |
+| 01 b2 | builder | codex gpt-6.2-sol medium | 4cbc050 | ask-module-01-b2-build-r1 (T3) | 8fa1e57 | green, 197; 380→378; re-added a superseded stale-map ask |
+| 01 fix | orchestrator | session | 8fa1e57 | direct | 86ca456 | stale-map ask dropped (verify-lifecycle supersedes); merged, 197 |
+| 03 | TDD worker | claude sonnet | 297e9fb | native Agent | 9bd3d79 | 5 red as intended |
+| 03 | builder | codex gpt-6.2-sol medium | 9bd3d79 | ask-module-03-build-r1 (T3) | aa0dbf7 | merged, 201; 378→377 |
+| 02 | TDD worker | claude sonnet | 297e9fb | native Agent | 384798d | 4 red as intended |
+| 02 | builder | codex gpt-6.2-sol medium | 384798d | ask-module-02-build-r1 (T3) | 2661ac1 | merged 385a571 (conflicts with 03 resolved; new-seam rule restored), 206 |
+| 04 | TDD worker | claude sonnet | 297e9fb | native Agent | 61bc78b | 4 red as intended |
+| 04 | builder | codex gpt-6.2-sol medium | 61bc78b | ask-module-04-build-r1 (T3) | ce0e1a7 | merged 9bd9fbe (conflicts with 02/03 resolved), 211; ADR 0003 |
+| 05 | orchestrator (Lite) | session | 9bd9fbe | direct, test-first | 54a9d5c | 212; README has no own-rules list since role-policy |

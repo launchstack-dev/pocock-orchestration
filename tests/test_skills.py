@@ -119,14 +119,16 @@ def test_readme_says_build_calls_verify() -> None:
     assert "verify" in build.replace("`verify-<app>`", ""), "README build row must name verify"
     assert "build" in verify and "--prove" in verify, "README verify row must say build calls it with --prove"
     proof = README.read_text().split("## Proof")[1].split("\n## ")[0]
-    assert "build" in proof and "verify" in proof.replace("verify-<app>", ""), "Proof section must say build calls verify"
+    assert "build" in proof and "/autopilot verify" in proof, "Proof section must say build calls /autopilot verify"
 
 
 def test_readme_staleness_rule_appears_once_in_the_verify_part() -> None:
     text = README.read_text()
     days = re.findall(r"3\+ days|3 or more days", text)
     commits = re.findall(r"10\+ commits|10 or more commits", text)
-    assert len(days) <= 1 and len(commits) <= 1, "README must state the staleness rule at most once"
+    assert len(days) == 1 and len(commits) == 1, "README must state the staleness rule exactly once"
+    proof = text.split("## Proof")[1].split("\n## ")[0]
+    assert re.search(r"3\+ days|3 or more days", proof) and re.search(r"10\+ commits|10 or more commits", proof), "both thresholds must sit in README's Proof section"
     assert not re.search(r"3\+ days|10\+ commits|or more", readme_row("build")), "build row must not hold the rule"
 
 
@@ -667,3 +669,29 @@ def test_glossary_stale_covers_never_committed_and_base() -> None:
     entry = glossary_entry("Stale").lower()
     for token in ("never", "base"):
         assert token in entry, f"Stale entry must cover: {token}"
+
+
+def test_verify_section_states_the_lifecycle() -> None:
+    verify = section("verify")
+    for token in ("each", "never", "stops before any work", "goes on", "Autopilot's own"):
+        assert token in verify, f"/autopilot verify must say {token!r}"
+    assert re.search(r"git log[^`]*%c[rdt]", verify), "/autopilot verify must give the git log command for the commit's age"
+
+
+def test_build_prove_step_does_not_run_harden() -> None:
+    build = section("build")
+    prove = build[step(build, "Prove"):step(build, "Independent review")]
+    assert prove.strip() and "harden" not in prove, "build's Prove step must not mention harden"
+
+
+def test_plan_commit_bullet_does_not_name_the_verify_skill() -> None:
+    plan = SKILL.read_text().split("### `plan --auto`", 1)[1].split("\n## ", 1)[0]
+    bullet = next(x for x in plan.splitlines() if x.startswith("- **Commit the plan's files.**"))
+    assert "verify skill" not in bullet, "plan's commit bullet must not mention the verify skill"
+
+
+def test_own_rules_lists_name_the_staleness_rule() -> None:
+    opening = SKILL.read_text().split("# Autopilot", 1)[1].split("\n\n", 2)[1]
+    assert "staleness rule" in opening, "SKILL.md's own-rules paragraph must name the staleness rule"
+    bullet = CLAUDE.read_text().split("- Add a rule to `SKILL.md` only when", 1)[1].split("\n- ", 1)[0]
+    assert "staleness rule" in bullet, "CLAUDE.md's own-rules bullet must name the staleness rule"

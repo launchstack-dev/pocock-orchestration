@@ -7,7 +7,7 @@ disable-model-invocation: true
 
 # Autopilot
 
-A thin sequencer. Each step calls one skill from a pack. Every rule here belongs to a pack except these, which are autopilot's own: the **arbiter**, the **merge gate**, filing architecture findings (`/autopilot architecture`), the **charter** and **panel** (`/autopilot charter`, `plan --auto`), the unattended loop (`/autopilot run`), the **pstack skip rule**, and **ticket weight**.
+A thin sequencer. Each step calls one skill from a pack. Every rule here belongs to a pack except these, which are autopilot's own: the **arbiter**, the **merge gate**, filing architecture findings (`/autopilot architecture`), the **charter** and **panel** (`/autopilot charter`, `plan --auto`), the unattended loop (`/autopilot run`), the **pstack skip rule**, **ticket weight**, and the verify skill's staleness rule (`/autopilot verify`).
 
 **T3 execution.** When T3 delegation is available, read [T3 execution](T3.md) before any Autopilot command. Its session, routing, retry, and checkout instructions take precedence over the Claude-specific launch commands and Models table below. The current session is the orchestrator. Keep the charter, ticket dependencies, proof rules, security checks and merge gate. Codex callers invoke this skill as `$autopilot`. Resolve referenced skills from the current catalog or read their installed SKILL.md directly.
 
@@ -190,7 +190,7 @@ Run it in one context. Don't compact before `to-tickets`, because `to-spec` buil
   This replaces the attended rule that a new seam always goes to the user: a new seam goes to whichever tier the charter gives it (the panel by default). The same tiers answer `to-spec`'s seam confirmation and `to-tickets`' slicing approval. Keep the decision trail with `/pstack:show-me-your-work`.
 - In the **UX** step, answer `/plan-design-review` from the charter's Design direction. Keep every `/design-shotgun` variant; the arbiter picks one provisionally, and the decision list links the rest.
 - **Too big for one plan** (the destination needs more than one session of decisions): use a Pocock `wayfinder` map, reusing the charter's `## Parent` if it is one and taking the destination from the charter instead of grilling for it. Its grilling and prototype tickets get the same tiers. That deliberately overrides `wayfinder`'s rule that those tickets need the human, and only for the decisions the charter covers; write that into the map's `## Notes` so later sessions see it. A human-tier ticket is assigned to the user, which is wayfinder's own claim, and stays open. If charting finds no fog, skip the map and plan directly. Plan each region once its route is clear.
-- **Commit the plan's files.** Everything the plan writes to the repo (`docs/flows.md`, `GLOSSARY.md`, ADRs, an approved mockup) goes on a new branch, `plan/<spec-slug>`, as its first commit, so the files are never left uncommitted in the shared checkout. That branch becomes the spec's integration branch: `implement-spec` uses it instead of creating its own, as build does with a new verify skill, so the plan's files merge with the spec's PR through the merge gate. A plan that ends with only the decision list pushes the branch too, so its files survive until the decisions come back.
+- **Commit the plan's files.** Everything the plan writes to the repo (`docs/flows.md`, `GLOSSARY.md`, ADRs, an approved mockup) goes on a new branch, `plan/<spec-slug>`, as its first commit, so the files are never left uncommitted in the shared checkout. That branch becomes the spec's integration branch: `implement-spec` uses it instead of creating its own (with `--prove`, build's **Verify-skill check** commits on it after the plan's commit), so the plan's files merge with the spec's PR through the merge gate. A plan that ends with only the decision list pushes the branch too, so its files survive until the decisions come back.
 - **End.** If the decision list is empty, run the **Architecture** step through the **Spec and slice** step and finish with the spec and its tickets. If not, `to-spec` waits, because grilling isn't done until the frontier is empty; end with the decision list. If the charter says `stop before build: on`, stop after the spec either way; the user's 👍 starts `build`. Under `run`, that means plan every region and build none.
 
 ## `/autopilot build` — unattended
@@ -225,7 +225,7 @@ Check out or create the spec's integration branch and run `/autopilot verify` th
 2. **Design review** (UI tickets only). Run gstack `/design-review` in the gstack browser. Its fixes are committed, so it runs before the **Prove** step and the **Independent review** step.
 3. **Prove.** OFF by default (owner, 2026-11-04: too many tokens). Run it only when the user passes `--prove` or asks for it; otherwise say "Prove off" in the build report and go on to the **Independent review** step. When it runs, both halves run:
    - **Runtime proof.** Run the repo's `verify-<app>` against the running app, checking it against the approved mockup.
-     - Never refresh it here. The feature map is updated in `harden`.
+     - Never refresh it here; only `/autopilot verify` does, before work starts.
      - Local dev only, never against production.
    - **Blast radius.** Run `/pstack:blast-radius` on the diff, every time. It needs no verify skill.
    - **Cannot run it?** Report that as a Prove miss. The arbiter decides what happens next, and nothing merges.
@@ -266,11 +266,11 @@ Then run `gh pr merge <n> --squash --match-head-commit <sha>`. Deploys stay with
 
 ## `/autopilot verify` — attended, or called by setup and build with `--prove`
 
-Owns the verify skill. Only Prove uses it. Run only before work starts because it starts and stops the app's dev processes.
+Autopilot's own: pstack refreshes a verify skill but never says when it is stale. Only Prove uses the verify skill. Run only before work starts because it starts and stops the app's dev processes.
 Look for `verify-*` skills under the repo's `.claude/skills/` or `.cursor/skills/` and check each one. When called from setup or build, act only when a skill is missing or stale.
 - **Missing.** First announce that the repo has no verify skill and you're building one, with a push notification when possible. Build against the base branch with `/pstack:create-verification-skill` (local dev only). If creation fails, the caller stops before any work and names what is missing.
-- **Refresh.** A skill is stale if the last commit touching its directory is 3 or more days old or 10 or more commits behind the base HEAD, or if the skill has never been committed. Find that commit with `git log -1 --format=%h -- <skill dir>` and count how far it is behind the base HEAD with `git rev-list --count <that commit>..<base>`. Refresh stale skills with `/pstack:maintain-verification-skill`. When called directly, refresh each existing skill regardless of age.
-- **Refresh results.** If blocked, keep the current skill and report the blocker. Any product regression is reported to the user and never patched into the skill.
+- **Refresh.** A skill is stale if the last commit touching its directory is 3 or more days old or 10 or more commits behind the base HEAD, or if the skill has never been committed. Find that commit with `git log -1 --format='%h %cr' -- '<skill dir>'` and count how far it is behind the base HEAD with `git rev-list --count <that commit>..<base>`. Refresh stale skills with `/pstack:maintain-verification-skill`. When called directly, refresh each existing skill regardless of age.
+- **Refresh results.** If a refresh ends blocked, the caller goes on with the current skill and the blocker goes in the report. Any product regression is reported to the user and never patched into the skill.
 - **Commit.** Commit changes on the caller's branch, including them in the `chore: autopilot setup` commit when called from setup. When called directly, use a separate branch, push it, and open a draft PR.
 
 ## `/autopilot harden` — attended

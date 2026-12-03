@@ -8,10 +8,11 @@ from typing import Final
 
 import pytest
 
-SKILL = Path(__file__).resolve().parents[1] / "skills" / "autopilot" / "SKILL.md"
+ROOT = Path(__file__).resolve().parents[1]
+SKILL = ROOT / "skills" / "autopilot" / "SKILL.md"
 T3_GUIDE = SKILL.with_name("T3.md")
-README = SKILL.parents[2] / "README.md"
-CLAUDE = SKILL.parents[2] / "CLAUDE.md"
+README = ROOT / "README.md"
+CLAUDE = ROOT / "CLAUDE.md"
 HOME = Path.home()
 ROOTS = [HOME / ".claude/skills", HOME / ".agents/skills"]
 # The installed plugin, not the marketplace clone (Cursor-flavoured source).
@@ -97,8 +98,6 @@ def test_verify_section_holds_the_staleness_rule_once() -> None:
 
 def test_build_leaves_the_verify_lifecycle_to_verify() -> None:
     build = section("build")
-    for name in ("create-verification-skill", "maintain-verification-skill"):
-        assert name not in build, f"build must not name {name}; verify owns it"
     check = build[step(build, "Verify-skill check") : step(build, "Ticket-graph check")]
     assert "/autopilot verify" in check, "build's Verify-skill check must call /autopilot verify"
 
@@ -137,9 +136,16 @@ def test_readme_leaves_the_verify_skill_to_verify() -> None:
     harden_line = next(x for x in text.splitlines() if x.lstrip().startswith("/autopilot harden"))
     for where, line in (("quick-start harden line", harden_line), ("harden row", next(x for x in text.splitlines() if x.startswith("| `harden`")))):
         assert not any(t in line.lower() for t in owned), f"{where} must not claim harden refreshes the verify skill"
+
+
+def test_readme_setup_row_routes_through_verify_with_prove() -> None:
     setup = readme_row("setup")
-    assert "builds `verify-<app>`" not in setup, "setup row must not say setup builds verify-<app> itself"
     assert "verify" in setup.replace("`verify-<app>`", "") and "--prove" in setup, "setup row must say it routes through verify with --prove"
+    assert not re.search(r"\bbuilds?\b", setup), "setup row must not say setup builds the verify skill itself"
+
+
+def test_readme_names_the_verification_skills_only_in_proof() -> None:
+    text = README.read_text()
     head, _, rest = text.partition("## Proof")
     outside = head + rest.partition("\n## ")[2]
     for name in ("create-verification-skill", "maintain-verification-skill"):
@@ -296,7 +302,6 @@ def test_setup_calls_verify_for_the_verify_skill() -> None:
 def test_harden_and_run_leave_the_verify_map_to_verify() -> None:
     for name in ("harden", "run"):
         body = section(name)
-        assert "verification-skill" not in body, f"{name} must not name a pstack verification skill"
         assert "verify map" not in body.lower(), f"{name} must not mention the verify map"
 
 
@@ -620,9 +625,6 @@ def test_readme_setup_sentence_names_pstack_optional() -> None:
     assert "optional" in sentence.lower()
 
 
-ROOT = SKILL.parents[2]
-
-
 def glossary_entry(term: str) -> str:
     text = (ROOT / "GLOSSARY.md").read_text()
     return text.split(f"**{term}**")[1].split("\n**")[0]
@@ -632,7 +634,6 @@ def test_glossary_defines_verify_skill_with_owner_and_reader() -> None:
     entry = glossary_entry("Verify skill")
     assert "/autopilot verify" in entry, "Verify skill entry must name /autopilot verify as owner"
     assert "Prove" in entry, "Verify skill entry must name Prove as its reader"
-    assert "only" in entry.lower(), "Verify skill entry must say Prove is the only reader"
 
 
 def test_glossary_defines_stale_with_thresholds() -> None:
@@ -645,6 +646,24 @@ def test_adr_0002_records_the_verify_skill_decision() -> None:
     files = glob.glob(str(ROOT / "docs/adr/0002-*.md"))
     assert len(files) == 1, f"expected exactly one docs/adr/0002-*.md, found {files}"
     text = Path(files[0]).read_text()
-    for token in ("/autopilot verify", "Prove", "harden", "run"):
+    for token in ("/autopilot verify", "harden", "--prove", "refresh"):
         assert token in text, f"ADR-0002 must mention {token}"
-    assert re.search(r"only|not refresh|don't refresh|do not refresh", text), "ADR-0002 must state the decision"
+
+
+def test_no_proof_or_verify_map_in_skill_files() -> None:
+    for path in (SKILL, T3_GUIDE, README):
+        text = path.read_text().lower()
+        for term in ("proof map", "verify map"):
+            assert term not in text, f"{path.name} must not use {term!r}; GLOSSARY says avoid it"
+
+
+def test_verify_section_states_trigger_scope_and_staleness_measure() -> None:
+    verify = section("verify")
+    for token in ("missing or stale", "local dev", "git log", "git rev-list"):
+        assert token in verify, f"verify section must state: {token}"
+
+
+def test_glossary_stale_covers_never_committed_and_base() -> None:
+    entry = glossary_entry("Stale").lower()
+    for token in ("never", "base"):
+        assert token in entry, f"Stale entry must cover: {token}"

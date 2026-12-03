@@ -57,7 +57,7 @@ Each pack writes its own config into a repo. gstack's write collides with autopi
      - **Pocock:** `npx skills@latest add mattpocock/skills -g -y`, plus `-s implement-spec`.
    - **pstack (optional).** If `skill blast-radius` fails, offer to install pstack with `claude plugin marketplace add cursor/plugins && claude plugin install pstack@cursor-plugins`. It adds about 4.8k tokens to every session.
    - **If pstack is installed and `~/.claude/rules/pstack-models.md` is missing,** choose a model and budget per role by following `setup-pstack`'s **Detect available models** through `setup-pstack`'s **Confirm**. Recommend the `medium — high reasoning` budget. The default, `large`, runs every pstack judge at xhigh, which makes `blast-radius` in build's **Prove** slow and costly for little gain. Skip its verification offers, `setup-pstack`'s **Offer a verification skill** and `setup-pstack`'s **Offer a formal verification skill**. With `--prove`, the **Verify skill** step below calls `/autopilot verify`.
-   - **Run guard, once per machine.** Unless `~/.claude/settings.json` already registers `~/.claude/skills/autopilot/bin/run-guard.sh`, show the user the hook entry and the deny rules below and ask once. On yes, add them with the `update-config` skill. The hook only acts in a repo where `/autopilot run` is active, so interactive deploys elsewhere still work. The deny rules are always on, because no session should run them:
+   - **Run guard, once per machine.** Unless `~/.claude/settings.json` already registers `~/.claude/skills/autopilot/bin/run-guard.sh`, show the user the hook entry and the deny rules below and ask once. On yes, add them with the `update-config` skill. The hook only acts in a repo where `/autopilot run` is active, so interactive deploys elsewhere still work. The deny rules below are an always-on subset of the guard’s `force-push` and `push-to-main` categories.
      - PreToolUse hook, matcher `Bash`, command `~/.claude/skills/autopilot/bin/run-guard.sh`
      - `permissions.deny`: `Bash(git push --force *)`, `Bash(git push -f *)`, `Bash(git push origin main *)`, `Bash(git push origin main)`
    - Re-check the required packs with `skill` before going on.
@@ -264,12 +264,7 @@ There are at most **5** fixer runs per PR; the next failure parks it.
 
 Then run `gh pr merge <n> --squash --match-head-commit <sha>`. Deploys stay with the user: `/land-and-deploy`, then `/canary`.
 
-**Hard stops.** These wait for the user and never merge unattended:
-- database migrations;
-- anything that emails real customers;
-- production config;
-- secrets;
-- any irreversible action.
+**Hard stops.** The guarded stops are the categories `run-guard.sh status` lists. The merge gate holds the judgment stops. A PR that adds a database migration, emails real customers, or changes production config or secrets handling never merges without the user. Any other irreversible action waits for the user.
 
 **Report** with `/pstack:ketchup`:
 - PRs merged;
@@ -293,7 +288,7 @@ Look for `verify-*` skills under the repo's `.claude/skills/` or `.cursor/skills
 
 ## `/autopilot run` — unattended
 
-Autopilot's own, because no pack sequences plan → build → harden unattended. Start the orchestrator per [Roles](#roles) with the `/goal` that `fable-prompt-engine` writes. Under T3, also follow T3.md's Unattended run section. The hard stops are mechanical: `bin/run-guard.sh` is a PreToolUse hook that blocks deploys, remote migrations, secrets, live Stripe, force pushes or pushes to main, and admin merges, including inside subagents and `bash -c`, in any repo where a run is active. The hook is registered once per machine (see Setup). If it isn't registered, tell the user and stop: prose alone doesn't hold a hard stop in bypass mode.
+Autopilot's own, because no pack sequences plan → build → harden unattended. Start the orchestrator per [Roles](#roles) with the `/goal` that `fable-prompt-engine` writes. Under T3, also follow T3.md's Unattended run section. The PreToolUse guard enforces the guarded stops listed by `run-guard.sh status`. The merge gate holds the judgment stops in build's **Hard stops**. The hook is registered once per machine (see Setup). If it isn't registered, tell the user and stop.
 
 **First turn.** Turn the guard on: `touch "$(git rev-parse --path-format=absolute --git-common-dir)/autopilot-run"`. Remove that file whenever the run stops, for any reason. Then run build's **Setup check**; if setup is missing, stop and report, because setup is attended. Then read `docs/agents/charter.md` on the base branch, its `## Parent` and `docs/agents/acceptance.json`, and run every acceptance check on the base branch HEAD to get the baseline. The charter, the acceptance list and the parent are made attended, by `/autopilot charter`, never during a run; a run that thinks a check is wrong reports it rather than editing it. Then process returns: a `returned` decision the user marked ✗ on the parent since the last run moves its redo ticket to `ready-for-agent`; a 👍 closes the redo ticket.
 - **Charter merged:** run the full loop below.

@@ -113,3 +113,7 @@ Copied from create-void-app-scaffold/prompts/goal-launcher-fix-spec.md. Checked 
 | 02 | builder | codex gpt-6.2-sol medium | efbe047 | goal-exits-02-build-r1 (T3) | 4c6d728 | merged, 147, tests/ untouched; engine diff in ticket |
 | review fix | TDD worker | claude sonnet | 520bb7d | native Agent | 03eba94 | 9 red as intended |
 | review fix | builder | codex gpt-6.2-sol medium | 03eba94 | goal-exits-fix-build-r1 (T3) | 361c8b3 | merged, 155, tests/ untouched; engine diff in ticket 02 |
+| PR #10 | independent review | claude sonnet | 1 | 6992fbf | pr10-independent-review-r1 | — | changes requested (1: make_heredoc checklist clause); arbiter: continue |
+| PR #10 fix 2 | TDD worker + builder | sonnet / codex | 2 | 6992fbf | native + pr10-fix2-build-r1 | 9c7c133 | merged, 155 |
+| PR #10 | recheck | claude sonnet | 2 | ea12eb8 | pr10-independent-review-r2 | — | clean |
+| PR #10 | merge gate | orchestrator | — | ea12eb8 | — | f8b7bbd | merged: review clean, 155 passed, Prove off, /cso n/a |

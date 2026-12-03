@@ -1,6 +1,6 @@
 # 02: fable-prompt-engine's launcher templates get the same two exits
 
-Status: ready-for-agent
+Status: resolved
 Blocked by: 01, and the owner's yes to edit the global ~/.claude/skills/fable-prompt-engine (back up first; not under git, so record the diff in this ticket's Comments)
 Weight: Lite. Same wording as ticket 01 in the engine's references, examples, SKILL.md lines and make_heredoc.py.
 
@@ -313,3 +313,4 @@ The named round 2 backup was unavailable. The diff uses the pre-edit script reco
          f"If a safety-stop action is required, stop under (b) and {safety_stop}. "
          f"If not done by about {max_turns} turns, stop under (b). Start now."
 ```
+- 2026-12-03: merged in PR #10 (squash f8b7bbd on autopilot/t3-routing-followups) after a clean recheck at ea12eb8.

@@ -1,6 +1,6 @@
 # 01: The run launcher has two exits, a reported constraint and a keepable bound
 
-Status: ready-for-agent
+Status: resolved
 Blocked by: None (can start immediately)
 Weight: Standard. Changes when every unattended run is allowed to stop.
 
@@ -48,3 +48,4 @@ Checklist item | Current state
 [Next unfinished issue] | [Last recorded state]
 [One row per remaining checklist issue, including any completed items.] [Actions against constraints, if any.]
 ```
+- 2026-12-03: merged in PR #10 (squash f8b7bbd on autopilot/t3-routing-followups) after a clean recheck at ea12eb8.

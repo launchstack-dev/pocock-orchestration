@@ -251,8 +251,8 @@ Check out or create the spec's integration branch and run `/autopilot verify` th
    Use the review route selected under [Roles](#roles) and a clean checkout of exactly the head SHA.
    Run the static audit with the `gstack-cso-launcher` your harness's `/cso` skill names: `gstack-cso-launcher start --repo <clean checkout> --diff --base <merge-base SHA>`, using the merge-base of the PR's base branch and head. Never pass `--comprehensive`.
    Record the run ID, first status line, and base and head SHAs.
-   Any result other than clean parks the PR without calling the arbiter. Create one decision-list entry of kind `human` with `waits: PR #n`.
-   Include only each supported finding's ID, severity, file:line and `gstack-cso inspect <run>`. Keep the attack scenario in the private report. Recommend `/cso`'s repair. A 👍 sends one fixer the finding privately, then reruns the steps from **Design review** onward; that fixer counts toward the five-fixer cap.
+   Any result other than clean parks the PR without calling the arbiter. Post one entry that waits on the PR: on the decision list under `run`, otherwise as a PR comment listed under the report's decisions waiting on the user.
+   Include only each supported finding's ID, severity, file:line and `gstack-cso inspect <run>`. Keep the attack scenario in the private report. Recommend `/cso`'s repair. A 👍 sends one fixer the finding privately, then reruns the steps from **Design review** onward; that fixer counts toward the five-fixer cap, and with the cap spent the PR stays parked.
    For a **partial** or **not assessed** result, name the missing prerequisite and recommend rerunning the check once it is met. For a budget overrun, recommend a rerun with `--paths` covering the changed paths.
 
 **The arbiter** (autopilot's own). After any failed Prove or review check, a fresh arbiter gets the spec, tickets and findings and chooses:
@@ -279,7 +279,7 @@ Then run `gh pr merge <n> --squash --match-head-commit <sha>`. Deploys stay with
 
 **Report** with `/pstack:ketchup`:
 - PRs merged;
-- PRs parked, with the arbiter's reason;
+- PRs parked, with the arbiter's or the security check's reason;
 - verify skills built this run, refreshes that ended blocked, and proofs that could not run;
 - decisions waiting on the user;
 - hard stops hit.

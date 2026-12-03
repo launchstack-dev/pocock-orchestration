@@ -9,7 +9,7 @@ disable-model-invocation: true
 
 A thin sequencer. Each step calls one skill from a pack. Every rule here belongs to a pack except these, which are autopilot's own: the **arbiter**, the **merge gate**, filing architecture findings (`/autopilot architecture`), the **charter** and **panel** (`/autopilot charter`, `plan --auto`), and the unattended loop (`/autopilot run`).
 
-**T3 execution.** When T3 delegation is available, read [T3 execution](T3.md) before routes, setup, triage, planning, building, or running. Its session, routing, retry, and checkout instructions take precedence over the Claude-specific launch commands and Models table below. The current session is the orchestrator. Keep the charter, ticket dependencies, proof rules, security checks and merge gate. Codex callers invoke this skill as `$autopilot`. Resolve referenced skills from the current catalog or read their installed SKILL.md directly.
+**T3 execution.** When T3 delegation is available, read [T3 execution](T3.md) before any Autopilot command. Its session, routing, retry, and checkout instructions take precedence over the Claude-specific launch commands and Models table below. The current session is the orchestrator. Keep the charter, ticket dependencies, proof rules, security checks and merge gate. Codex callers invoke this skill as `$autopilot`. Resolve referenced skills from the current catalog or read their installed SKILL.md directly.
 
 **Calling skills.** gstack skills run through the Skill tool. Pocock and pstack skills are user-only (`disable-model-invocation`), so read their `SKILL.md` and follow it. That is Pocock's `chief-of-staff` pattern, and it is what pstack's Claude Code adapter prescribes.
 

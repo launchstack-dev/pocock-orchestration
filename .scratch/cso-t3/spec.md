@@ -189,3 +189,6 @@ The owner accepted every recommended answer on this spec's decision list. Items 
 | 02 | TDD worker | claude sonnet | 11a5673 | native Agent | 3993a61 | 2 red as intended; Codex launcher test shown red via copy |
 | 02 | builder | codex gpt-6.2-sol medium | 3993a61 | cso-t3-02-build-r1 (T3) | 41f01b9 | merged 5006eb4, 196 |
 | 02 proof | security check | codex gpt-6.2-astra high | fixture 0f74d25 | cso-t3-02-live-proof-astra (T3) | f61bd31 | complete, 1 supported finding (high) |
+| review fix r1–r5 | orchestrator | session | 41f01b9 | direct | f0137fc | five fixer rounds; recheck r5 CLEAN |
+| base merge | orchestrator | session | f0137fc + t3 df38b3b | direct | b5a0ac0 | ask-module conflicts resolved; security parks without the arbiter; 222 |
+| base-merge check | independent code review | claude claude-sonnet-5-5 | f0137fc | pr12-basemerge-b5a0ac0 (T3) | b5a0ac0 | CLEAN; PR #12 merged as 21ef485 |

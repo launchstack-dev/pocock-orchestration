@@ -6,7 +6,7 @@ See the spec's "Seam: harness (existing, candidate 1)" and decision D1.
 
 Blocked by: 01
 
-Status: resolved (merged to integration)
+Status: resolved via PR #12
 
 Weight: Standard, because it is prose plus one test. It changes which route audits Heavy PRs (D1, flagged).
 

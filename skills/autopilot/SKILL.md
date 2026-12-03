@@ -178,7 +178,7 @@ Run it in one context. Don't compact before `to-tickets`, because `to-spec` buil
 0. **Flows.** Run `flows` (this repo's skill, because no pack maps user flows before grilling). It writes `docs/flows.md`: the actors and their jobs, each flow's steps and branches, the features hung on those steps, and the release slices. Skip it for a change that touches no user flow.
 1. **Decide.** Run Pocock `grill-with-docs`, which writes `GLOSSARY.md` and ADRs. Its design tree starts from the flow steps, and its first round is the open questions from `flows`. If you ran `/office-hours` first, start from its design doc.
    - **Attended** (the default): you answer each question.
-   - **`--auto-grill`**: the agent drafts each question's recommended answer, and a fresh delegate on the arbiter route reviews the drafts. Any decision the arbiter won't approve goes on your decision list. Reusing an existing seam can be approved this way. A **new** seam always goes to you.
+   - **`--auto-grill`**: the agent drafts each question's recommended answer, and a fresh delegate on the arbiter route reviews the drafts. Post a human entry per [Ask](#ask) for each decision the arbiter declines to approve. Reusing an existing seam can be approved this way. A **new** seam always goes to you.
 2. **UX** (UI features only):
    - Run gstack `/plan-design-review` with you there. It covers information architecture, the empty, error and loading states, user journeys and responsive layout.
    - For a new app, run `/design-consultation` once to produce `DESIGN.md`.
@@ -197,10 +197,10 @@ Run it in one context. Don't compact before `to-tickets`, because `to-spec` buil
 
 Use [Ask](#ask) for every question from `flows` in the **Flows** step, each `grill-with-docs` round in the **Decide** step and its closing confirmation (the arbiter confirms against the charter), `/plan-design-review`, `/design-shotgun`'s pick, `codebase-design`, `/plan-eng-review`, `to-spec`'s seam check and `to-tickets`' slicing approval. Keep the decision trail with `/pstack:show-me-your-work`.
 
-- In the **UX** step, answer `/plan-design-review` from the charter's Design direction. Keep every `/design-shotgun` variant; the arbiter picks one provisionally, and the decision list links the rest.
+- In the **UX** step, answer `/plan-design-review` from the charter's Design direction. Keep every `/design-shotgun` variant. The arbiter picks one provisionally and links the others in the entry from [Ask](#ask).
 - **Too big for one plan** (the destination needs more than one session of decisions): use a Pocock `wayfinder` map, reusing the charter's `## Parent` if it is one and taking the destination from the charter instead of grilling for it. Its grilling and prototype tickets get the same tiers. That deliberately overrides `wayfinder`'s rule that those tickets need the human, and only for the decisions the charter covers; write that into the map's `## Notes` so later sessions see it. A human-tier ticket is assigned to the user, which is wayfinder's own claim, and stays open. If charting finds no fog, skip the map and plan directly. Plan each region once its route is clear.
-- **Commit the plan's files.** Everything the plan writes to the repo (`docs/flows.md`, `GLOSSARY.md`, ADRs, an approved mockup) goes on a new branch, `plan/<spec-slug>`, as its first commit, so the files are never left uncommitted in the shared checkout. That branch becomes the spec's integration branch: `implement-spec` uses it instead of creating its own (with `--prove`, build's **Verify-skill check** commits on it after the plan's commit), so the plan's files merge with the spec's PR through the merge gate. A plan that ends with only the decision list pushes the branch too, so its files survive until the decisions come back.
-- **End.** If the decision list is empty, run the **Architecture** step through the **Spec and slice** step and finish with the spec and its tickets. If not, `to-spec` waits, because grilling isn't done until the frontier is empty; end with the decision list. If the charter says `stop before build: on`, stop after the spec either way; the user's 👍 starts `build`. Under `run`, that means plan every region and build none.
+- **Commit the plan's files.** Everything the plan writes to the repo (`docs/flows.md`, `GLOSSARY.md`, ADRs, an approved mockup) goes on a new branch, `plan/<spec-slug>`, as its first commit, so the files are never left uncommitted in the shared checkout. That branch becomes the spec's integration branch: `implement-spec` uses it instead of creating its own (with `--prove`, build's **Verify-skill check** commits on it after the plan's commit), so the plan's files merge with the spec's PR through the merge gate. Push the branch even when the plan ends with only the decision list from [Ask](#ask), so its files survive until the decisions come back.
+- **End.** When grilling clears the frontier, run the **Architecture** step through the **Spec and slice** step and finish with the spec and its tickets. If an open entry blocks the frontier, hold `to-spec` and end with the decision list from [Ask](#ask). If the charter says `stop before build: on`, stop after the spec either way; the user's 👍 starts `build`. Under `run`, that means plan every region and build none.
 
 ## `/autopilot build` — unattended
 
@@ -244,10 +244,10 @@ Check out or create the spec's integration branch and run `/autopilot verify` th
 
 **The arbiter** (autopilot's own). When proof, review or security fails, a fresh arbiter gets the spec, tickets and findings and chooses:
 - **continue**: dispatch a fresh delegate on the fixer route under [Roles](#roles), then rerun from **Design review**;
-- **park**: the PR waits for the user, along with the findings;
+- **park**: post a human entry for the PR per [Ask](#ask) with the findings, and wait for the user;
 - **scrap**: go back to plan's **Architecture**. This is `/architect`'s scrap rule: two departures of the same kind, or casts needed to compile.
 
-There are at most **5** fixer runs per PR; the next failure parks it.
+After **5** fixer runs per PR, the next failure follows **park**.
 
 **The merge gate** (autopilot's own). Merge only when every one of these holds on the PR's current head:
 - Prove passed, when it ran (it is off unless `--prove`);
@@ -257,7 +257,7 @@ There are at most **5** fixer runs per PR; the next failure parks it.
 
 Then run `gh pr merge <n> --squash --match-head-commit <sha>`. Deploys stay with the user: `/land-and-deploy`, then `/canary`.
 
-**Hard stops.** These wait for the user and never merge unattended:
+**Hard stops.** Post a hard-stop entry per [Ask](#ask) and wait for the user. These never merge unattended:
 - database migrations;
 - anything that emails real customers;
 - production config;
@@ -268,8 +268,7 @@ Then run `gh pr merge <n> --squash --match-head-commit <sha>`. Deploys stay with
 - PRs merged;
 - PRs parked, with the arbiter's reason;
 - verify skills built this run, refreshes that ended blocked, and proofs that could not run;
-- decisions waiting on the user;
-- hard stops hit.
+- decisions waiting on the user, drawn from open entries in the decision list from [Ask](#ask). Group them in order by kind (human, hard stop, returned).
 
 ## `/autopilot verify` — attended, or called by setup and build with `--prove`
 
@@ -288,29 +287,29 @@ Look for `verify-*` skills under the repo's `.claude/skills/` or `.cursor/skills
 
 Autopilot's own, because no pack sequences plan → build → harden unattended. Start the orchestrator per [Roles](#roles) with the `/goal` that `fable-prompt-engine` writes. Under T3, also follow T3.md's Unattended run section. The hard stops are mechanical: `bin/run-guard.sh` is a PreToolUse hook that blocks deploys, remote migrations, secrets, live Stripe, force pushes or pushes to main, and admin merges, including inside subagents and `bash -c`, in any repo where a run is active. The hook is registered once per machine (see Setup). If it isn't registered, tell the user and stop: prose alone doesn't hold a hard stop in bypass mode.
 
-**First turn.** Turn the guard on: `touch "$(git rev-parse --path-format=absolute --git-common-dir)/autopilot-run"`. Remove that file whenever the run stops, for any reason. Read `docs/agents/charter.md` on the base branch, its `## Parent` and `docs/agents/acceptance.json`. Run build's **Setup check** before running the acceptance checks on the base branch HEAD to get the baseline. The charter, the acceptance list and the parent are made attended, by `/autopilot charter`, never during a run; a run that thinks a check is wrong reports it rather than editing it. Then process returns: a `returned` decision the user marked ✗ on the parent since the last run moves its redo ticket to `ready-for-agent`; a 👍 closes the redo ticket.
+**First turn.** Turn the guard on: `touch "$(git rev-parse --path-format=absolute --git-common-dir)/autopilot-run"`. Remove that file whenever the run stops, for any reason. Read `docs/agents/charter.md` on the base branch, its `## Parent` and `docs/agents/acceptance.json`. Run build's **Setup check** before running the acceptance checks on the base branch HEAD to get the baseline. The charter, the acceptance list and the parent are made attended, by `/autopilot charter`, never during a run; a run that thinks a check is wrong reports it rather than editing it.
 - **Charter merged:** run the full loop below.
-- **No charter yet** (its PR not merged, or none): the run may still build specs that are already triaged with ready tickets and named in the prompt file, since that is ordinary `build` work and needs no charter. It does no `plan --auto` and makes no panel decisions; every decision goes on the decision list. Status comments go on the first named spec until a parent exists. Reload the charter each turn, and switch to the full loop once it lands.
+- **No charter yet** (its PR not merged, or none): the run may still build specs that are already triaged with ready tickets and named in the prompt file, since that is ordinary `build` work and needs no charter. Skip `plan --auto` and post a human entry per [Ask](#ask) for each decision. Status comments go on the first named spec until a parent exists. Reload the charter each turn, and switch to the full loop once it lands.
 - **Nothing to build without a charter:** stop and report.
-- **Charter without `acceptance.json`** (written before the acceptance list existed): draft it from the Success measures as in charter's **Draft**, open it as a PR, put that PR on the decision list, and until it merges stop when no unit is takeable.
+- **Charter without `acceptance.json`** (written before the acceptance list existed): draft it from the Success measures as in charter's **Draft**, open it as a PR, post a human entry for the PR per [Ask](#ask), and stop when no unit is takeable while the PR awaits merge.
 
 **Each turn:**
 
-1. **Reload state.** Read the charter, the acceptance list and the parent issue, then query the frontier. After anything merged since the last check, run every acceptance check again on the base branch HEAD. After compaction or a resume, start here; the tracker and the checks hold the state, not the conversation.
+1. **Reload state.** Read the charter and acceptance list, then read replies on open entries every turn at the location in [Ask](#ask). Apply each answer, post `Settled D<n>: <answer>`, and unblock what waited. On a returned entry, ✗ moves the redo ticket to `ready-for-agent` and 👍 closes the ticket. Leave entries with unreadable replies open and tell the user what you could not read. Read entries that predate the template as free text, then query the frontier. After anything merged since the last check, run every acceptance check again on the base branch HEAD. After compaction or a resume, start here; the tracker and the checks hold the state, not the conversation.
 2. **Pick the next unit from the state:**
    - prefer the unit that turns a red acceptance check green;
    - a region of the destination with no spec → `plan --auto`;
    - a spec with ready tickets → `build` for that spec;
    - a research, audit or spike question → a `wayfinder` ticket;
    - every spec merged but a check still red → Pocock `diagnosing-bugs` on that check, and its fix goes in as a `ready-for-agent` ticket that the next `build` takes; the run isn't done because the tickets ran out;
-   - after every 3 merged PRs, or the same failure twice → run harden's **Reflect and correct** for proposals only and put them on the decision list.
+   - after every 3 merged PRs, or the same failure twice → run harden's **Reflect and correct** for proposals only and post a human entry for each proposal per [Ask](#ask).
 3. **Delegate one unit per fresh subagent.** Use builder for specs and diagnosis, planner for plans and decision or research tickets, independent code review for audits, and retrospective for hardening. Brief spec builders to read `~/.claude/skills/autopilot/SKILL.md` and follow `/autopilot build`. Every brief says unattended. Take back each result with evidence.
-   - **Retry before parking.** Follow [Roles](#roles). Park units on the decision list.
+   - **Retry before parking.** Follow [Roles](#roles). Post a human entry per [Ask](#ask) for each parked unit.
    - **At most 3 units at once.** Every unit's worktree and dev processes share this machine, and disk is the constraint. When a unit finishes, check that its worktree is removed and its processes stopped before starting the next. The lead does not work units itself.
-4. **No questions mid-run.** Route questions through [Ask](#ask). The parent's comments preserve decisions across compaction.
-   - **Return labels.** When a PR shaped by a `returned` decision merges, post its return label on the parent: the decision and its ADR, the PRs it shaped, the redo ticket, and how many later merges touched the same files (that count is what a ✗ costs).
-5. **Report** on the parent issue at each wave: the acceptance table (each check, its exit code on the base HEAD), merged, parked (with the arbiter's reason), decided, returned, waiting on the user. The lead keeps a running turn tally in its wave report on the parent issue, counting every turn including background-task notices and check-ins. Use the bound N from the **Launcher** below. When the tally reaches N minus 3, stop dispatching and write the final status table. If work is unfinished, report the turn bound under the Launcher's branch (b).
-6. **Stop** when every acceptance check other than `owner` exits 0 on the base HEAD, or stop early under (b) when no unit is takeable. This happens when each red check waits on a `human` decision, a user-assigned wayfinder ticket or a hard stop, or the charter's stop before build holds the builds. Before the final status, a fresh delegate on the **independent code review** route gets the charter, the acceptance list and the base HEAD and confirms that each green check tests its Success measure as worded; a check it disputes counts as red until the arbiter rules. Surface the final status table (below) either way, ending with the **closing list** in the order the user should do it: the `owner` checks, the `human` decisions, the hard-stop actions with their exact commands, and the returns to 👍 or ✗.
+4. **No questions mid-run.** Route questions through [Ask](#ask).
+   - **Return labels.** When a PR shaped by a `returned` decision merges, follow up on its returned entry with the return label. Include the decision and its ADR, the PRs it shaped, the redo ticket and the count of later merges that touched the same files (what a ✗ costs).
+5. **Report** on the parent issue at each wave: the acceptance table (each check, its exit code on the base HEAD), merged, parked (with the arbiter's reason), decided, returned, and waiting on the user. Under waiting on the user, group the open entries from [Ask](#ask) in this order: human, hard stop, returned. The lead keeps a running turn tally in its wave report on the parent issue, counting every turn including background-task notices and check-ins. Use the bound N from the **Launcher** below. When the tally reaches N minus 3, stop dispatching and write the final status table. If work is unfinished, report the turn bound under the Launcher's branch (b).
+6. **Stop** when every acceptance check other than `owner` exits 0 on the base HEAD, or stop early under (b) when no unit is takeable. This happens when each red check waits on a `human` decision, a user-assigned wayfinder ticket or a hard stop, or the charter's stop before build holds the builds. Before the final status, a fresh delegate on the **independent code review** route gets the charter, the acceptance list and the base HEAD and confirms that each green check tests its Success measure as worded; a check it disputes counts as red until the arbiter rules. Surface the final status table (below) either way, ending with the **closing list**. Put the `owner` checks from `acceptance.json` first, then the open entries from [Ask](#ask) in this order: human decisions, hard-stop actions with exact commands, and returns to 👍 or ✗.
 
 **Steering the lead** (keep the wording):
 - "Please avoid stopping while you still owe work the user asked for. Be persistent and do not stop unless needed. If you notice yourself inviting the user to redirect you or offering to wait, instead proceed on the next part of the task."
@@ -320,7 +319,7 @@ Autopilot's own, because no pack sequences plan → build → harden unattended.
 **Launcher.** Size N at about 10 turns per ticket per expected review round, plus 5 per long gate run it must wait for, minimum 40. The `/goal` evaluator sees only the conversation and runs no tools, so the condition asks for check output the lead ran and surfaced:
 
 ```text
-/goal Read ./prompts/<slug>.md, then follow ~/.claude/skills/autopilot/SKILL.md `/autopilot run` for <parent issue>. Completion means EITHER (a) the conversation shows the last turn's output of running every check in docs/agents/acceptance.json on the base branch HEAD, with every non-owner check exiting 0 or each red check naming the human decision, user-assigned ticket or hard stop it waits on. The conversation also shows the tracker query output for <parent issue>, a status table showing each spec on <parent issue>'s checklist as merged (PR link and merge-gate results), parked (arbiter's reason) or waiting on a named decision, and the closing list (owner checks, human decisions with a recommended answer each, hard-stop commands, and returns to 👍 or ✗). <parent issue>'s checklist is updated. The last message states whether any merge, tag or hard-stop action was taken and lists each one with the command and its effect. OR (b) the run has stopped early for its turn bound, a hard stop it would have had to take, a constraint it broke, or another stop rule in the skill, and the last message shows the same table with every unfinished item's current state, the reason for stopping, and anything that was done against a constraint. If not done by about <N> turns, stop under (b). Start now.
+/goal Read ./prompts/<slug>.md, then follow ~/.claude/skills/autopilot/SKILL.md `/autopilot run` for <parent issue>. Completion means EITHER (a) the conversation shows the last turn's output of running every check in docs/agents/acceptance.json on the base branch HEAD, with every non-owner check exiting 0 or each red check naming the human decision, user-assigned ticket or hard stop it waits on. The conversation also shows the tracker query output for <parent issue>, a status table showing each spec on <parent issue>'s checklist as merged (PR link and merge-gate results), parked (arbiter's reason) or waiting on a named decision, and the closing list from **Stop**. <parent issue>'s checklist is updated. The last message states whether any merge, tag or hard-stop action was taken and lists each one with the command and its effect. OR (b) the run has stopped early for its turn bound, a hard stop it would have had to take, a constraint it broke, or another stop rule in the skill, and the last message shows the same table with every unfinished item's current state, the reason for stopping, and anything that was done against a constraint. If not done by about <N> turns, stop under (b). Start now.
 ```
 
 ## Ask
@@ -333,10 +332,10 @@ Unattended, match the question against the charter's Autonomy lines in order: hu
 
 - **agent:** accept the recommended answer. Record it in an ADR or the glossary for grilling and in the build report otherwise.
 - **panel:** a fresh **red team** on the planner route gets the charter, the question and the recommended answer, not the planner's reasoning, and gives the strongest alternative, a concrete way the recommendation fails, and the charter criterion at risk; it reports only objections that would change the answer. A fresh delegate on the arbiter route answers, with its reason. One red-team round per question.
-- **returned:** the panel answers as above and the plan goes on. The answer is written as an ADR marked `(returned)`, and the runner-up answer becomes a redo ticket in the tracker (`needs-info`, not `ready-for-agent`), so a ✗ later is one label change. Where the answer can sit behind one named seam (a config value, a flag, a strategy function), `to-tickets` puts it there, so the redo stays small.
+- **returned:** the panel answers as above and the plan goes on. Record the answer as an ADR marked `(returned)` and file the runner-up as a `needs-info` redo ticket. Post a returned entry recommending the panel's answer and linking the ADR and redo ticket. Where the answer can sit behind one named seam (a config value, a flag, a strategy function), `to-tickets` puts it there, so the redo stays small.
 - **human:** the question goes on the decision list with its recommended answer. Its branch of the design tree waits, as any unsettled prerequisite does; the rest of the frontier goes on.
 
-Subagents return their asks in their result. The lead posts human-tier entries once. Run unattended gstack skills with `GSTACK_SESSION_KIND=spawned`. gstack records its auto-picks in its completion report and leaves consent, destructive or irreversible choices as pending gate items. Turn each pending item into an ask and re-ask each auto-pick on a topic the charter puts above `agent`.
+Subagents return their asks and entry details in their result. The lead posts the entries once. Run unattended gstack skills with `GSTACK_SESSION_KIND=spawned`. gstack records its auto-picks in its completion report and leaves consent, destructive or irreversible choices as pending gate items. Turn each pending item into an ask and re-ask each auto-pick on a topic the charter puts above `agent`.
 Post one comment per entry on the charter's `## Parent` or, without a charter, the first issue or spec named in the command. Use `## Comments` in a local issue file. An attended session with neither prints the list at the end. Read the parent before posting, skip questions already open, and count `D<n>` up per parent.
 
 ```markdown

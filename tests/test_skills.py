@@ -1184,3 +1184,55 @@ def test_run_leaves_build_questions_to_ask() -> None:
 def test_run_unit_briefs_say_unattended() -> None:
     delegate = step_text(section("run"), "Delegate one unit per fresh subagent")
     assert "unattended" in delegate, "run's unit briefs must say unattended"
+
+
+# --- ask-module 03: the decision list is one defined thing, written by producers, read back by run ---
+
+KIND = re.compile(r"\bhuman\b|\breturned\b|hard[- ]stop", re.I)
+POINTS_TO_ASK = re.compile(r"\]\(#ask\)|\bAsk\b")
+DEFINES = re.compile(r"status comment|lives? (in|on)|one comment per|\bformat\b|D<n>", re.I)
+
+
+def decision_list_sentences() -> list[str]:
+    outside = SKILL.read_text().replace(ask_section(), "")
+    sentences = re.split(r"(?<=[.!?])\s+|\n", outside)
+    return [s for s in sentences if re.search(r"decision list", s, re.I)]
+
+
+def test_decision_list_is_defined_only_in_ask() -> None:
+    # Per sentence mentioning "decision list" outside Ask: it must point at Ask or name an
+    # entry kind (so it says what goes on the list, not what the list is), and must not
+    # carry a location or format word. Sentence-level keeps neighbouring prose from masking a bad mention.
+    sentences = decision_list_sentences()
+    assert sentences, "expected producers to mention the decision list"
+    for s in sentences:
+        assert POINTS_TO_ASK.search(s) or KIND.search(s), f"names neither Ask nor a kind: {s}"
+        assert not DEFINES.search(s), f"defines location or format outside Ask: {s}"
+
+
+def test_reload_state_reads_replies_on_open_entries_every_turn() -> None:
+    text = step_text(section("run"), "Reload state")
+    assert re.search(r"repl(y|ies)", text) and re.search(r"open (decision|entr)", text)
+    assert "settled d" in text, "an answer settles the entry with `Settled D<n>`"
+    assert "✗" in text and "👍" in text and "redo" in text, "✗/👍 on a returned entry moves or closes its redo ticket"
+    assert re.search(r"unreadable|can't (be )?read|cannot (be )?read", text) and "open" in text
+    assert "free text" in text, "pre-format entries are read as free text"
+
+
+def test_first_turn_no_longer_processes_returns() -> None:
+    text = step_text(section("run"), "First turn")
+    assert "process returns" not in text and "marked ✗" not in text
+
+
+def kinds_in_order(text: str) -> bool:
+    pos = [re.search(p, text) for p in (r"\bhuman\b", r"hard[- ]stop", r"\breturn")]
+    return all(pos) and pos[0].start() < pos[1].start() < pos[2].start()
+
+
+def test_closing_list_and_build_report_are_the_open_entries_by_kind() -> None:
+    stop = step_text(section("run"), "Stop")
+    closing = stop[stop.index("closing list"):]
+    assert re.search(r"open entr", closing) and kinds_in_order(closing)
+    assert "owner" in closing and "acceptance" in stop, "owner checks still come from acceptance.json"
+    report = step_text(section("build"), "Report")
+    assert re.search(r"open entr", report) and kinds_in_order(report)

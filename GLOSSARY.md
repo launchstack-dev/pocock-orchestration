@@ -65,11 +65,11 @@ Starting an unattended run through Preflight, Brief and one confirmation, then s
 _Avoid_: kickoff, front door.
 
 **Completion condition**  
-The one text that says when a run is done, including the acceptance verdict, tracker output, status table and closing list, or the turn bound. The run lead receives it as a `/goal` line.  
+The one text that says when a run is done, including the acceptance verdict (with no charter, every named spec merged), tracker output, status table and closing list, or the turn bound. The run lead receives it as a `/goal` line.  
 _Avoid_: launcher (the whole `/goal` line), goal prompt.
 
 **Run id**  
-The name launch gives a run, made from the repo folder plus the launch date. The guard and a resume use the same id.  
+The name launch gives a run, made from the repo folder plus the launch time to the minute, so two runs launched on one day get different ids. The guard and a resume use the same id.  
 _Avoid_: prompt slug.
 
 **Run notes**  

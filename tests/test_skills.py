@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SKILL = ROOT / "skills" / "autopilot" / "SKILL.md"
 T3_GUIDE = SKILL.with_name("T3.md")
 README = ROOT / "README.md"
+FLOWS = ROOT / "skills" / "flows" / "SKILL.md"
 CLAUDE = ROOT / "CLAUDE.md"
 HOME = Path.home()
 ROOTS = [HOME / ".claude/skills", HOME / ".agents/skills"]
@@ -32,11 +33,13 @@ PSTACK_SKILLS = ["create-verification-skill", "maintain-verification-skill",
                  "blast-radius", "interrogate", "show-me-your-work", "ketchup",
                  "reflect", "correct", "architect", "setup-pstack", "arena"]
 
+# The one citation regex: owner's **Step**, `pack`'s **Step**, or the **Step** step.
 STEP_CITATION: Final = re.compile(
     r"(?:\b(?P<owner>setup|charter|plan|build|harden|run|launch|architecture|triage)"
     r"|`(?P<pack>[\w-]+)`)'s \*\*(?P<external>[^*\n]+)\*\*"
     r"|\bthe \*\*(?P<local>[^*\n]+)\*\* step\b"
 )
+# A step cited by number ("step 3", "steps 7"), which the suite bans.
 BARE_STEP: Final = re.compile(r"\bsteps? \d")
 
 
@@ -68,6 +71,9 @@ def test_pstack_skills_installed(name):
 
 
 def step(section: str, name: str) -> int:
+    """Offset of the step named `name` in `section`, or -1 if it has none.
+
+    Resolves a citation only against the text it is given; it does not locate an uninstalled pack's skill."""
     name_pattern = re.escape(name)
     match = re.search(
         rf"^[ \t]*(?:\d+\. )?\*\*{name_pattern}(?=[.,:]|\*\*)"
@@ -185,6 +191,9 @@ def section(name: str) -> str:
 
 
 def check_citations(source: Path, text: str) -> int:
+    """Resolve every STEP_CITATION in `text` to a real step; return how many it found.
+
+    A `pack`'s **Step** citation is counted but not resolved when that pack isn't installed."""
     count = 0
     for body in re.split(r"(?m)(?=^## )", text):
         for citation in STEP_CITATION.finditer(body):
@@ -256,48 +265,6 @@ def test_steering_check_catches_a_changed_word(tmp_path: Path) -> None:
     copy.write_text(src.read_text().replace(first, first.replace("stopping", "pausing", 1)))
     with pytest.raises(AssertionError):
         test_steering_lines_match_the_engine_guidance(copy)
-
-
-def test_step_references_use_names() -> None:
-    plan_auto = section("plan").partition("### `plan --auto`")[2]
-    sources = [
-        (
-            "setup", section("setup"),
-            {
-                ("setup", "Packs"), ("setup", "Verify skill"),
-                ("setup-pstack", "Detect available models"), ("setup-pstack", "Confirm"),
-                ("setup-pstack", "Offer a verification skill"),
-                ("setup-pstack", "Offer a formal verification skill"),
-            },
-        ),
-        (
-            "architecture", section("architecture"),
-            {
-                ("improve-codebase-architecture", "Explore"),
-                ("improve-codebase-architecture", "Present candidates as an HTML report"),
-                ("improve-codebase-architecture", "Grilling loop"),
-                ("plan", "Decide"),
-            },
-        ),
-        ("charter", section("charter"), {("charter", "Interview for gaps only")}),
-        (
-            "plan", plan_auto,
-            {("plan", name) for name in ("Flows", "Decide", "UX", "Architecture", "Spec and slice")},
-        ),
-        ("build", section("build"), {("plan", "Architecture")}),
-        ("run", section("run"), {("charter", "Draft"), ("harden", "Reflect and correct")}),
-        (T3_GUIDE.name, T3_GUIDE.read_text(), {("run", "Stop")}),
-        (README.name, README.read_text(), {("setup", "Packs")}),
-    ]
-    missing = []
-    for source, body, expected in sources:
-        actual = {
-            (citation["owner"] or citation["pack"] or source, citation["external"] or citation["local"])
-            for citation in STEP_CITATION.finditer(body)
-        }
-        missing.extend(f"{source}: {owner}'s **{name}**" for owner, name in sorted(expected - actual))
-
-    assert not missing, "Missing named step citations:\n" + "\n".join(missing)
 
 
 def test_harden_steps_have_names() -> None:
@@ -732,6 +699,59 @@ def test_prove_needs_pstack_is_stated_in_the_skip_rule() -> None:
     assert "--prove" in skip_rule
 
 
+def test_skip_rule_exception_names_every_pstack_only_path() -> None:
+    skip_rule = next(p for p in SKILL.read_text().split("\n\n") if SKIP_RULE in p).lower()
+    exception = next(x for x in re.split(r"(?<=\.) ", skip_rule) if "the exception" in x)
+    for path in ("--prove", "/autopilot verify", "/autopilot harden"):
+        assert path in exception, f"the skip rule's exception must name {path}"
+    assert "need pstack" in exception, "the skip rule's exception must say these paths need pstack"
+
+
+def test_skip_rule_exception_scopes_drop_the_flag_to_prove() -> None:
+    skip_rule = next(p for p in SKILL.read_text().split("\n\n") if SKIP_RULE in p).lower()
+    exception = next(x for x in re.split(r"(?<=\.) ", skip_rule) if "the exception" in x)
+    assert "for `--prove`, drop the flag" in exception, "only --prove has a flag: say 'for `--prove`, drop the flag'"
+
+
+def test_run_pick_skips_the_harden_bullet_without_pstack() -> None:
+    pick = step_text(section("run"), "Pick the next unit from the state")
+    bullet = next((b for b in pick.split("\n   - ") if "reflect and correct" in b), "")
+    assert bullet, "Pick must keep its harden bullet"
+    for word in ("without pstack", "skip", "note"):
+        assert word in bullet, f"Pick's harden bullet must say what a run without pstack does: missing {word!r}"
+
+
+def test_how_it_works_pstack_row_agrees_with_the_skip_rules_exception() -> None:
+    docs = (ROOT / "docs" / "how-it-works.md").read_text()
+    row = next(x for x in docs.splitlines() if x.startswith("| [pstack]")).lower()
+    for path in ("--prove", "verify", "harden"):
+        assert path in row, f"how-it-works' pstack row must name {path} as needing pstack"
+    assert "stop" in row, "how-it-works' pstack row must say those paths stop without pstack"
+
+
+def test_readme_setup_row_says_the_prove_verify_run_needs_pstack() -> None:
+    assert re.search(r"needs? pstack", readme_row("setup").lower()), "README's setup row must say the --prove verify run needs pstack"
+
+
+def test_each_pstack_only_path_cites_the_skip_rules_exception() -> None:
+    setup = section("setup")
+    paths = {
+        "setup's Verify skill": step_text(setup, "Verify skill"),
+        "/autopilot verify": section("verify").lower(),
+        "/autopilot harden": section("harden").lower(),
+    }
+    missing = [where for where, text in paths.items() if "skip rule's exception" not in text]
+    assert not missing, f"these pstack-only paths must point at the skip rule's exception: {missing}"
+
+
+def test_readme_says_the_pstack_only_paths_need_pstack() -> None:
+    text = README.read_text()
+    prove_flag = next(x for x in text.splitlines() if x.startswith("- `--prove`"))
+    harden = next(x for x in text.splitlines() if x.startswith("| `harden`"))
+    for where, line in (("--prove flag", prove_flag), ("verify row", readme_row("verify")), ("harden row", harden)):
+        assert re.search(r"needs? pstack", line.lower()), f"README's {where} must say it needs pstack"
+
+
 def test_verify_skill_check_names_blast_radius() -> None:
     build = section("build")
     verify_check = build[step(build, "Verify-skill check") : step(build, "Ticket-graph check")]
@@ -800,10 +820,11 @@ def test_adr_0002_records_the_verify_skill_decision() -> None:
 
 
 def test_no_proof_or_verify_map_in_skill_files() -> None:
-    for path in (SKILL, T3_GUIDE, README):
+    for path in (SKILL, T3_GUIDE, README, FLOWS):
         text = path.read_text().lower()
-        for term in ("proof map", "verify map"):
-            assert term not in text, f"{path.name} must not use {term!r}; GLOSSARY says avoid it"
+        for term in ("proof map", "verify map", "`verify-*` map"):
+            assert term not in text, f"{path.relative_to(ROOT)} must not use {term!r}; say 'verify skill'"
+    assert "verify skill" in FLOWS.read_text().lower(), "flows must say 'verify skill'"
 
 
 def test_verify_section_states_trigger_scope_and_staleness_measure() -> None:
@@ -823,6 +844,32 @@ def test_verify_section_states_the_lifecycle() -> None:
     for token in ("check each one", "never been committed", "stops before any work", "goes on", "Autopilot's own"):
         assert token in verify, f"/autopilot verify must say {token!r}"
     assert re.search(r"git log[^`]*%c[rdt]", verify), "/autopilot verify must give the git log command for the commit's age"
+
+
+def verify_bullet(name: str) -> str:
+    verify = section("verify")
+    return verify[verify.index(f"- **{name}.**"):].split("\n", 1)[0].lower()
+
+
+def test_setup_runs_verify_only_with_prove() -> None:
+    setup = section("setup")
+    assert "only with `--prove`" in step_text(setup, "Verify skill"), "setup's Verify skill step must run verify only with --prove"
+
+
+def test_direct_verify_refreshes_regardless_of_age() -> None:
+    refresh = verify_bullet("Refresh")
+    assert "when called directly" in refresh and "regardless of age" in refresh, "a direct /autopilot verify must refresh each skill regardless of age"
+
+
+def test_build_lands_the_verify_commit_on_the_integration_branch_before_any_ticket() -> None:
+    check = step_text(section("build"), "Verify-skill check")
+    assert "integration branch" in check and "verify commit lands before any ticket lands" in check, "build must land the verify commit on the integration branch before any ticket"
+
+
+def test_verify_commit_goes_in_the_setup_commit() -> None:
+    commit = verify_bullet("Commit")
+    assert "`chore: autopilot setup` commit when called from setup" in commit, "verify's Commit rule must put its changes in the setup commit"
+    assert "same `chore: autopilot setup` commit" in step_text(section("setup"), "Verify skill"), "setup's Verify skill step must say the same commit"
 
 
 def test_build_report_lists_ended_blocked() -> None:
@@ -1002,6 +1049,26 @@ def test_builder_may_not_edit_the_tdd_workers_tests() -> None:
     assert "arbiter" in roles.split("may not edit", 1)[1], "a disagreement must go to the arbiter"
     review = step_text(section("build"), "Independent review")
     assert "unchanged" in review or "unchanged" in roles, "the independent review must check the builder's diff leaves the tests unchanged"
+
+
+def test_tdd_exemption_covers_only_tickets_that_add_no_code() -> None:
+    roles = roles_text().lower()
+    exempt = next((s for s in re.split(r"(?<=[.])\s+", roles) if "adds no code" in s), "")
+    assert "skips the tdd worker" in exempt, "## Roles: a ticket that adds no code skips the TDD worker"
+    assert "only a ticket that adds no code skips the tdd worker" in exempt, "## Roles: the exemption covers only tickets that add no code"
+    assert "acceptance command" in roles and "base" in roles.split("acceptance command", 1)[1].split(".", 1)[0], (
+        "## Roles: the exempt ticket's red-first evidence is its acceptance command failing at the base")
+
+
+def test_build_report_says_when_the_tdd_exemption_was_used() -> None:
+    report = section("build").split("**Report** with `/pstack:ketchup`", 1)[1].lower()
+    bullet = next((b for b in report.split("\n- ") if "tdd worker" in b), "")
+    assert "adds no code" in bullet, "build's Report must name each ticket that skipped the TDD worker because it adds no code"
+
+
+def test_review_checks_an_exempt_tickets_diff_adds_no_code() -> None:
+    review = roles_text().split("**Review.**", 1)[1].split("\n\n", 1)[0].lower()
+    assert "adds no code" in review, "## Roles Review: on a TDD-exempt ticket the reviewer checks the diff adds no code"
 
 
 def test_claude_adapter_runs_the_tdd_worker_as_its_own_native_subagent() -> None:
@@ -1231,7 +1298,7 @@ def test_ask_states_the_auto_grill_no_charter_policy() -> None:
 
 
 def test_flows_points_to_ask_for_unattended_questions() -> None:
-    flows = (ROOT / "skills" / "flows" / "SKILL.md").read_text()
+    flows = FLOWS.read_text()
     assert "Ask" in flows and "autopilot" in flows
     for tier in ("agent", "panel", "returned", "human"):
         assert f"**{tier}:**" not in flows
@@ -1544,6 +1611,21 @@ def test_merge_gate_security_line_cites_cso_clean() -> None:
     assert re.search(r"hypothes[ie]s", line) and re.search(r"not blocking|don't block|do not block", line)
 
 
+def test_security_step_counts_a_named_helper_failure_as_partial() -> None:
+    security = step_text(section("build"), "Security")
+    sentences = [s for s in re.split(r"(?<=\.) ", security) if "helper failure" in s]
+    assert sentences, "Security must say what a named helper failure counts as"
+    for sentence in sentences:  # every such sentence, so an added contradicting one is caught
+        assert "report or log" in sentence and "counts as **partial**" in sentence, "a report or log naming a helper failure must count as partial"
+    assert "complete" in sentences[0], "the rule must hold even when the status line says complete"
+
+
+def test_merge_gate_security_line_counts_a_helper_failure_as_partial() -> None:
+    gate = build_paragraph("**The merge gate**")
+    line = next((x for x in gate.splitlines() if "cso" in x.lower()), "").lower()
+    assert "helper failure" in line and "partial" in line, "gate must agree with build's Security step"
+
+
 def test_arbiter_trigger_excludes_security() -> None:
     # ask-module (PR #11) moved the arbiter into Ask; build keeps only its trigger sentence.
     arbiter = next(x for x in section("build").splitlines() if "[arbiter](#ask)" in x and "fails" in x)
@@ -1707,3 +1789,80 @@ def test_routing_long_run_line_names_launch_and_matches_claude_md() -> None:
     assert long_run((ROOT / "CLAUDE.md").read_text()) == template
     assert "/autopilot launch" in README.read_text().split("## Quick start", 1)[1].split("\n## ", 1)[0]
 
+
+def test_no_charter_run_is_done_when_every_named_spec_is_merged() -> None:
+    # Spec post-review-fixes "Run loop (01)", issue 06: without a charter there is no acceptance list or verdict line.
+    done = "every named spec merged"
+    # Brief fills a no-charter completion condition that drops the verdict requirement.
+    brief = step_text(section("launch"), "Brief")
+    assert done in brief, "launch's Brief must define no-charter done as every named spec merged"
+    no_charter_lines = [x for x in brief.splitlines() if re.search(r"no[- ]charter", x)]
+    assert any("verdict" in x for x in no_charter_lines), "Brief's no-charter variant must say the verdict requirement is dropped"
+    # Stop carries the matching rule; the charter path still needs bin/acceptance exit 0 and (b) still covers parked or waiting specs.
+    stop = step_text(section("run"), "Stop")
+    assert done in stop, "run's Stop must end a no-charter run when every named spec is merged"
+    assert "bin/acceptance" in stop and "exits 0" in stop, "Stop's charter path must still require bin/acceptance exit 0"
+    assert "(b)" in stop and "parked" in stop and "waiting" in stop, "a parked or waiting spec must still end under (b)"
+    # No charter yet states the same rule, and the full loop returns once a charter lands.
+    assert done in step_text(section("run"), "No charter yet"), "No charter yet must name every named spec merged as done"
+
+
+def test_pick_skips_a_region_held_on_an_open_entry() -> None:
+    # Spec post-review-fixes "Run loop (01)", issue 07: a plan held on an open D<n> is not re-dispatched every turn.
+    run = section("run")
+    pick = step_text(run, "Pick the next unit from the state")
+    # Pick skips a held region (a pushed plan/<slug> branch plus an open entry it waits on) until the entry is settled.
+    assert re.search(r"\bheld\b", pick), "Pick must name a region held on an open entry"
+    assert re.search(r"plan/<[\w-]+>", pick), "Pick must identify a held region by its pushed plan/<slug> branch"
+    assert "open entry" in pick, "Pick must say the region waits on an open entry"
+    assert "skip" in pick, "Pick must skip a held region"
+    assert "settled" in pick, "Pick must skip the region until the entry is settled"
+    # Once settled the region is takeable again and the next plan resumes from the pushed plan branch.
+    assert "pushed" in pick, "Pick must say the next plan starts from the pushed plan branch"
+    # A held region counts toward run's Stop: no unit is takeable.
+    stop = step_text(run, "Stop")
+    assert re.search(r"\bheld\b", stop), "Stop must count a held region as a reason no unit is takeable"
+
+
+def test_turn_tally_is_checkpointed_and_resumed_after_compaction() -> None:
+    # Spec post-review-fixes "Run loop (01)", issue 08: the tally lives in the checkpoint, so a compaction cannot reset it.
+    # Roles is a `## Roles` section, not a `/autopilot X` one, so section() cannot reach it.
+    roles = SKILL.read_text().split("\n## Roles", 1)[1].split("\n## ", 1)[0]
+    record = next(x for x in roles.splitlines() if x.startswith("**Record.**")).lower()
+    assert "turn tally" in record, "Roles' Record must list the turn tally among the checkpoint fields"
+    tally_with_checkpoint = r"tally[^.]*checkpoint|checkpoint[^.]*tally"
+    run = section("run")
+    reload = step_text(run, "Reload state")
+    assert re.search(tally_with_checkpoint, reload), "run's Reload state must resume the tally from a checkpoint"
+    assert "latest" in reload, "Reload state must take the latest checkpoint's tally"
+    report = step_text(run, "Report")
+    assert re.search(tally_with_checkpoint, report), "run's Report must point the tally rule at the checkpoint, not only the wave report"
+    assert "n minus 3" in report, "the N-3 stop rule stays in Report"
+
+
+def test_no_charter_run_never_runs_acceptance_or_waits_for_a_list() -> None:
+    # Spec post-review-fixes "Run loop (01)": with no merged charter bin/acceptance exits 2, so run must not send a no-charter run through it or into Charter without acceptance.json.
+    run = section("run")
+    acceptance = step_text(run, "Acceptance checks")
+    assert "no merged charter" in acceptance, "run's Acceptance checks must scope itself to a merged charter"
+    assert re.search(r"no merged charter[^.]*\bstop\b", acceptance), "Acceptance checks must send a run with no merged charter to Stop"
+    reload = step_text(run, "Reload state")
+    assert "no merged charter" in reload, "Reload state must scope its acceptance re-run to a merged charter"
+    missing_list = step_text(run, "Charter without `acceptance.json`")
+    assert "a merged charter with no list" in missing_list, "Charter without acceptance.json must name a merged charter with no list as its trigger"
+    assert "don't claim done" in missing_list, "Charter without acceptance.json must still say don't claim done"
+
+
+def test_run_id_is_made_to_the_minute_and_a_resume_reuses_the_active_id() -> None:
+    # Two runs launched on one day must not share an id; the format is stated once, in launch's Brief step.
+    brief = step_text(section("launch"), "Brief")
+    for token in ("repo folder name", "to the minute", "yyyy-mm-dd-hhmm", "reuse the active run's id"):
+        assert token in brief, f"launch's Brief step must say {token!r}"
+    assert "launch date" not in brief, "launch's Brief step must not make the run id from the launch date"
+    run = run_section()
+    assert "launch date" not in run.lower(), "the /autopilot run section must not make the run id from the launch date"
+    example = re.search(r"for example, `([^`]+)`", run)
+    assert example is not None, "the /autopilot run section must give an example run id"
+    assert re.search(r"-\d{4}-\d{2}-\d{2}-\d{4}\b", example.group(1)), f"example run id {example.group(1)!r} must end in date plus HHMM"
+    entry = (ROOT / "GLOSSARY.md").read_text().split("**Run id**", 1)[1].split("\n\n", 1)[0].lower()
+    assert "minute" in entry and "launch date" not in entry, "GLOSSARY's Run id entry must say the minute, not the launch date"

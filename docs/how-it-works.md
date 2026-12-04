@@ -32,7 +32,7 @@ flowchart TB
 |---|---|---|
 | [Matt Pocock's skills](https://github.com/mattpocock/skills) | yes | `setup-matt-pocock-skills`, `grill-with-docs`, `grilling`, `codebase-design`, `improve-codebase-architecture`, `triage`, `to-spec`, `to-tickets`, `implement-spec`, `implement`, `tdd`, `code-review`, `diagnosing-bugs`, `prototype`, `wayfinder` |
 | [gstack](https://github.com/garrytan/gstack) | yes | `/plan-design-review`, `/design-consultation`, `/design-shotgun`, `/design-review`, `/plan-eng-review`, `/cso`; also routed to by hand: `/qa-only`, `/qa`, `/land-and-deploy`, `/canary` |
-| [pstack](https://github.com/cursor/plugins/tree/main/pstack) | optional | `/pstack:create-verification-skill`, `/pstack:maintain-verification-skill`, `/pstack:blast-radius`, `/pstack:interrogate`, `/pstack:reflect`, `/pstack:correct`, design red flags. Without it, autopilot skips each `/pstack:` step and names it in the report. `--prove` needs it. |
+| [pstack](https://github.com/cursor/plugins/tree/main/pstack) | optional | `/pstack:create-verification-skill`, `/pstack:maintain-verification-skill`, `/pstack:blast-radius`, `/pstack:interrogate`, `/pstack:reflect`, `/pstack:correct`, design red flags. Without it, autopilot skips each `/pstack:` step and names it in the report. `--prove`, `verify` and `harden` need it and stop without it. |
 | `flows` (this repo) | yes | Maps user flows before grilling, which no pack does. |
 
 `python3 -m pytest -q` in this repo fails, naming the skill, if a pack upgrade removes or renames one that autopilot calls.
@@ -97,7 +97,7 @@ The merge gate passes only when every one of these holds on the PR's current hea
 
 ### Unattended: launch and run
 
-`/autopilot launch` is attended and short. `/autopilot run` is the long unattended part. A run is done when `bin/acceptance` says so, not when the tickets run out.
+`/autopilot launch` is attended and short. `/autopilot run` is the long unattended part. A run is done when `bin/acceptance` says so, not when the tickets run out. With no charter there is no acceptance list: the run is done when every named spec is merged.
 
 ```mermaid
 sequenceDiagram
@@ -187,7 +187,7 @@ Groups follow dependencies, never themes. Issues that share files or need an ord
 | Merge | the merge gate, the same in both | the merge gate |
 | Decisions | asked in the session | posted on the parent issue's decision list; the run goes on with other work |
 
-**Moving a backlog to headless:** triage it yourself first, so the work is in specs with ready tickets. Then use `/autopilot launch` with those specs named, for example "launch, build specs X and Y". This needs no charter. A charter adds `plan --auto` for work that has no tickets yet, and an acceptance list that decides when the run is done.
+**Moving a backlog to headless:** triage it yourself first, so the work is in specs with ready tickets. Then use `/autopilot launch` with those specs named, for example "launch, build specs X and Y". This needs no charter. A charter adds `plan --auto` for work that has no tickets yet, and an acceptance list that decides when the run is done. Without a charter, the run is done when every named spec is merged.
 
 ### Architecture review → autopilot
 

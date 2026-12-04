@@ -288,3 +288,158 @@ def test_unreadable_marker_block_names_the_command(fresh):
     marker.symlink_to(fresh / "missing")
     r = hook(fresh, "void deploy")
     assert r.returncode == 2 and "void deploy" in r.stderr, r.stderr
+
+
+def test_concurrent_on_calls_with_different_ids_exactly_one_wins(fresh):
+    gate = fresh / "go"
+    # Each child spins on the gate file, then execs the guard, so both start within microseconds.
+    wait = f'while [ ! -e "{gate}" ]; do :; done; exec "{GUARD}" on "$0"'
+    for i in range(40):
+        gate.unlink(missing_ok=True)
+        ids = (f"a{i}", f"b{i}")
+        procs = [subprocess.Popen(["bash", "-c", wait, rid], cwd=fresh, text=True,
+                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT) for rid in ids]
+        gate.touch()
+        results = [(rid, p.wait(), p.stdout.read()) for rid, p in zip(ids, procs)]
+        codes = sorted(code for _, code, _ in results)
+        assert codes == [0, 1], f"round {i}: expected exactly one winner, got {results}"
+        (winner, _, _), (loser, _, out) = sorted(results, key=lambda r: r[1])
+        assert winner in out, f"round {i}: loser's output must name the winner {winner}: {out!r}"
+        assert winner in guard("status", cwd=fresh).stdout
+        assert hook(fresh).returncode == 2
+        assert guard("off", winner, cwd=fresh).returncode == 0
+
+
+def test_marker_is_never_observed_empty_while_on_creates_it(fresh):
+    import threading
+
+    marker = fresh / ".git" / "autopilot-run"
+    reads, stop = [], threading.Event()
+
+    def poll():
+        while not stop.is_set():
+            try:
+                reads.append(marker.read_bytes())
+            except FileNotFoundError:
+                pass
+
+    poller = threading.Thread(target=poll)
+    poller.start()
+    try:
+        for i in range(20):
+            assert guard("on", f"r{i}", cwd=fresh).returncode == 0
+            assert guard("off", f"r{i}", cwd=fresh).returncode == 0
+    finally:
+        stop.set()
+        poller.join()
+    assert reads, "the poller never saw the marker, so the test proves nothing"
+    bad = [r for r in reads if not (r.endswith(b"\n") and b"\t" in r)]
+    assert not bad, f"{len(bad)} of {len(reads)} reads saw an empty or half-written marker: {bad[:3]!r}"
+
+
+def _dangling_symlink(marker):
+    marker.symlink_to(marker.parent / "no-such-target")
+
+
+def _mode_000_file(marker):
+    marker.write_text("r1\t2026-01-01T00:00:00Z\n")
+    marker.chmod(0)
+
+
+def _directory(marker):
+    marker.mkdir()
+
+
+@pytest.mark.parametrize("make_marker", [_dangling_symlink, _mode_000_file, _directory],
+                         ids=["dangling-symlink", "mode-000-file", "directory"])
+def test_unreadable_marker_block_message_names_a_remedy_the_owner_runs(fresh, make_marker):
+    import shlex
+
+    marker = fresh / ".git" / "autopilot-run"
+    make_marker(marker)
+    try:
+        first = hook(fresh)
+        assert first.returncode == 2, first.stderr
+        lines = [ln for ln in first.stderr.splitlines() if ln.strip()]
+        assert lines, "the block message is empty"
+        remedy = shlex.split(lines[-1])
+        assert hook(fresh).returncode == 2, "the guard cleared an unreadable marker by itself"
+        try:
+            done = subprocess.run(remedy, cwd=fresh, text=True, capture_output=True)
+        except OSError as e:
+            pytest.fail(f"the last stderr line is not a runnable command: {lines[-1]!r} ({e})")
+        assert done.returncode == 0, (remedy, done.stderr)
+        assert hook(fresh).returncode == 0, "the printed remedy did not clear the marker"
+    finally:
+        if marker.exists() and not marker.is_symlink() and marker.is_file():
+            marker.chmod(0o644)
+
+
+@pytest.mark.parametrize("marker_survived", [True, False], ids=["marker-and-stray-temp", "stray-temp-only"])
+def test_on_with_the_same_id_after_a_crashed_on_stays_idempotent(fresh, marker_survived):
+    # A killed `on r1` leaves its temp file; a kill after the link also leaves the complete marker.
+    git_dir = fresh / ".git"
+    (git_dir / "autopilot-run.AbC123").write_text("r1\t2026-12-03T10:00:00Z\n")
+    if marker_survived:
+        (git_dir / "autopilot-run").write_text("r1\t2026-12-03T10:00:00Z\n")
+    else:
+        assert hook(fresh).returncode == 0, "a stray temp file alone must not arm the guard"
+    assert guard("on", "r1", cwd=fresh).returncode == 0
+    assert hook(fresh).returncode == 2
+    assert guard("on", "r1", cwd=fresh).returncode == 0
+    assert hook(fresh).returncode == 2
+    other = guard("on", "r2", cwd=fresh)
+    assert other.returncode == 1 and "r1" in other.stdout + other.stderr, other
+    assert hook(fresh).returncode == 2
+
+
+# --- on when `ln` cannot create the marker ------------------------------------------
+
+def _env_with_ln_shim(tmp_path, body):
+    """An env whose PATH starts with a directory holding an `ln` that runs `body` (shell text) and fails."""
+    shims = tmp_path / "shims"
+    shims.mkdir(exist_ok=True)
+    ln = shims / "ln"
+    ln.write_text(f"#!/bin/sh\n{body}\nexit 1\n")
+    ln.chmod(0o755)
+    # The ceiling stops git finding an enclosing repo above the throwaway one, where `on` would arm the real guard.
+    return {**os.environ, "PATH": f"{shims}{os.pathsep}{os.environ['PATH']}",
+            "GIT_CEILING_DIRECTORIES": str(tmp_path.parent)}
+
+
+def _run_on(script, run_id, cwd, env):
+    return subprocess.run(["bash", str(script), "on", run_id], cwd=cwd, text=True, capture_output=True, env=env)
+
+
+def test_on_that_cannot_create_the_marker_exits_1_and_says_the_guard_is_not_on(fresh, tmp_path):
+    env = _env_with_ln_shim(tmp_path, ":")
+    r = _run_on(GUARD, "r1", fresh, env)
+    marker = fresh / ".git" / "autopilot-run"
+    assert r.returncode == 1, r
+    assert r.stderr.strip(), "on failed without telling the caller"
+    assert str(marker.resolve()) in r.stderr or ".git/autopilot-run" in r.stderr, r.stderr
+    assert "not on" in r.stderr.lower(), r.stderr
+    assert not marker.exists() and not marker.is_symlink()
+    assert list((fresh / ".git").glob("autopilot-run.*")) == [], "on left its temp file behind"
+
+
+def test_the_race_loser_reports_the_winner_when_started_by_bare_script_name(fresh, tmp_path):
+    # The copy lives inside the throwaway repo so git finds it from cwd; PATH has the shim dir, not the script dir.
+    marker = fresh / ".git" / "autopilot-run"
+    env = _env_with_ln_shim(tmp_path, f"printf 'other-run\\t2026-01-01T00:00:00Z\\n' > '{marker}'")
+    bindir = fresh / "bin"
+    bindir.mkdir()
+    shutil.copy(GUARD, bindir / "run-guard.sh")
+    r = subprocess.run(["bash", "run-guard.sh", "on", "r2"], cwd=bindir, text=True, capture_output=True, env=env)
+    assert r.returncode == 1, r
+    assert "other-run" in r.stdout + r.stderr, r
+    assert "other-run" in guard("status", cwd=fresh).stdout
+
+
+def test_a_race_lost_to_the_same_run_id_still_succeeds(fresh, tmp_path):
+    marker = fresh / ".git" / "autopilot-run"
+    env = _env_with_ln_shim(tmp_path, f"printf 'r1\\t2026-01-01T00:00:00Z\\n' > '{marker}'")
+    r = _run_on(GUARD, "r1", fresh, env)
+    assert r.returncode == 0, r
+    assert hook(fresh).returncode == 2
+    assert list((fresh / ".git").glob("autopilot-run.*")) == [], "on left its temp file behind"

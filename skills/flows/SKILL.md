@@ -60,4 +60,4 @@ Ask only what blocks the map itself, such as who the actors are or what a job's 
 - **UX:** storyboard and prototype whole flows, not single screens.
 - **`to-spec`:** link `docs/flows.md` and group the user stories by flow step.
 - **`to-tickets`:** slice 1 is the first tracer bullet.
-- **Proof:** each flow's main path and its error branches are end-to-end checks, in the `verify-*` map or a `/qa` run.
+- **Proof:** each flow's main path and its error branches are end-to-end checks, in the verify skill or a `/qa` run.

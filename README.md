@@ -80,7 +80,7 @@ flowchart TD
   arbiter -->|scrap| replan["Back to plan's Architecture"]
 ```
 
-**Unattended: launch and run.** Launch is short and attended. The run is the long unattended loop, and it ends when `bin/acceptance` says DONE, not when the tickets run out. ([details](docs/how-it-works.md#unattended-launch-and-run))
+**Unattended: launch and run.** Launch is short and attended. The run is the long unattended loop, and it ends when `bin/acceptance` says DONE (with no charter, when every named spec is merged), not when the tickets run out. ([details](docs/how-it-works.md#unattended-launch-and-run))
 
 ```mermaid
 sequenceDiagram
@@ -156,23 +156,23 @@ Outside the flow: `/qa-only` and `/qa` test the running app by hand, and `/pstac
 | Command | Attended? | What it does |
 |---|---|---|
 | `help [question]` | yes | Names the command or pack skill that fits, like Pocock's `ask-matt`. |
-| `setup [repo]` | yes, once per repo | Installs missing required packs once per machine, after one approval. It offers pstack as optional and configures its model roles when installed. Then it runs `setup-matt-pocock-skills`, writes autopilot's `## Skill routing` block, and opens a draft PR. When setup is given `--prove`, it runs `/autopilot verify` on the setup branch before opening the PR. |
+| `setup [repo]` | yes, once per repo | Installs missing required packs once per machine, after one approval. It offers pstack as optional and configures its model roles when installed. Then it runs `setup-matt-pocock-skills`, writes autopilot's `## Skill routing` block, and opens a draft PR. When setup is given `--prove`, it runs `/autopilot verify` (needs pstack) on the setup branch before opening the PR. |
 | `architecture [direction]` | yes | Pocock `improve-codebase-architecture` explores the code and writes its HTML report. Then the findings are filed: one parent issue plus one `needs-triage` sub-issue per candidate, with `Blocked by:` order and diagrams, for `triage` to pick up later. |
 | `triage [repo]` | yes | Pocock `triage` labels each issue. The `ready-for-agent` ones get grouped by dependency, never by theme: a standalone issue builds alone, issues that share files or need an order go through `to-spec` and `to-tickets` so the spec's edges carry the order, and big ones go to `plan`. Separate groups are independent, and you see each group's waves before you approve. `build` never takes raw issues. |
 | `plan [repo]` | yes (or `--auto-grill`) | `grill-with-docs` → UX (`/plan-design-review`, `/design-consultation`, `/design-shotgun` or `prototype`) → `codebase-design` + pstack red flags → `/plan-eng-review` → `to-spec` → `to-tickets`. |
 | `build [repo]` | no | Setup check → call `/autopilot verify` first when build is given `--prove` (needs pstack) → ticket-graph check → `implement-spec` → `/design-review` (UI) → Prove (**off by default**; `--prove` adds `verify-<app>` + `blast-radius`) → independent `claude -p` review → `/cso` when Heavy or risky (findings park the PR) → arbiter → merge gate → report. |
-| `verify [repo]` | yes | Creates the repo's verify skill if it is missing and refreshes it if stale. When called directly, it refreshes existing skills regardless of age. `build` calls it with `--prove`. |
-| `harden` | yes | Runs `reflect` and `correct` to propose types, lint rules, or tests for repeat mistakes. |
+| `verify [repo]` | yes | Creates the repo's verify skill if it is missing and refreshes it if stale. When called directly, it refreshes existing skills regardless of age. `build` calls it with `--prove`. Needs pstack. |
+| `harden` | yes | Runs `reflect` and `correct` to propose types, lint rules, or tests for repeat mistakes. Needs pstack. |
 | `routes [show \| set \| reset]` | yes | Shows or changes which harness and model runs each role, for this run, this repo or this machine. |
 | `charter` | yes | Writes `docs/agents/charter.md` and `docs/agents/acceptance.json` from your goals, dry-runs the checks and creates the parent issue: the standard an unattended run decides against. |
 | `launch [repo]` | yes, short | Preflight → Brief → Confirm → Start. Starts an unattended `run`: prints the `/goal` line on Claude Code, and opens the run thread itself under T3. |
-| `run` | no | The loop `launch` starts. It plans and builds from the charter until `bin/acceptance` says DONE or the turn bound is reached. |
+| `run` | no | The loop `launch` starts. It plans and builds from the charter until `bin/acceptance` says DONE (with no charter, until every named spec is merged) or the turn bound is reached. |
 
 Options for the commands above
 
 - `--auto-grill` (plan) has the agent draft each decision's recommended answer for arbiter signoff. A new architecture seam still goes to the owner. See **Decide** in [`/autopilot plan`](skills/autopilot/SKILL.md#autopilot-plan).
 - `--auto` (plan): run planning unattended against the charter. Requires `docs/agents/charter.md`.
-- `--prove`: turn on Prove (the verify-skill check, `verify-<app>` and `blast-radius`). It is off by default because it costs a lot of tokens.
+- `--prove`: turn on Prove (the verify-skill check, `verify-<app>` and `blast-radius`). It is off by default because it costs a lot of tokens, and it needs pstack.
 - `--builder <model>` sets a run override of the builder route (see `/autopilot routes`).
 - `--judge <model>` sets a run override of the judge routes (see `/autopilot routes`).
 

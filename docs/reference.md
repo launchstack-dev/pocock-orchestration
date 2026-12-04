@@ -16,10 +16,10 @@ In Claude Code the command is `/autopilot <command>`. In Codex it is `$autopilot
 | `charter` | attended | Writes `docs/agents/charter.md` and `docs/agents/acceptance.json`, dry-runs the checks, creates the parent issue, and opens the PR you merge. |
 | `plan [repo]` | attended by default | flows → `grill-with-docs` → UX → `codebase-design` → `/plan-eng-review` → `to-spec` → `to-tickets`. |
 | `build [repo]` | unattended | Builds ready tickets, reviews them, and merges through the merge gate. |
-| `verify [repo]` | attended | Creates or refreshes the repo's `verify-<app>` skill. It is used only with `--prove`. |
-| `harden` | attended | Runs `/pstack:reflect`, then `/pstack:correct`, which turns repeat mistakes into types, lint rules or tests. |
+| `verify [repo]` | attended | Creates or refreshes the repo's `verify-<app>` skill. It is used only with `--prove`. Needs pstack. |
+| `harden` | attended | Runs `/pstack:reflect`, then `/pstack:correct`, which turns repeat mistakes into types, lint rules or tests. Needs pstack. |
 | `launch [repo]` | attended, short | Preflight → Brief → Confirm → Start. It starts an unattended `run`, running `charter` first when there is no charter. |
-| `run` | unattended | The long loop that `launch` starts: plan and build from the charter until `bin/acceptance` says DONE or the turn bound is reached. You don't type it yourself. |
+| `run` | unattended | The long loop that `launch` starts: plan and build from the charter until `bin/acceptance` says DONE (with no charter, until every named spec is merged) or the turn bound is reached. You don't type it yourself. |
 
 The `flows` skill (`skills/flows/`) is also available on its own: it maps the user flows a feature serves before planning.
 
@@ -115,7 +115,7 @@ It runs every check in a fresh worktree of `<ref>` and prints a table. The last 
 |---|---|
 | 0 | `verdict: DONE`: every command check passed. |
 | 1 | `verdict: NOT DONE`: it names the red ids. |
-| 2 | The list is missing or invalid, or setup failed. Checks did not run. |
+| 2 | The list is missing or invalid, the worktree could not be made, setup failed, or the run was interrupted. The verdict line says which. There is no result for the checks. |
 
 ### `run-guard.sh`
 
@@ -127,7 +127,7 @@ run-guard.sh on <run id>               # arm it (the run's first turn does this)
 run-guard.sh off <run id>              # disarm it (the run's stop does this)
 ```
 
-`status` prints the categories it blocks; the script is the only list. A blocked command prints the exact `off` command that clears it. Only you run that command. The run never turns its own guard off to get past a block.
+`status` prints the categories it blocks; the script is the only list. A blocked command prints the exact `off` command that clears it, or an `rm -r` of the marker when the guard can't read it. Only you run that command. The run never turns its own guard off to get past a block.
 
 ## Labels and weights
 

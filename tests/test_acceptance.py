@@ -4,6 +4,8 @@ import ast
 import json
 import os
 import re
+import shlex
+import signal
 import subprocess
 import sys
 import time
@@ -199,7 +201,7 @@ def test_errors_exit_2_with_a_reason(repo, case):
 
 def test_script_is_small_executable_and_stdlib_only():
     text = SCRIPT.read_text()
-    assert len(text.splitlines()) <= 70
+    assert len(text.splitlines()) <= 80
     assert text.startswith("#!/usr/bin/env python3")
     assert os.access(SCRIPT, os.X_OK)
     mods = set()
@@ -325,3 +327,78 @@ def test_a_falsy_check_entry_is_an_error_not_a_crash(repo, entry):
     r = accept(repo)
     assert r.returncode == 2 and ERROR.search(last(r)), r.stdout + r.stderr
 
+
+
+def test_a_check_that_floods_its_output_is_cut_off_and_its_tail_is_shown(repo):
+    # Spec 02: output is bounded with RLIMIT_FSIZE (1 GiB) and a tail read of the last ~64 KB. The flood is
+    # sparse (lseek a MiB at a time into the runner's output file) so it is fast and writes no real data;
+    # it stops by itself at 1.5 GiB, so a runner with no limit reads it as green rather than running away.
+    flood = ("import os; os.write(1, b'FIRST\\n')\n"
+             "for n in range(1, 1537):\n"
+             "    os.lseek(1, n << 20, 0); os.write(1, ''.join(f'line {n}.{k}\\n' for k in range(200)).encode())\n")
+    commit_list(repo, [chk("flood", "python3 -c " + shlex.quote(flood))])
+    r = accept(repo)
+    assert r.returncode == 1 and NOT_DONE.fullmatch(last(r)), r.stdout[-500:] + r.stderr
+    assert "line 1023.199" in r.stdout, "the tail just before the cut-off is shown"
+    assert "FIRST" not in r.stdout and "line 1024." not in r.stdout
+    assert worktrees(repo) == []
+
+
+def test_a_second_signal_during_the_grace_period_still_kills_the_check(repo, tmp_path):
+    # Spec 02 / review-debt 26 (cso b2f857f3): a second signal while the runner waits out its 5 s grace
+    # period must not skip the SIGKILL. The check and its sleep ignore TERM, so only SIGKILL ends them.
+    pidfile = tmp_path / "pid"
+    commit_list(repo, [chk("stubborn", f"trap '' TERM; sleep 30 & echo $$ $! > {pidfile}; wait")])
+    proc = subprocess.Popen([str(SCRIPT), "HEAD"], cwd=repo, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    pids = []
+    try:
+        deadline = time.monotonic() + 10
+        while not (pidfile.exists() and len(pidfile.read_text().split()) == 2) and time.monotonic() < deadline:
+            time.sleep(0.1)
+        pids = [int(p) for p in pidfile.read_text().split()]
+        proc.send_signal(signal.SIGTERM)
+        time.sleep(1)
+        proc.send_signal(signal.SIGTERM)
+        proc.communicate(timeout=4)
+        assert all(gone(p) for p in pids), "a TERM-ignoring check survived the second signal"
+    finally:
+        for p in pids:
+            if not gone(p, 0):
+                os.kill(p, 9)
+        if proc.poll() is None:
+            proc.kill()
+            proc.communicate()
+
+
+def test_a_failed_worktree_add_leaves_nothing_behind_and_says_so(repo):
+    # Spec 02 / review-debt 26 (cso 23be232c): a failed `git worktree add` left the empty mkdtemp directory
+    # and a misleading "Kept" message. A file where git wants its worktrees/ directory makes the add fail.
+    commit_list(repo, [chk("a", "true")])
+    (repo / ".git/worktrees").write_text("not a directory\n")
+    r = accept(repo)
+    left = list((repo / ".claude/worktrees").glob("acceptance-*"))
+    assert left == [], f"the failed add left {left}"
+    assert "Kept" not in r.stdout + r.stderr, r.stderr
+    assert r.returncode == 2 and ERROR.search(last(r)) and "worktree add" in last(r), r.stdout + r.stderr
+
+
+def test_the_checkout_lands_in_the_submodules_own_worktrees_dir(repo, tmp_path):
+    # Spec 02 / review-debt 26 (cso e74376d1): from a submodule the checkout root landed under .git/modules/.
+    commit_list(repo, [chk("where", "pwd -P; exit 1")])
+    outer = tmp_path / "outer"
+    outer.mkdir()
+    git(outer, "init", "-q")
+    git(outer, "config", "user.email", "t@example.com")
+    git(outer, "config", "user.name", "t")
+    (outer / "g.txt").write_text("outer\n")
+    git(outer, "add", "-A")
+    git(outer, "commit", "-qm", "outer")
+    git(outer, "-c", "protocol.file.allow=always", "submodule", "add", "-q", str(repo), "sub")
+    git(outer, "commit", "-qm", "add sub")
+    sub = outer / "sub"
+    r = accept(sub)
+    m = re.search(r"--- where \(exit 1, last 20 lines\)\n(\S+)", r.stdout)
+    assert m, r.stdout + r.stderr
+    checkout = Path(m.group(1))
+    assert ".git/modules" not in str(checkout), checkout
+    assert checkout.parent == (sub / ".claude/worktrees").resolve() and checkout.name.startswith("acceptance-"), checkout

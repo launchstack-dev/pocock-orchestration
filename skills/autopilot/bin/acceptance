@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-import json, os, signal, subprocess, sys, tempfile, time
+import json, os, resource, signal, subprocess, sys, tempfile, time
 from collections import deque
 from pathlib import Path
 LIST = "docs/agents/acceptance.json"
+CAP = 1 << 30  # shortcut: RLIMIT_FSIZE also caps any file a check or setup writes, so raise it if a build writes one bigger than 1 GiB.
+TAIL = 1 << 16
 def git(*args):
     return subprocess.check_output(["git", *args], stderr=subprocess.PIPE, text=True).rstrip("\n")
 def signal_group(pid, sig):  # False once the group is gone (macOS answers EPERM when only zombies remain).
@@ -10,15 +12,17 @@ def signal_group(pid, sig):  # False once the group is gone (macOS answers EPERM
     except (ProcessLookupError, PermissionError): return False
 def stop(child):  # TERM the check's group, then KILL whatever is left after 5 s; poll() reaps the leader.
     signal_group(child.pid, signal.SIGTERM)
-    for _ in range(50):
-        if child.poll() is not None and not signal_group(child.pid, 0): return
-        time.sleep(0.1)
+    try:
+        for _ in range(50):
+            if child.poll() is not None and not signal_group(child.pid, 0): return
+            time.sleep(0.1)
+    except KeyboardInterrupt: signal_group(child.pid, signal.SIGKILL); raise  # A second signal ends in KILL too.
     signal_group(child.pid, signal.SIGKILL)
 def run(label, command, checkout, timeout=600):
     start = time.monotonic()
-    with tempfile.TemporaryFile(mode="w+", encoding="utf-8", errors="replace") as output:
-        child = subprocess.Popen(["bash", "-o", "pipefail", "-c", command], cwd=checkout, stdin=subprocess.DEVNULL,
-                                 stdout=output, stderr=subprocess.STDOUT, start_new_session=True, env={"CI": "true", **os.environ})
+    with tempfile.TemporaryFile() as output:
+        child = subprocess.Popen(["bash", "-o", "pipefail", "-c", command], cwd=checkout, stdin=subprocess.DEVNULL, stdout=output, stderr=subprocess.STDOUT,
+                                 start_new_session=True, env={"CI": "true", **os.environ}, preexec_fn=lambda: resource.setrlimit(resource.RLIMIT_FSIZE, (CAP, CAP)))
         try:
             result = "FAIL" if (code := child.wait(timeout)) else "pass"
         except subprocess.TimeoutExpired:
@@ -26,8 +30,8 @@ def run(label, command, checkout, timeout=600):
         finally:
             stop(child); child.wait()
         if code:
-            output.seek(0)
-            print(f"--- {label} (exit {code}, last 20 lines)\n" + "".join(deque(output, maxlen=20)).rstrip("\n"))
+            output.seek(max(0, output.seek(0, 2) - TAIL))  # shortcut: the first line shown may start mid-line.
+            print(f"--- {label} (exit {code}, last 20 lines)\n" + b"".join(deque(output, maxlen=20)).decode(errors="replace").rstrip("\n"))
         return code, result, round(time.monotonic() - start)
 def valid(check):
     return (isinstance(check, dict) and all(isinstance(check.get(k), str) for k in ("id", "measure", "check")) and check["id"].split() == [check["id"]]
@@ -40,13 +44,15 @@ def main(ref):
     if bad := [c for c in checks if not valid(c)]: raise ValueError(f"invalid check {json.dumps(bad[0])[:80]}: needs string id (no spaces), measure and check, and a timeout in (0, 86400]")
     work = [c for c in checks if c["check"] != "owner"]
     if not work or len({c["id"] for c in checks}) != len(checks): raise ValueError("acceptance list needs unique ids and at least one runnable check")
-    root = Path(git("rev-parse", "--path-format=absolute", "--git-common-dir")).parent / ".claude/worktrees"
+    common = Path(git("rev-parse", "--path-format=absolute", "--git-common-dir"))  # A submodule's git dir is .git/modules/<name>, so use its own top.
+    root = (common.parent if common.name == ".git" else Path(git("rev-parse", "--show-toplevel"))) / ".claude/worktrees"
     root.mkdir(parents=True, exist_ok=True)
     last_edit = git("log", "-1", '--format=%h "%s"', sha, "--", f":(top){LIST}")
     print(f"acceptance {sha[:12]} ({ref})\nlist: {LIST} @ {last_edit}")
     checkout = tempfile.mkdtemp(prefix="acceptance-", dir=root)
+    try: git("worktree", "add", "--detach", checkout, sha)
+    except subprocess.CalledProcessError as error: os.rmdir(checkout); raise ValueError(f"git worktree add failed, nothing kept: {error.stderr.strip()}")
     try:
-        git("worktree", "add", "--detach", checkout, sha)
         if (setup := data.get("setup")) and (status := run("setup", setup, checkout))[0]:
             raise ValueError(f"setup {status[1]} (exit {status[0]}), checks not run")
         rows = [(c["id"], *run(c["id"], c["check"], checkout, c.get("timeout", 600))) for c in work]

@@ -122,6 +122,28 @@ def test_allows_finding_097275be_near_misses(cmd, repo):
     assert run(cmd, repo) == 0, cmd
 
 
+# finding 2c90b703bf6b82fe8239122753fcc78f
+@pytest.mark.parametrize("cmd, category", [
+    ("git --git-dir /x push -f", "force-push"),
+    ("git --git-dir /x --work-tree /y push origin main", "push-to-main"),
+    ("git --namespace ns push --force origin feat", "force-push"),
+    ("git --git-dir=/x push -f", "force-push"),
+])
+def test_blocks_finding_2c90b703_global_option_with_separate_value(cmd, category, repo):
+    code, err = run(cmd, repo, err=True)
+    assert code == 2, (cmd, err)
+    assert f"[{category}]" in err, err
+
+
+@pytest.mark.parametrize("cmd", [
+    "git --git-dir /x status",
+    "git --git-dir /x push -u origin feat",
+    "git --work-tree /y log main..HEAD",
+])
+def test_allows_finding_2c90b703_near_misses(cmd, repo):
+    assert run(cmd, repo) == 0, cmd
+
+
 def test_off_when_no_run_is_active(repo):
     assert run("void deploy", repo, on=False) == 0
 

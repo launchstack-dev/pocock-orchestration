@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # PreToolUse hook (Bash): hard stops while an unattended `/autopilot run` is active.
 # Each pair contains a category name and its extended regex.
-# `git` plus global options (-C <dir>, -c <k=v>, --flag) before `push`.
-push='git([[:space:]]+-[Cc][[:space:]]+[^[:space:]]+|[[:space:]]+--?[[:alnum:]-]+(=[^[:space:]]*)?)*[[:space:]]+push'
+# `git` plus global options (-C <dir>, -c <k=v>, --git-dir <dir> and the other value-taking long options, --flag) before `push`.
+push='git([[:space:]]+-[Cc][[:space:]]+[^[:space:]]+|[[:space:]]+--(git-dir|work-tree|namespace|super-prefix|config-env)[[:space:]]+[^[:space:]]+|[[:space:]]+--?[[:alnum:]-]+(=[^[:space:]]*)?)*[[:space:]]+push'
 stops=(
   deploy '(void|wrangler|cf)[[:space:]]+((pages|versions|triggers)[[:space:]]+)?deploy|(bun|npm|pnpm|yarn)[[:space:]]+(run[[:space:]]+)?deploy|deploy\.sh' # production deploys and deploy scripts
   remote-data '(wrangler|void)[[:space:]]+([^|;&]*[[:space:]])?--remote([^[:alnum:]_-]|$)|migrat[^|;&]*(--remote|--prod|production)' # remote data commands and production migrations

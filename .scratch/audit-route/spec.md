@@ -1,6 +1,6 @@
 # Spec: `/autopilot audit`, a ponytail audit on one or two models
 
-**Status:** ready-for-agent (the whole spec waits on owner decision D1; ticket 04 also waits on D2)
+**Status:** ready-for-agent (D1 and D2 settled 2026-12-03). Build after `.scratch/post-review-fixes/spec.md` merges: both edit `SKILL.md` and `tests/test_skills.py`.
 
 Source: candidate 7 (`audit-route`), added after the six architecture candidates and
 planned 2026-12-03 at HEAD `e38126d` with `/autopilot plan --auto-grill` (Pocock and
@@ -32,7 +32,7 @@ Autopilot has no place for this:
 ## Solution
 
 A new attended command, **`/autopilot audit [scope] [--with <model>]`**
-(pending owner, D1):
+(settled, D1):
 
 - **Scope picks the skill.**
   - No scope, or an existing path: `ponytail-audit` of the whole repo or that path.
@@ -435,3 +435,8 @@ Reply 👍 to accept, or write your answer.
 ## Owner decisions (2026-12-03)
 
 The owner accepted every recommended answer on this spec's decision list. Items marked `(pending owner)` are settled as recommended.
+
+## Comments
+
+- 2026-12-03: Settled D1: 👍, add `/autopilot audit [scope] [--with <model>]`, named `audit`.
+- 2026-12-03: Settled D2: 👍, the two-model audit becomes one of autopilot's own rules.

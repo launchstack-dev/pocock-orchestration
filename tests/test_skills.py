@@ -3214,6 +3214,11 @@ def test_live_sizing_a_subagent_returns_the_decisions_it_cites_and_does_not_reco
             "A subagent returns the decisions it cites in its result and does not re-count.")
 
 
+def test_live_sizing_in_a_run_the_lead_recounts_around_each_unit_and_the_build_brief_names_the_tickets_that_wait() -> None:
+    _pinned(_live_sizing_sentences(), "Ask's Live sizing paragraph", _has("In a run the lead re-counts"), "containing 'In a run the lead re-counts'",
+            "In a run the lead re-counts when a unit returns tickets or decisions and before it delegates a build, and each build brief names the tickets that wait on a re-size, which that build does not start.")
+
+
 def test_live_sizing_a_decision_is_sized_again_once_for_each_dependents_count_of_the_large_row_it_reaches() -> None:
     _pinned(_live_sizing_sentences(), "Ask's Live sizing paragraph", _has("is sized again once for each"), "containing 'is sized again once for each'",
             "A recorded decision is sized again once for each dependents count of the Large row that its dependents reach, however many re-counts follow.")

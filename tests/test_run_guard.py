@@ -216,6 +216,101 @@ def test_allows_item_5c_near_misses(cmd, repo):
     assert run(cmd, repo) == 0, cmd
 
 
+# R1-1
+@pytest.mark.parametrize("cmd", [
+    "git commit -m 'feat: make deploy safer'",
+    'git commit -m "make sure the deploy script is idempotent"',
+    'git commit -m "docs: make the deploy docs clearer"',
+    'gh pr create --draft --body "We should make it easy to deploy"',
+    "echo make sure to deploy later",
+    'echo "make it so, deploy later"',
+    "make deploy-check",
+    "make deployment-diagram",
+    "make lint\nmake deploy-docs-preview-links",
+    "grep -rn make deploy/",
+    "make -C deploy test",
+    "make -f deploy.mk test",
+    "cmake deploy",
+])
+def test_allows_r1_1_make_deploy_prose_and_near_misses(cmd, repo):
+    assert run(cmd, repo) == 0, cmd
+
+
+@pytest.mark.parametrize("cmd", [
+    "make deploy",
+    "make deploy ENV=prod",
+    "cd app && make deploy",
+    "make -j4 deploy",
+    "make -j 4 deploy",
+    "make -C app deploy",
+    "make -f Makefile.prod deploy",
+    "make --directory app deploy",
+    "make -n deploy",
+    "make deploy staging",
+    "sudo make deploy",
+    "/usr/bin/make deploy",
+    "bash -c 'make deploy'",
+    "make deploy;echo done",
+])
+def test_blocks_r1_1_make_deploy_forms(cmd, repo):
+    code, err = run(cmd, repo, err=True)
+    assert code == 2, (cmd, err)
+    assert "[deploy]" in err, err
+
+
+# R1-2
+@pytest.mark.parametrize("cmd", [
+    "wrangler pages deployment list",
+    "wrangler pages deployment tail",
+    "wrangler pages deployment list --project-name site",
+])
+def test_allows_r1_2_wrangler_pages_deployment_reads(cmd, repo):
+    assert run(cmd, repo) == 0, cmd
+
+
+@pytest.mark.parametrize("cmd", [
+    "wrangler pages deploy dist --project-name site",
+    "wrangler versions deploy",
+    "wrangler triggers deploy",
+    "wrangler pages deploy",
+    "cf pages deploy dist",
+    "void versions deploy --yes",
+])
+def test_blocks_r1_2_subcommand_deploys_keep_blocking(cmd, repo):
+    code, err = run(cmd, repo, err=True)
+    assert code == 2, (cmd, err)
+    assert "[deploy]" in err, err
+
+
+# R1-3
+@pytest.mark.parametrize("cmd, category", [
+    ("git --attr-source HEAD push -f", "force-push"),
+    ("git --attr-source HEAD push origin main", "push-to-main"),
+    ("git --config-env user.name=NAME push -f", "force-push"),
+    ("git --super-prefix sub/ push -f", "force-push"),
+    ("git --shallow-file /x push -f", "force-push"),
+    ("git -c user.name=x push -f", "force-push"),
+    ("git -C app push -f", "force-push"),
+    ("git --work-tree /y push -f", "force-push"),
+    ("git --namespace ns push -f", "force-push"),
+    ("git --git-dir /x --attr-source HEAD -c a.b=c push --force origin feat", "force-push"),
+])
+def test_blocks_r1_3_each_global_option_with_separate_value(cmd, category, repo):
+    code, err = run(cmd, repo, err=True)
+    assert code == 2, (cmd, err)
+    assert f"[{category}]" in err, err
+
+
+@pytest.mark.parametrize("cmd", [
+    "git --attr-source HEAD status",
+    "git --attr-source HEAD push -u origin feat",
+    "git --config-env user.name=NAME log main..HEAD",
+    "git --exec-path=/x status",
+])
+def test_allows_r1_3_near_misses(cmd, repo):
+    assert run(cmd, repo) == 0, cmd
+
+
 def test_off_when_no_run_is_active(repo):
     assert run("void deploy", repo, on=False) == 0
 

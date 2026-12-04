@@ -1,10 +1,14 @@
 #!/usr/bin/env bash
 # PreToolUse hook (Bash): hard stops while an unattended `/autopilot run` is active.
 # Each pair contains a category name and its extended regex.
-# `git` plus global options (-C <dir>, -c <k=v>, --git-dir <dir> and the other value-taking long options, --flag) before `push`.
-push='git([[:space:]]+-[Cc][[:space:]]+[^[:space:]]+|[[:space:]]+--(git-dir|work-tree|namespace|super-prefix|config-env)[[:space:]]+[^[:space:]]+|[[:space:]]+--?[[:alnum:]-]+(=[^[:space:]]*)?)*[[:space:]]+push'
+# `git` plus its global options before `push`.
+push='git([[:space:]]+-[Cc][[:space:]]+[^[:space:]]+|[[:space:]]+--(git-dir|work-tree|namespace|super-prefix|config-env|attr-source|shallow-file)[[:space:]]+[^[:space:]]+|[[:space:]]+--?[[:alnum:]-]+(=[^[:space:]]*)?)*[[:space:]]+push'
+# `make` options, then `deploy` as a target. Value-taking options are matched whole so `make -C deploy test` is not a deploy.
+make_opts='make([[:space:]]+(-[CfIoWE][[:space:]]*[^[:space:]]+|-[jl]([[:space:]]*[0-9]+)?|-[^[:space:]CfIoWEjl-][^[:space:]]*|--(directory|file|makefile|include-dir|old-file|assume-old|what-if|new-file|assume-new|eval)[=[:space:]][^[:space:]]+|--[[:alnum:]-]+(=[^[:space:]]*)?|[[:alpha:]_][[:alnum:]_]*=[^[:space:]]*))*[[:space:]]+deploy'
+# At the start of a command any target counts; elsewhere (`sudo make`, `bash -c '...'`) only an end, a quote or an option, so prose like "make deploy safer" passes.
+make_deploy='(^|[;&|({`])[[:space:]]*'"$make_opts"'([[:space:]]|$|[;&|)])|(^|[^[:alnum:]_.-])'"$make_opts"'([[:space:]]*($|[;&|)`'"'\"#"'])|[[:space:]]+(-|[[:alpha:]_][[:alnum:]_]*=))'
 stops=(
-  deploy '(void|wrangler|cf)[[:space:]]+((pages|versions|triggers)[[:space:]]+)?deploy|(bun|npm|pnpm|yarn)[[:space:]]+(run[[:space:]]+)?deploy|make[[:space:]]+([^|;&]*[[:space:]])?deploy|deploy\.sh' # production deploys and deploy scripts
+  deploy '(void|wrangler|cf)[[:space:]]+(deploy|(pages|versions|triggers)[[:space:]]+deploy([^[:alnum:]_-]|$))|(bun|npm|pnpm|yarn)[[:space:]]+(run[[:space:]]+)?deploy|deploy\.sh|'"$make_deploy" # production deploys and deploy scripts
   remote-data '(wrangler|void)[[:space:]]+([^|;&]*[[:space:]])?--remote([^[:alnum:]_-]|$)|migrat[^|;&]*(--remote|--prod|production)' # remote data commands and production migrations
   secrets '(void|wrangler)[[:space:]]+secret[[:space:]]+(put|delete)|infisical[[:space:]]+secrets' # secrets operations
   live-money 'stripe-live|stripe[^|;&]*--live' # live Stripe operations
@@ -109,7 +113,7 @@ block() {
 }
 [[ -n $clear ]] || block guard "Cannot read the run marker. Command: $cmd"
 [[ $parsed == true ]] || block guard 'Cannot parse the hook payload.'
-joined=${cmd//\\$'\n'/ }  # grep matches line by line; a backslash-newline continues a command, so join first
+joined=${cmd//\\$'\n'/ }
 for ((i = 0; i < ${#stops[@]}; i += 2)); do
   if printf '%s' "$joined" | grep -Eq -- "${stops[i+1]}"; then block "${stops[i]}" "Command: $cmd"; fi
 done

@@ -115,7 +115,7 @@ It runs every check in a fresh worktree of `<ref>` and prints a table. The last 
 |---|---|
 | 0 | `verdict: DONE`: every command check passed. |
 | 1 | `verdict: NOT DONE`: it names the red ids. |
-| 2 | The list is missing or invalid, or setup failed. Checks did not run. |
+| 2 | The list is missing or invalid, the worktree could not be made, setup failed, or the run was interrupted. The verdict line says which. There is no result for the checks. |
 
 ### `run-guard.sh`
 

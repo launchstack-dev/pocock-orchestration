@@ -1925,3 +1925,59 @@ def test_routing_block_sends_security_to_security_review_in_skill_md_and_claude_
     for name, block in blocks.items():
         proof = next((x for x in block.splitlines() if x.startswith("- Proof →")), "")
         assert "security → /security-review" in proof, f"{name} routing block's Proof line must send security to /security-review: {proof!r}"
+
+
+# security-review 02 (review-debt 29 item 1): a rule change returns its restatement list.
+def test_claude_rule_change_returns_its_restatement_list() -> None:
+    working = CLAUDE.read_text().partition("## Working in this repo\n")[2].split("\n## ", 1)[0]
+    bullet = next((b.lower() for b in re.split(r"(?m)^- ", working) if "changes a rule" in b.lower()), "")
+    assert bullet, "CLAUDE.md's Working in this repo needs a bullet about a ticket or fix that changes a rule"
+    for token in ("restatement list", "skills/", "readme.md", "glossary.md", "docs/", "edited or standing",
+                  "caller of any step it changes", "the lead rejects a report without the list"):
+        assert token in bullet, token
+
+
+# security-review 02 (review-debt 29 item 2): a reviewer's suggested fix is evidence, not a spec decision.
+def test_attempts_treats_a_reviewers_suggested_fix_as_evidence_not_permission() -> None:
+    attempts = roles_text().partition("**Attempts.**")[2].split("\n\n", 1)[0].lower()
+    for token in ("a reviewer's suggested fix is not a spec decision", "a fixer brief gives a reviewer's finding as evidence",
+                  "never its suggested fix as permission", "`--force`, a delete or a kill",
+                  "the lead greps the module's original spec"):
+        assert token in attempts, token
+
+
+# security-review 02 (review-debt 29 item 3): no doubt goes back to reviewers unresolved.
+def test_build_step_hands_reviewers_no_unresolved_doubt() -> None:
+    text = step_text(section("build"), "Build")
+    for token in ("no doubt goes back to reviewers unresolved", "a builder's or fixer's report",
+                  "may not hand reviewers a doubt", "each doubt gets a tdd-worker test or a one-line reason first"):
+        assert token in text, token
+
+
+# security-review 02 (review-debt 29 item 4): every exit path of a run script says why.
+def test_claude_run_script_exit_paths_say_why() -> None:
+    working = CLAUDE.read_text().partition("## Working in this repo\n")[2].split("\n## ", 1)[0]
+    bullet = next((b.lower() for b in re.split(r"(?m)^- ", working) if "nonzero exit" in b.lower()), "")
+    assert bullet, "CLAUDE.md's Working in this repo needs a bullet about nonzero exits in skills/autopilot/bin/"
+    for token in ("skills/autopilot/bin/", "every nonzero exit prints one line saying why",
+                  "no `2>/dev/null` on a command whose failure sets the exit code", "each new exit path gets a test"):
+        assert token in bullet, token
+
+
+# security-review 02 (review-debt 29 item 7): the per-PR fixer cap counts only fixers dispatched after the PR exists.
+def test_build_fixer_cap_counts_only_fixers_after_the_pr_exists() -> None:
+    line = next((x.lower() for x in section("build").splitlines() if "fixer runs per pr" in x.lower()), "")
+    assert line, "build needs the line that caps fixer runs per PR"
+    for token in ("counts only fixers dispatched after the pr exists", "tickets keep their own three-attempt cap"):
+        assert token in line, token
+
+
+# security-review 02 (review-debt 29 item 8): "adds no code" means the diff touches no source, script, config or test file.
+def test_adds_no_code_is_defined_as_touching_no_source_script_config_or_test_file() -> None:
+    lines = roles_text().lower().splitlines()
+    review = next(x for x in lines if x.startswith("**review.**"))
+    worker = next(x for x in lines if x.startswith("**tdd worker**"))
+    definition = "touches no source, script, config or test file"
+    assert definition in review
+    assert "its diff adds no code" not in review
+    assert definition in worker

@@ -1934,6 +1934,28 @@ def test_how_it_works_ask_section_says_gated_always_waits_large_waits_only_witho
     waiting = [s for s in all_sentences if re.search(r"\bwith no charter\b[^.]*\bwaits on you\b", s)]
     assert not waiting, f"with no charter the size alone decides; nothing waits on you by default: {waiting[0]}"
     assert not re.search(r"\bticket \d", body), "the Ask section must not name a ticket number"
+    assert_says(
+        ask_docs_raw(),
+        lambda s: s.startswith("A Gated decision"),
+        "A Gated decision always waits on you, with a recommendation the panel prepared.",
+        "how-it-works must say a Gated decision always waits on you, with a recommendation the panel prepared",
+    )
+
+
+def ask_docs_raw() -> str:
+    """The how-it-works Ask section with its original case (ask_docs_body lowercases)."""
+    docs = (ROOT / "docs" / "how-it-works.md").read_text()
+    heading = "### Who answers a question when you're away (Ask)"
+    assert heading in docs, f"docs/how-it-works.md must keep the section {heading}"
+    return re.split(r"\n#{2,3} ", docs.split(heading, 1)[1], maxsplit=1)[0]
+
+
+def assert_says(text: str, locator, target: str, message: str) -> None:
+    """Exactly one sentence of `text` matches `locator`, and that whole sentence is `target` (case kept)."""
+    sentences = re.split(r"(?<=[.!?])\s+", " ".join(text.split()))
+    hits = [s for s in sentences if locator(s)]
+    assert len(hits) == 1, f"{message}: expected one matching sentence, found {len(hits)}"
+    assert re.fullmatch(re.escape(target), hits[0]), f"{message}: found {hits[0]!r}"
 
 
 def ask_docs_body() -> str:
@@ -1991,6 +2013,12 @@ def test_an_empty_human_list_pins_no_topic_but_a_gated_size_still_goes_to_the_ow
     for word in ("empty", "human", "gated", "[ask](#ask)"):
         assert word in text, f"the charter's default-lines paragraph must mention: {word}"
     assert re.search(r"\bpins?\b", text), "the paragraph must say an empty `human` list pins no topic"
+    assert_says(
+        paragraph,
+        lambda s: s.startswith("An empty `human` list"),
+        "An empty `human` list pins no topic to the owner, but a Gated size still sends the question there, except under `--auto-grill` outside `plan --auto` ([Ask](#ask)).",
+        "the charter paragraph must say an empty `human` list pins no topic to the owner, a Gated size still sends the question there, except under `--auto-grill` outside `plan --auto`",
+    )
 
 
 def test_entries_that_report_no_decision_carry_size_n_a() -> None:
@@ -2991,3 +3019,111 @@ def test_adds_no_code_is_defined_as_touching_no_source_script_config_or_test_fil
     assert definition in review
     assert "its diff adds no code" not in review
     assert definition in worker
+
+
+# --- decision-sizing PR review: every sentence that says the size selects the tier carries the --auto-grill exception ---
+
+EXCEPT_AUTO_GRILL: Final = "except under `--auto-grill` outside `plan --auto`"
+
+
+def test_ask_sizing_says_the_size_selects_the_tier_except_under_auto_grill() -> None:
+    assert_says(
+        ask_section(),
+        lambda s: s.startswith("The size selects the tier"),
+        f"The size selects the tier, {EXCEPT_AUTO_GRILL} (below).",
+        "Ask must say the size selects the tier, except under `--auto-grill` outside `plan --auto` (below)",
+    )
+
+
+def test_ask_says_under_auto_grill_the_size_is_recorded_but_does_not_change_who_answers() -> None:
+    assert_says(
+        ask_section(),
+        lambda s: "does not change who answers" in s,
+        "Under `--auto-grill` outside `plan --auto`, sizing runs too and its size is recorded, but the size does not change who answers: these are its own rules.",
+        "Ask must say under `--auto-grill` outside `plan --auto` sizing runs and is recorded but does not change who answers",
+    )
+
+
+def test_glossary_ask_says_the_size_and_tier_answer_size_first_and_auto_grill_records_the_size_only() -> None:
+    assert_says(
+        glossary_entry("Ask"),
+        lambda s: s.startswith("Unattended,"),
+        "Unattended, the decision's size and the charter's Autonomy tier answer it, size first; with no charter, the size alone answers it, "
+        "and under `--auto-grill` outside `plan --auto` the size is recorded but does not change who answers.",
+        "the Ask glossary entry must say size first, no charter means size alone, and --auto-grill records the size without changing who answers",
+    )
+
+
+def test_glossary_autonomy_tier_says_the_stricter_of_pin_and_size_answers_except_under_auto_grill() -> None:
+    assert_says(
+        glossary_entry("Autonomy tier"),
+        lambda s: s.startswith("A charter line pins"),
+        f"A charter line pins its topic's tier; a decision's size selects a tier too, and the stricter of the two answers, {EXCEPT_AUTO_GRILL} (see Ask).",
+        "the Autonomy tier entry must say the stricter of the pin and the size answers, except under `--auto-grill` outside `plan --auto`",
+    )
+
+
+def test_glossary_decision_size_says_the_size_selects_the_tier_and_a_line_only_stricter_except_under_auto_grill() -> None:
+    assert_says(
+        glossary_entry("Decision size"),
+        lambda s: s.startswith("The size selects the tier"),
+        f"The size selects the tier, and a charter line can only make that tier stricter, {EXCEPT_AUTO_GRILL} (see Ask).",
+        "the Decision size entry must say the size selects the tier and a line can only make it stricter, except under `--auto-grill` outside `plan --auto`",
+    )
+
+
+def test_glossary_gate_says_no_agent_settles_a_gated_kind_except_under_auto_grill() -> None:
+    assert_says(
+        glossary_entry("Gate"),
+        lambda s: s.startswith("A named kind of decision"),
+        f"A named kind of decision no agent settles on its own ({EXCEPT_AUTO_GRILL}, see Ask): "
+        "money movement, live data, a deploy, secrets, auth, a public contract used outside the repo.",
+        "the Gate entry must say no agent settles a named kind on its own, except under `--auto-grill` outside `plan --auto`, and list the kinds",
+    )
+
+
+def test_how_it_works_ask_says_under_auto_grill_the_size_is_recorded_but_does_not_change_who_answers() -> None:
+    assert_says(
+        ask_docs_raw(),
+        lambda s: s.startswith("Under `--auto-grill`"),
+        "Under `--auto-grill` outside `plan --auto` the size is recorded but does not change who answers (see Ask); "
+        "the rest of this paragraph is about every other unattended run.",
+        "how-it-works must say under `--auto-grill` outside `plan --auto` the size is recorded but does not change who answers, and the rest is about every other unattended run",
+    )
+
+
+# Word-flip survivors found in review: pin the whole sentence so a flipped word or dropped qualifier fails.
+
+
+def test_glossary_debate_sentences_are_pinned_whole() -> None:
+    entry = glossary_entry("Debate")
+    for start, target in (
+        ("The tier a Large", "The tier a Large decision selects."),
+        ("A round is", "A round is two fresh cynics (red teams on the heavy-review route, each briefed as a cynic) plus the arbiter."),
+        ("Consensus is", "Consensus is a round in which no objection is upheld, and the decision is then accepted."),
+        (
+            "An upheld objection",
+            "An upheld objection starts the next round, at most three rounds in all, and after the last the question follows the `human` tier with the surviving objection quoted.",
+        ),
+    ):
+        assert_says(entry, lambda s, start=start: s.startswith(start), target, f"the Debate entry must say: {target}")
+
+
+def test_ask_panel_bullet_pins_the_medium_returned_rule_and_the_other_sizes_stand() -> None:
+    lines = ask_section().splitlines()
+    start = next(i for i, l in enumerate(lines) if l.startswith("- **panel:**"))
+    end = next(i for i in range(start + 1, len(lines)) if not lines[i].strip() or lines[i].startswith("- **"))
+    bullet = "\n".join(lines[start:end])
+    assert_says(
+        bullet,
+        lambda s: s.startswith("For a Medium decision"),
+        "For a Medium decision, a panel whose arbiter upholds an objection (it chooses the red team's alternative) has no consensus, "
+        "as the **debate** tier defines it, and the answer is built as `returned`.",
+        "the panel bullet must say a Medium panel whose arbiter upholds an objection has no consensus and is built as `returned`",
+    )
+    assert_says(
+        bullet,
+        lambda s: s.startswith("For any other size"),
+        "For any other size the panel's answer stands.",
+        "the panel bullet must say for any other size the panel's answer stands",
+    )

@@ -204,7 +204,7 @@ flowchart TD
 
 ### Who answers a question when you're away (Ask)
 
-Before any tier applies, a sizer sizes each unattended decision by what a wrong answer costs: Gated (money, live data, a deploy, secrets, auth, a public contract), Large, Medium or Small. Under `--auto-grill` outside `plan --auto` the size is recorded but does not change who answers (see Ask); the rest of this paragraph is about every other unattended run. The size selects a tier, and the charter's `## Autonomy` section pins each kind of decision to one. The stricter of the two decides. A Gated decision always waits on you, with a recommendation the panel prepared. A Large decision is debated, and it waits only when the debate ends without consensus. With no charter nothing is pinned, so the size alone decides and the kinds listed above are the default gate list. A decision is sized again, never down, when tickets come to depend on it, and the run's final report counts decisions per size and the re-sizes.
+Before any tier applies, a sizer sizes each unattended decision by what a wrong answer costs: Gated (money, live data, a deploy, secrets, auth, a public contract or a data model used outside the repo), Large, Medium or Small. Under `--auto-grill` outside `plan --auto` the size is recorded but does not change who answers (see Ask); the rest of this paragraph is about every other unattended run. The size selects a tier, and the charter's `## Autonomy` section pins each kind of decision to one. The stricter of the two decides. A Gated decision always waits on you, with a recommendation the panel prepared or, after a re-size, the answer as built. A Large decision is debated, and it waits only when the debate ends without consensus. With no charter nothing is pinned, so the size alone decides and the kinds listed above are the default gate list. A decision is sized again, never down, when tickets come to depend on it, and the run's final report counts decisions per size and the re-sizes.
 
 The charter's `## Autonomy` section puts each kind of decision in a tier:
 
@@ -214,6 +214,6 @@ The charter's `## Autonomy` section puts each kind of decision in a tier:
 | panel | a red team challenges it, then the arbiter picks; a Medium decision whose arbiter upholds an objection is built as `returned` | new seams, data model, ticket slicing |
 | returned | the panel decides now, and you 👍 or ✗ it afterwards | pricing, paid vendors, customer copy |
 | debate | two fresh cynics challenge it and the arbiter rules, for up to three rounds; with no consensus it reaches you | a data shape or a seam other regions build on |
-| human | it waits on the decision list, and the rest of the work goes on | anything live, secrets, auth, public contracts |
+| human | it waits on the decision list, and the rest of the work goes on | anything live, secrets, auth, public contracts and data models used outside the repo |
 
 Hard stops always wait for you, whatever the charter says. During a run, `run-guard.sh` blocks the guarded ones at the shell (`run-guard.sh status` lists its categories), and the merge gate holds the judgment ones in build's **Hard stops**, such as migrations and changes to `acceptance.json`.

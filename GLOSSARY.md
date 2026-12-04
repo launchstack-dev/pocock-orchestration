@@ -41,7 +41,7 @@ What a wrong answer to an unattended ask costs: Gated, Large, Medium or Small, e
 A fresh delegate on the arbiter's route with its own brief: a second role on that route, not a change to the arbiter's interface. It never receives the asker's reasoning or a suggested size, and returns one size with the test clause that fired and the file, ticket or decision that satisfies it.
 
 **Gate**  
-A named kind of decision no agent settles on its own (except under `--auto-grill` outside `plan --auto`, see Ask): money movement, live data, a deploy, secrets, auth, a public contract used outside the repo. A decision that matches a gate is Gated. With no charter, these are the default gate list.
+A named kind of decision no agent settles on its own (except under `--auto-grill` outside `plan --auto`, see Ask): money movement, live data, a deploy, secrets, auth, a public contract used outside the repo, a data model already used outside the repo. A decision that matches a gate is Gated. With no charter, these are the default gate list.
 
 **Debate**  
 The tier a Large decision selects. A round is two fresh cynics (red teams on the heavy-review route, each briefed as a cynic) plus the arbiter. Consensus is a round in which no objection is upheld, and the decision is then accepted. An upheld objection starts the next round, at most three rounds in all, and after the last the question follows the `human` tier with the surviving objection quoted.

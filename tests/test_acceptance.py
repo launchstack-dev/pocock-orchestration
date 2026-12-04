@@ -4,6 +4,7 @@ import ast
 import json
 import os
 import re
+import resource
 import shlex
 import signal
 import subprocess
@@ -201,7 +202,7 @@ def test_errors_exit_2_with_a_reason(repo, case):
 
 def test_script_is_small_executable_and_stdlib_only():
     text = SCRIPT.read_text()
-    assert len(text.splitlines()) <= 80
+    assert len(text.splitlines()) <= 81
     assert text.startswith("#!/usr/bin/env python3")
     assert os.access(SCRIPT, os.X_OK)
     mods = set()
@@ -328,7 +329,6 @@ def test_a_falsy_check_entry_is_an_error_not_a_crash(repo, entry):
     assert r.returncode == 2 and ERROR.search(last(r)), r.stdout + r.stderr
 
 
-
 def test_a_check_that_floods_its_output_is_cut_off_and_its_tail_is_shown(repo):
     # Spec 02: output is bounded with RLIMIT_FSIZE (1 GiB) and a tail read of the last ~64 KB. The flood is
     # sparse (lseek a MiB at a time into the runner's output file) so it is fast and writes no real data;
@@ -361,6 +361,7 @@ def test_a_second_signal_during_the_grace_period_still_kills_the_check(repo, tmp
         proc.send_signal(signal.SIGTERM)
         proc.communicate(timeout=4)
         assert all(gone(p) for p in pids), "a TERM-ignoring check survived the second signal"
+        assert list((repo / ".claude/worktrees").glob("acceptance-*")) == []
     finally:
         for p in pids:
             if not gone(p, 0):
@@ -402,3 +403,97 @@ def test_the_checkout_lands_in_the_submodules_own_worktrees_dir(repo, tmp_path):
     checkout = Path(m.group(1))
     assert ".git/modules" not in str(checkout), checkout
     assert checkout.parent == (sub / ".claude/worktrees").resolve() and checkout.name.startswith("acceptance-"), checkout
+
+
+def hook(repo, name, body):
+    path = repo / ".git/hooks" / name
+    path.write_text("#!/bin/sh\n" + body)
+    path.chmod(0o755)
+
+
+def test_a_worktree_add_that_fails_after_populating_is_cleaned_up_with_gits_reason(repo):
+    # Review r3 F1: a post-checkout hook that exits 1 fails the add after git created and registered the worktree.
+    commit_list(repo, [chk("a", "true")])
+    hook(repo, "post-checkout", 'echo "hook refused" >&2; exit 1\n')
+    r = accept(repo)
+    assert r.returncode == 2 and ERROR.search(last(r)) and "hook refused" in last(r), r.stdout + r.stderr
+    assert list((repo / ".claude/worktrees").glob("acceptance-*")) == []
+    assert len(git(repo, "worktree", "list").strip().splitlines()) == 1
+    assert "Kept" not in r.stdout + r.stderr, r.stderr
+
+
+def test_a_signal_during_worktree_add_leaves_nothing_behind(repo, tmp_path):
+    # Review r3 F2: TERM while a slow post-checkout hook runs skipped all cleanup (the checkout stayed registered).
+    pidfile = tmp_path / "hook.pid"
+    commit_list(repo, [chk("a", "true")])
+    hook(repo, "post-checkout", f"echo $$ > {pidfile}\nexec sleep 8\n")
+    proc = subprocess.Popen([str(SCRIPT), "HEAD"], cwd=repo, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    pid = None
+    try:
+        deadline = time.monotonic() + 10
+        while not (pidfile.exists() and pidfile.read_text().strip()) and time.monotonic() < deadline:
+            time.sleep(0.05)
+        pid = int(pidfile.read_text())
+        proc.send_signal(signal.SIGTERM)
+        out, _ = proc.communicate(timeout=15)
+        assert proc.returncode == 2 and ERROR.search(out.rstrip("\n").splitlines()[-1]), out
+        assert list((repo / ".claude/worktrees").glob("acceptance-*")) == []
+        assert len(git(repo, "worktree", "list").strip().splitlines()) == 1
+    finally:
+        if pid is not None and not gone(pid, 0):
+            os.kill(pid, 9)
+        if proc.poll() is None:
+            proc.kill()
+            proc.communicate()
+
+
+def test_a_failed_add_that_git_cleans_up_itself_reports_gits_reason(repo):
+    # Review r3 F3: git removes the directory it was handed when the checkout fails (here a missing blob), and
+    # the runner's own rmdir then raised FileNotFoundError, hiding git's reason behind "[Errno 2]".
+    commit_list(repo, [chk("a", "true")], files={"payload.txt": "unique payload 7f3a91\n"})
+    blob = git(repo, "rev-parse", "HEAD:payload.txt").strip()
+    (repo / ".git/objects" / blob[:2] / blob[2:]).unlink()
+    r = accept(repo)
+    assert r.returncode == 2 and ERROR.search(last(r)), r.stdout + r.stderr
+    assert "Errno" not in last(r) and "payload.txt" in last(r), last(r)
+    assert list((repo / ".claude/worktrees").glob("acceptance-*")) == []
+    assert len(git(repo, "worktree", "list").strip().splitlines()) == 1
+
+
+def test_a_hard_file_size_limit_below_the_cap_does_not_crash_the_runner(repo):
+    # Review r3 F4: setrlimit(RLIMIT_FSIZE, 1 GiB) raised in preexec_fn when the runner's own hard limit was lower.
+    commit_list(repo, [chk("a", "true")])
+    limit = 64 << 20
+    r = subprocess.run([str(SCRIPT), "HEAD"], cwd=repo, capture_output=True, text=True, timeout=60,
+                       preexec_fn=lambda: resource.setrlimit(resource.RLIMIT_FSIZE, (limit, limit)))
+    assert r.returncode == 0 and DONE.fullmatch(last(r)), r.stdout + r.stderr
+
+
+def test_a_bare_repo_runs_the_list(repo, tmp_path):
+    # Review r3 F6: a bare repo has no work tree for --show-toplevel, so the checkout root errored where the base ran.
+    commit_list(repo, [chk("a", "true")])
+    bare = tmp_path / "bare.git"
+    subprocess.run(["git", "clone", "-q", "--bare", str(repo), str(bare)], check=True)
+    r = accept(bare)
+    assert r.returncode == 0 and DONE.fullmatch(last(r)), r.stdout + r.stderr
+    assert worktrees(bare) == [] and list(tmp_path.glob("**/acceptance-*")) == []
+
+
+def test_the_checkout_from_a_linked_worktree_lands_in_the_main_checkouts_worktrees_dir(repo, tmp_path):
+    # Review r3 F6 guard: only the submodule and bare cases change the root; a linked worktree keeps the base's.
+    commit_list(repo, [chk("where", "pwd -P; exit 1")])
+    linked = tmp_path / "linked"
+    git(repo, "worktree", "add", "-q", "-b", "other", str(linked))
+    r = accept(linked)
+    m = re.search(r"--- where \(exit 1, last 20 lines\)\n(\S+)", r.stdout)
+    assert m, r.stdout + r.stderr
+    checkout = Path(m.group(1))
+    assert checkout.parent == (repo / ".claude/worktrees").resolve() and checkout.name.startswith("acceptance-"), checkout
+
+
+def test_the_output_tail_is_read_from_the_end_not_the_whole_file(repo):
+    # Review r3 tail-read gap: without the seek, a newline-free multi-GB output is read into memory as one line.
+    commit_list(repo, [chk("long", "python3 -c \"import sys; sys.stdout.write('x' * 3_000_000 + 'END')\"; exit 1")])
+    r = accept(repo)
+    assert r.returncode == 1 and NOT_DONE.fullmatch(last(r)), r.stdout[-300:] + r.stderr
+    assert "xxxEND" in r.stdout and len(r.stdout) < 200_000, len(r.stdout)

@@ -1,6 +1,6 @@
 # 03: Triage records build order and parallelism
 
-Status: ready-for-agent
+Status: resolved via PR #19
 Blocked by: None (can start immediately)
 Weight: Lite. One rule in `/autopilot triage`, plus its test.
 
@@ -19,11 +19,13 @@ When `/autopilot triage` groups `ready-for-agent` issues, the grouping carries t
 
 ## Acceptance criteria
 
-- [ ] Triage's grouping step requires dependent or file-sharing issues to be one group (one spec with edges).
-- [ ] Triage's grouping step requires separate groups to be independent, and says so in its output.
-- [ ] Triage shows the waves before the owner approves the grouping.
-- [ ] `tests/test_skills.py` has a test that fails when the rule is deleted.
-- [ ] Any doc that describes triage's grouping agrees (docs/how-it-works.md Tickets section, README).
-- [ ] `python3 -m pytest -q` is green.
+- [x] Triage's grouping step requires dependent or file-sharing issues to be one group (one spec with edges).
+- [x] Triage's grouping step requires separate groups to be independent, and says so in its output.
+- [x] Triage shows the waves before the owner approves the grouping.
+- [x] `tests/test_skills.py` has a test that fails when the rule is deleted.
+- [x] Any doc that describes triage's grouping agrees (docs/how-it-works.md Tickets section, README).
+- [x] `python3 -m pytest -q` is green.
 
 ## Comments
+
+- 2026-12-03: built ahead of its wave at the owner's request ("make it fixed everywhere"). PR https://github.com/orloworks/pocock-orchestration/pull/19 squash-merged as `ca91a39` into `autopilot/t3-routing-followups`. Review r1 at `af2a3b2`: CLEAN, 3 nits, all fixed. Recheck at `92e3155`: CLEAN, 1 nit (a too-big group that depends on another has no stated handling; the independence rule covers it). Local suite: 317 passed. Main checkout pulled, so `~/.claude/skills/autopilot` and `~/.agents/skills/autopilot` serve it.

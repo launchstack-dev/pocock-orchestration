@@ -122,3 +122,5 @@ One spec, six tickets, one PR. The edges and build's collision rule decide the o
 - `.scratch/post-review-fixes/issues/06-run-guard-loose-ends.md`
 
 ## Comments
+
+- 2026-12-03: ticket 03 shipped early, in PR #19 (`ca91a39`). The remaining waves are 01 + 02, then 04, then 05, then 06.

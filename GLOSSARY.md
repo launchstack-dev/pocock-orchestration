@@ -23,16 +23,28 @@ The stronger route a role's third attempt runs on.
 The next authorized route when the chosen one can't run (quota, limit, missing harness). It does not count as an attempt.
 
 **Arbiter**  
-A fresh agent that receives a question, options with one recommended, and evidence. It works without the asker's reasoning and returns one option, a one-line reason, and high or low confidence. Its callers are the panel, `--auto-grill`, grilling's close, build's failed checks, disputed review findings and disputed acceptance checks. _Avoid_ “panel judge” and “fix judge.”
+A fresh agent that receives a question, options with one recommended, and evidence. It works without the asker's reasoning and returns one option, a one-line reason, and high or low confidence. Its callers are the panel, the debate, `--auto-grill`, grilling's close, build's failed checks, disputed review findings and disputed acceptance checks. _Avoid_ “panel judge” and “fix judge.”
 
 **Ask**  
-The one rule for putting a question to whoever answers it. Attended, that is the user via AskUserQuestion. Unattended, it is the charter's Autonomy tier. Every ask carries a recommended answer.
+The one rule for putting a question to whoever answers it. Attended, that is the user via AskUserQuestion. Unattended, the decision's size and the charter's Autonomy tier answer it, size first (except under `--auto-grill` outside `plan --auto`, where the size is recorded but does not change who answers); with no charter, the size alone answers it. Every ask carries a recommended answer.
 
 **Attended / Unattended**  
 Whether a user started this command and is answering. Unattended is `/autopilot run`, `plan --auto`, `--auto-grill`, `/autopilot build` once its Setup check, Verify-skill check and Ticket-graph check pass, or a brief that says so.
 
 **Autonomy tier**  
-`agent`, `panel`, `returned` or `human`, the charter line that answers an unattended ask.
+`agent`, `panel`, `returned`, `debate` or `human`, the charter line that answers an unattended ask. A charter line pins its topic's tier; a decision's size selects a tier too, and the stricter of the two answers, except under `--auto-grill` outside `plan --auto` (see Ask).
+
+**Decision size**  
+What a wrong answer to an unattended ask costs: Gated, Large, Medium or Small, each with a test the repo and tickets can check. The size selects the tier, and a charter line can only make that tier stricter, except under `--auto-grill` outside `plan --auto` (see Ask).
+
+**Sizer**  
+A fresh delegate on the arbiter's route with its own brief: a second role on that route, not a change to the arbiter's interface. It never receives the asker's reasoning or a suggested size, and returns one size with the test clause that fired and the file, ticket or decision that satisfies it.
+
+**Gate**  
+A named kind of decision no agent settles on its own (except under `--auto-grill` outside `plan --auto`, see Ask): money movement, live data, a deploy, secrets, auth, a public contract used outside the repo. A decision that matches a gate is Gated. With no charter, these are the default gate list.
+
+**Debate**  
+The tier a Large decision selects. A round is two fresh cynics (red teams on the heavy-review route, each briefed as a cynic) plus the arbiter. Consensus is a round in which no objection is upheld, and the decision is then accepted. An upheld objection starts the next round, at most three rounds in all, and after the last the question follows the `human` tier with the surviving objection quoted.
 
 **Decision list**  
 The open decision entries on the parent issue, one comment each, in Ask's format. Replies settle them.

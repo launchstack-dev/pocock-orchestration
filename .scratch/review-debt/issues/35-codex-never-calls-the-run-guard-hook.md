@@ -27,3 +27,5 @@ The routes file sends most build work to Codex. While the hook is not called, th
 5. gstack's upgrade added two more Codex hooks to the same file. Say whether the run needs them trusted too.
 
 ## Comments
+
+**2026-12-04, confirming run (to-do 1 done).** After the run ended, the same check was rerun in the throwaway repository with the guard on and hook trust bypassed for that one invocation (codex-cli 0.172.0). Codex called the PreToolUse hook and the command was blocked before it ran, under the `force-push` stop. So the hook is loaded for `codex exec` and for the Bash matcher, and **persisted hook trust is the only gap**. The fix is the owner granting trust to the run guard hook; to-dos 2 to 5 stand. A run must not pass the bypass flag itself: it would trust every enabled hook unreviewed.

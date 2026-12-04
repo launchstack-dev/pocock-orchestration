@@ -165,6 +165,33 @@ def test_allows_item_5a_near_misses(cmd, repo):
     assert run(cmd, repo) == 0, cmd
 
 
+# review-debt 28 item 5b
+@pytest.mark.parametrize("cmd", [
+    "git push origin --delete feat",
+    "git push --delete origin feat",
+    "git push -d origin feat",
+    "git push origin :feat",
+    "git -C app push origin :feat",
+])
+def test_blocks_item_5b_push_delete(cmd, repo):
+    code, err = run(cmd, repo, err=True)
+    assert code == 2, (cmd, err)
+    assert "[force-push]" in err, err
+
+
+@pytest.mark.parametrize("cmd", [
+    "git push -u origin HEAD:feat",
+    "git push origin feat:feat",
+    "git push -u origin feat",
+    "git push --dry-run origin feat",
+    "git branch --delete feat",
+    "git branch -d feat",
+    "git remote prune origin",
+])
+def test_allows_item_5b_near_misses(cmd, repo):
+    assert run(cmd, repo) == 0, cmd
+
+
 def test_off_when_no_run_is_active(repo):
     assert run("void deploy", repo, on=False) == 0
 

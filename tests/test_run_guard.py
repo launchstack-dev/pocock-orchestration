@@ -192,6 +192,30 @@ def test_allows_item_5b_near_misses(cmd, repo):
     assert run(cmd, repo) == 0, cmd
 
 
+# review-debt 28 item 5c
+@pytest.mark.parametrize("cmd", [
+    "make deploy",
+    "make -C app deploy",
+    "cd app && make deploy ENV=prod",
+    "make -j4 deploy",
+])
+def test_blocks_item_5c_make_deploy(cmd, repo):
+    code, err = run(cmd, repo, err=True)
+    assert code == 2, (cmd, err)
+    assert "[deploy]" in err, err
+
+
+@pytest.mark.parametrize("cmd", [
+    "make test",
+    "make build",
+    "make test-deploy",
+    "make -n test",
+    "grep deploy Makefile",
+])
+def test_allows_item_5c_near_misses(cmd, repo):
+    assert run(cmd, repo) == 0, cmd
+
+
 def test_off_when_no_run_is_active(repo):
     assert run("void deploy", repo, on=False) == 0
 

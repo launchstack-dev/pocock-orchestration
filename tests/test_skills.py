@@ -3048,8 +3048,9 @@ def test_glossary_ask_says_the_size_and_tier_answer_size_first_and_auto_grill_re
     assert_says(
         glossary_entry("Ask"),
         lambda s: s.startswith("Unattended,"),
-        "Unattended, the decision's size and the charter's Autonomy tier answer it, size first; with no charter, the size alone answers it, "
-        "and under `--auto-grill` outside `plan --auto` the size is recorded but does not change who answers.",
+        "Unattended, the decision's size and the charter's Autonomy tier answer it, size first "
+        "(except under `--auto-grill` outside `plan --auto`, where the size is recorded but does not change who answers); "
+        "with no charter, the size alone answers it.",
         "the Ask glossary entry must say size first, no charter means size alone, and --auto-grill records the size without changing who answers",
     )
 

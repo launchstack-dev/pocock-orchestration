@@ -3478,7 +3478,7 @@ def test_live_sizing_the_charter_says_a_returned_entry_never_waits_though_a_resi
 
 def test_live_sizing_a_returned_decision_approved_with_thumbs_up_is_still_recounted_at_the_ordinary_count() -> None:
     _pinned(_live_sizing_sentences(), "Ask's Live sizing paragraph", _has("approved with 👍"), "containing 'approved with 👍'",
-            "A `(returned)` decision the owner approved with 👍 is still re-counted, and the Large row's lower count for an unapproved one no longer applies to it.")
+            "A `(returned)` decision the owner approved with 👍, and whose `human` entry, if a re-size posted one, is not settled, is still re-counted, and the Large row's lower count for an unapproved one no longer applies to it.")
 
 
 def test_live_sizing_a_resize_on_the_human_tier_runs_no_panel_and_recommends_the_answer_as_built() -> None:

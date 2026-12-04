@@ -4,7 +4,7 @@
 # `git` plus global options (-C <dir>, -c <k=v>, --flag) before `push`.
 push='git([[:space:]]+-[Cc][[:space:]]+[^[:space:]]+|[[:space:]]+--?[[:alnum:]-]+(=[^[:space:]]*)?)*[[:space:]]+push'
 stops=(
-  deploy '(void|wrangler|cf)[[:space:]]+deploy|(bun|npm|pnpm|yarn)[[:space:]]+(run[[:space:]]+)?deploy|deploy\.sh' # production deploys and deploy scripts
+  deploy '(void|wrangler|cf)[[:space:]]+((pages|versions|triggers)[[:space:]]+)?deploy|(bun|npm|pnpm|yarn)[[:space:]]+(run[[:space:]]+)?deploy|deploy\.sh' # production deploys and deploy scripts
   remote-data '(wrangler|void)[[:space:]]+([^|;&]*[[:space:]])?--remote([^[:alnum:]_-]|$)|migrat[^|;&]*(--remote|--prod|production)' # remote data commands and production migrations
   secrets '(void|wrangler)[[:space:]]+secret[[:space:]]+(put|delete)|infisical[[:space:]]+secrets' # secrets operations
   live-money 'stripe-live|stripe[^|;&]*--live' # live Stripe operations

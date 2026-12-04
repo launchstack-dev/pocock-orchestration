@@ -1,6 +1,6 @@
 # 05: Measure how many decisions past runs made without declaring them
 
-Status: ready-for-agent
+Status: resolved via PR #23 (squash `e605be5` on `autopilot/t3-routing-followups`, 2026-12-04)
 Blocked by: None (can start immediately)
 Weight: Lite. Read-only research with one written result; it changes no skill text.
 

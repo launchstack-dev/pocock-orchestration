@@ -1,6 +1,6 @@
 # 02: A Large decision gets a debate, and only a failed debate reaches the owner
 
-Status: ready-for-agent
+Status: resolved via PR #23 (squash `e605be5` on `autopilot/t3-routing-followups`, 2026-12-04)
 Blocked by: 01
 Weight: Standard. It adds an Autonomy tier and decides when a Large decision is accepted without the owner.
 

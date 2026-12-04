@@ -1,6 +1,6 @@
 # 03: With no charter, unattended questions are sized, not parked
 
-Status: ready-for-agent
+Status: resolved via PR #23 (squash `e605be5` on `autopilot/t3-routing-followups`, 2026-12-04)
 Blocked by: 02
 Weight: Standard. It removes the rule that sends every no-charter question to the owner.
 

@@ -1,6 +1,6 @@
 # 01: A sizer sizes every unattended ask, and the size selects the tier
 
-Status: ready-for-agent
+Status: resolved via PR #23 (squash `e605be5` on `autopilot/t3-routing-followups`, 2026-12-04)
 Blocked by: None (can start immediately)
 Weight: Standard. It changes who answers for the owner in every unattended session.
 

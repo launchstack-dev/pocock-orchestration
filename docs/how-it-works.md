@@ -181,7 +181,7 @@ Groups follow dependencies, never themes. Issues that share files or need an ord
 |---|---|---|
 | Find architecture candidates | `/autopilot architecture` | never |
 | Triage `needs-triage` issues | `/autopilot triage` | never |
-| Plan a feature into tickets | `/autopilot plan` (you answer the grilling) | `plan --auto` on a region of the charter with no spec; [Ask](#who-answers-a-question-when-youre-away-ask) decides by the charter's tiers |
+| Plan a feature into tickets | `/autopilot plan` (you answer the grilling) | `plan --auto` on a region of the charter with no spec; [Ask](#who-answers-a-question-when-youre-away-ask) decides by each decision's size and the charter's tiers |
 | Build ready tickets | `/autopilot build <spec>` or `#<n>` | the run picks a spec with ready tickets |
 | Fix a red acceptance check | you file an issue and triage it | `diagnosing-bugs` files a ready fix ticket |
 | Merge | the merge gate, the same in both | the merge gate |
@@ -204,13 +204,16 @@ flowchart TD
 
 ### Who answers a question when you're away (Ask)
 
+Before any tier applies, a sizer sizes each unattended decision by what a wrong answer costs: Gated (money, live data, a deploy, secrets, auth, a public contract), Large, Medium or Small. The size selects a tier, and the charter's `## Autonomy` section pins each kind of decision to one. The stricter of the two decides. A Gated decision always waits on you, with a recommendation the panel prepared. A Large decision is debated, and it waits only when the debate ends without consensus. With no charter nothing is pinned, so the size alone decides and the kinds listed above are the default gate list.
+
 The charter's `## Autonomy` section puts each kind of decision in a tier:
 
 | Tier | Who decides | Example |
 |---|---|---|
 | agent | the agent takes its recommended answer | naming, file layout |
-| panel | a red team challenges it, then the arbiter picks | new seams, data model, ticket slicing |
+| panel | a red team challenges it, then the arbiter picks; a Medium decision whose arbiter upholds an objection is built as `returned` | new seams, data model, ticket slicing |
 | returned | the panel decides now, and you 👍 or ✗ it afterwards | pricing, paid vendors, customer copy |
-| human | it waits on the decision list, and the rest of the work goes on | anything live, public contracts |
+| debate | two fresh cynics challenge it and the arbiter rules, for up to three rounds; with no consensus it reaches you | a data shape or a seam other regions build on |
+| human | it waits on the decision list, and the rest of the work goes on | anything live, secrets, auth, public contracts |
 
 Hard stops always wait for you, whatever the charter says. During a run, `run-guard.sh` blocks the guarded ones at the shell (`run-guard.sh status` lists its categories), and the merge gate holds the judgment ones in build's **Hard stops**, such as migrations and changes to `acceptance.json`.

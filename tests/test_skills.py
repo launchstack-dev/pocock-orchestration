@@ -1218,6 +1218,11 @@ def ask_section() -> str:
     return text[heading.end():].split("\n## ", 1)[0]
 
 
+TIERS: Final = ("agent", "panel", "returned", "debate", "human")
+# The order Ask matches charter lines in, with the arrows adjacent: a swap of two tiers must not match.
+TIER_ORDER: Final = re.compile(r"human\s*→\s*debate\s*→\s*returned\s*→\s*panel\s*→\s*agent")
+
+
 def plan_auto_section() -> str:
     body = section("plan")
     return body[body.index("### `plan --auto`"):]
@@ -1235,7 +1240,7 @@ def test_decision_list_entry_template_is_defined_once_in_ask() -> None:
 
 def test_tier_semantics_are_defined_in_ask_and_plan_auto_points_there() -> None:
     ask, plan_auto = ask_section(), plan_auto_section()
-    for tier in ("agent", "panel", "returned", "human"):
+    for tier in TIERS:
         assert f"**{tier}:**" in ask, f"Ask must define the {tier} tier"
         assert f"**{tier}:**" not in plan_auto, f"plan --auto restates the {tier} tier"
     assert "red team" in ask and "red team" not in plan_auto
@@ -1244,10 +1249,9 @@ def test_tier_semantics_are_defined_in_ask_and_plan_auto_points_there() -> None:
 
 def test_ask_states_tier_selection_order_and_the_defaults() -> None:
     ask = ask_section()
-    assert re.search(r"human\W+(?:→\W*)?returned\W+(?:→\W*)?panel\W+(?:→\W*)?agent", ask)
+    assert TIER_ORDER.search(ask), "Ask must give the tier order human → debate → returned → panel → agent"
     assert re.search(r"no line matches[^.]*`agent`", ask)
     assert re.search(r"setup, triage,? (?:or |and )?charter[^.]*`human`", ask)
-    assert re.search(r"no charter[^.]*`human`", ask)
 
 
 def build_ask_sites() -> dict[str, str]:
@@ -1275,7 +1279,7 @@ def test_ask_user_question_lives_only_in_ask() -> None:
 
 def test_plan_auto_does_not_restate_tier_mechanics() -> None:
     plan_auto = plan_auto_section()
-    for tier in ("agent", "panel", "returned", "human"):
+    for tier in TIERS:
         assert f"**{tier}:**" not in plan_auto
     for mechanic in ("red team", "red-team", "redo ticket", "runner-up", "decision list entry"):
         assert mechanic not in plan_auto, f"plan --auto restates Ask's mechanics: {mechanic}"
@@ -1300,7 +1304,7 @@ def test_ask_states_the_auto_grill_no_charter_policy() -> None:
 def test_flows_points_to_ask_for_unattended_questions() -> None:
     flows = FLOWS.read_text()
     assert "Ask" in flows and "autopilot" in flows
-    for tier in ("agent", "panel", "returned", "human"):
+    for tier in TIERS:
         assert f"**{tier}:**" not in flows
 
 
@@ -1309,7 +1313,7 @@ def test_t3_returns_asks_and_records_open_entries_without_restating_tiers() -> N
     assert re.search(r"(?i)\basks?\b[^.]*return|return[^.]*\basks?\b", t3)
     assert "human-tier" in t3 or "human tier" in t3
     assert "entry" in t3.lower()
-    for tier in ("agent", "panel", "returned", "human"):
+    for tier in TIERS:
         assert f"**{tier}:**" not in t3
 
 
@@ -1441,6 +1445,8 @@ def test_adr_records_the_arbiter_as_one_interface() -> None:
     body = adrs[0].read_text().lower()
     assert "arbiter" in body and "one interface" in body, "ADR-0003 says the arbiter is one interface"
     assert "reopen" in body and "route" in body, "ADR-0003 says when to reopen it"
+    assert re.search(r"all seven callers", body), "ADR-0003 says the one arbiter route covers all seven callers (the debate is the seventh)"
+    assert "six callers" not in body, "ADR-0003 no longer says six callers"
 
 
 # ask-module 05 (D1): Ask replaces the separate arbiter and charter-and-panel entries.
@@ -1455,11 +1461,998 @@ def test_own_rules_lists_name_ask_in_place_of_arbiter_and_panel() -> None:
         assert "**charter** and **panel**" not in text and "the charter and panel (" not in text, f"{where} still lists charter and panel separately"
 
 
-# PR #11 recheck: the no-charter default must cover every unattended question, not one case.
-def test_ask_no_charter_default_covers_every_unattended_question() -> None:
+def prose_sentences(text: str) -> list[str]:
+    """Lowercased sentences of a text with its whitespace normalised."""
+    return re.split(r"(?<=[.!?])\s+", " ".join(text.lower().split()))
+
+
+def test_with_no_charter_the_size_alone_selects_the_tier_with_the_default_gate_list() -> None:
+    sentences = prose_sentences(ask_section())
+    rule = re.compile(
+        r"with no charter, outside `--auto-grill`, no line matches, so the size alone selects the tier, "
+        r"and the gated row above is the default gate list\."
+    )
+    assert any(rule.fullmatch(s) for s in sentences), (
+        "Ask must say, in one sentence: with no charter, outside `--auto-grill`, no line matches, so the size alone selects the tier, "
+        "and the Gated row above is the default gate list"
+    )
+    stale = [s for s in sentences if re.search(r"every unattended question[^.]*`human`", s) or "tier stays `human`" in s]
+    assert not stale, f"Ask must not say that with no charter every unattended question is `human`: {stale[0]}"
+
+
+def test_no_live_text_sends_every_no_charter_question_to_the_owner() -> None:
+    old_rule = re.compile(
+        r"no charter[^.]*(?:every|each) (?:unattended )?(?:question|decision)[^.]*(?:`human`|waits on you|human entry)"
+        r"|human entry[^.]*for each decision"
+        r"|no charter[^.]*waits on you[^.]*every unattended question"
+    )
+    for path in (SKILL, T3_GUIDE, README, ROOT / "GLOSSARY.md", FLOWS, *sorted((ROOT / "docs").glob("*.md"))):
+        hit = next((s for s in prose_sentences(path.read_text()) if old_rule.search(s)), None)
+        assert hit is None, f"{path.name} still sends every no-charter question to the owner; the size alone selects the tier: {hit}"
+
+
+def test_plan_approvals_follow_their_sizes_with_no_charter_too() -> None:
+    paragraph = next((p for p in ask_section().split("\n\n") if p.startswith("**Plan approvals.**")), None)
+    assert paragraph is not None, "Ask must hold the paragraph '**Plan approvals.**'"
+    rule = re.compile(r"with no charter they follow their sizes too: there are no pins, so the size alone answers\.")
+    assert any(
+        rule.fullmatch(s) for s in prose_sentences(paragraph)
+    ), "**Plan approvals** must say: with no charter they follow their sizes too: there are no pins, so the size alone answers."
+
+
+def test_with_no_charter_the_default_escalate_line_applies_at_every_caller() -> None:
+    sentences = prose_sentences(arbiter_definition())
+    rule = re.compile(r"with no charter, the charter template's default `escalate` line applies, so the same ruling is a human ask\.")
+    assert any(
+        rule.fullmatch(s) for s in sentences
+    ), "the arbiter paragraph must say: with no charter, the charter template's default `escalate` line applies, so the same ruling is a human ask."
+    assert any(
+        re.search(r"`escalate` rule turns a low-confidence ruling on a hard[- ]to[- ]reverse decision into a human ask", s) for s in sentences
+    ), "the arbiter paragraph must keep: the charter's `escalate` rule turns a low-confidence ruling on a hard-to-reverse decision into a human ask"
+
+
+def test_no_live_text_says_no_ruling_escalates_with_no_charter() -> None:
+    old_rule = re.compile(r"no charter[^.]*(?:no `escalate` line|no ruling escalates|(?:never|not) escalates?|nothing escalates)")
+    for path in (SKILL, T3_GUIDE, README, ROOT / "GLOSSARY.md", FLOWS, *sorted((ROOT / "docs").glob("*.md"))):
+        hit = next((s for s in prose_sentences(path.read_text()) if old_rule.search(s) or "no ruling escalates" in s), None)
+        assert hit is None, f"{path.name} still says no ruling escalates with no charter; the default `escalate` line applies: {hit}"
+
+
+def test_sizing_runs_first_for_every_unattended_ask_except_a_pending_gstack_gate_item() -> None:
+    rule = re.compile(r"sizing runs first, for every unattended ask except a pending gstack gate item\.")
+    hits = [s for s in re.split(r"(?<=[.!?])\s+|\n", sizing_text().lower()) if rule.fullmatch(" ".join(s.split()))]
+    assert len(hits) == 1, (
+        "the Sizing block must say, in exactly one sentence: sizing runs first, for every unattended ask except a pending gstack gate item "
+        f"(found {len(hits)})"
+    )
+
+
+def test_each_pending_gstack_gate_item_is_a_human_ask_with_or_without_a_charter_and_is_never_sized() -> None:
+    sentences = prose_sentences(ask_section())
+    rule = re.compile(
+        r"turn each pending item into a `human` ask, with or without a charter and whatever the charter's autonomy lines say; it is never sized\."
+    )
+    hits = [s for s in sentences if rule.fullmatch(s)]
+    assert len(hits) == 1, (
+        "Ask must say, in exactly one sentence: turn each pending item into a `human` ask, with or without a charter "
+        f"and whatever the charter's autonomy lines say; it is never sized (found {len(hits)})"
+    )
+    sized = [
+        s for s in sentences
+        if "pending" in s and re.search(r"\b(?:is|are) (?:sized|an? `?(?:agent|panel|debate)`? ask)\b", s)
+    ]
+    assert not sized, f"Ask must not say a pending gate item is sized or is an agent, panel or debate ask: {sized[0]}"
+
+
+def test_only_gstacks_auto_picks_are_re_asked_and_sized() -> None:
+    rule = re.compile(
+        r"each auto-pick on a topic the charter puts above `agent` is re-asked, sized like any other ask; with no charter, the auto-picks stand\."
+    )
+    hits = [s for s in prose_sentences(ask_section()) if rule.fullmatch(s)]
+    assert len(hits) == 1, (
+        "Ask must say, in exactly one sentence: each auto-pick on a topic the charter puts above `agent` is re-asked, "
+        f"sized like any other ask; with no charter, the auto-picks stand (found {len(hits)})"
+    )
+
+
+def test_an_entry_reporting_a_hard_stop_parked_work_or_a_pending_gstack_gate_item_carries_size_n_a() -> None:
+    prose = re.sub(r"```.*?```", "", ask_section().lower(), flags=re.S)
+    sentences = re.split(r"(?<=[.!?])\s+|\n", prose)
+    rule = re.compile(
+        r"an entry that reports a hard stop, parked work or a pending gstack gate item carries no decision to size, "
+        r"so its line reads `size: n/a \(<reason>\)`\."
+    )
+    hits = [s for s in sentences if rule.fullmatch(" ".join(s.split()))]
+    assert len(hits) == 1, (
+        "Ask must say, in exactly one sentence: an entry that reports a hard stop, parked work or a pending gstack gate item "
+        f"carries no decision to size, so its line reads `size: n/a (<reason>)` (found {len(hits)})"
+    )
+
+
+def test_the_panels_red_team_names_the_charter_criterion_at_risk_only_when_there_is_a_charter() -> None:
+    sentences = bullet_sentences("panel")
+    assert any(
+        re.search(r"a concrete way the recommendation fails, and, when there is a charter, the charter criterion at risk", s, re.I)
+        for s in sentences
+    ), "the panel bullet must say the red team gives a concrete way the recommendation fails, and, when there is a charter, the charter criterion at risk"
+    bare = [s for s in sentences if "charter criterion at risk" in s.lower() and "when there is a charter" not in s.lower()]
+    assert not bare, f"the charter criterion at risk is named only when there is a charter: {bare[0]}"
+
+
+# --- decision-sizing 01: a sizer sizes every unattended ask, and the size selects the tier ---
+
+SIZES: Final = ("Gated", "Large", "Medium", "Small")
+
+
+def sizing_rows() -> dict[str, str]:
+    """Row line (lowercased) of each size in Ask's **Sizing** table."""
     ask = ask_section()
-    assert re.search(r"[Ww]ith no charter, every unattended question[^.]*`human`", ask), "Ask: with no charter, every unattended question is human"
-    assert "every such question" not in ask, "Ask: 'such' narrows the no-charter default to one case"
+    assert ask.count("**Sizing**") == 1, "Ask must open a **Sizing** block (once, inside Ask)"
+    assert SKILL.read_text().count("**Sizing**") == 1, "the **Sizing** label belongs to Ask only"
+    block = ask[ask.index("**Sizing**"):]
+    rows = {}
+    for size in SIZES:
+        row = next((l for l in block.splitlines() if l.startswith(f"| **{size}** |")), None)
+        assert row is not None, f"Ask's Sizing table needs a row starting '| **{size}** |'"
+        rows[size] = row.lower()
+    return rows
+
+
+def sizer_paragraph() -> str:
+    paragraph = next((p for p in ask_section().split("\n\n") if p.startswith("**The sizer**")), None)
+    assert paragraph is not None, "Ask must hold a paragraph starting '**The sizer**'"
+    return paragraph.lower()
+
+
+SIZE_TESTS: Final = {
+    "Gated": ("money movement", "live data", "a deploy", "secrets", r"\bauth\b", "a public contract used outside the repo"),
+    "Large": ("persisted data shape", "a seam another region builds on", r"three or more tickets or later decisions depend on it"),
+    "Medium": ("one named seam", r"one ticket.s redo"),
+    "Small": ("naming", "file layout", "a library already in the stack"),
+}
+
+
+def test_ask_defines_the_four_sizes_with_their_tests() -> None:
+    rows = sizing_rows()
+    for size, items in SIZE_TESTS.items():
+        cells = rows[size].split("|")
+        assert len(cells) >= 5, f"{size} row needs Size, Test and Tier columns: {rows[size]}"
+        test_column = cells[2]
+        for item in items:
+            assert re.search(item, test_column), f"{size}'s Test column must name: {item}"
+    assert re.search(
+        r"sits behind one named seam, and a wrong answer costs one ticket.s redo", rows["Medium"].split("|")[2]
+    ), "Medium's Test must need both: behind one named seam AND a wrong answer costing one ticket's redo (not 'or')"
+    assert "adds or changes a seam another region builds on" in rows["Large"].split("|")[2], (
+        "Large's Test must name a seam another region builds on being added or changed"
+    )
+
+
+def sizing_text() -> str:
+    """The Sizing block: from its label to the sizer paragraph, or to the end of Ask if that is absent."""
+    ask = ask_section()
+    block = ask[ask.index("**Sizing**"):]
+    return block.split("**The sizer**", 1)[0]
+
+
+def test_size_selects_the_tier_and_large_selects_the_debate_tier() -> None:
+    rows = sizing_rows()
+    for size, tier in (("Gated", "human"), ("Large", "debate"), ("Medium", "panel"), ("Small", "agent")):
+        assert re.findall(r"`(\w+)`", rows[size].split("|")[3]) == [tier], (
+            f"{size}'s Tier column must hold exactly one backticked tier, `{tier}`"
+        )
+    prose = [
+        s for s in re.split(r"(?<=[.!?])\s+|\n", sizing_text().lower())
+        if not s.lstrip().startswith("|")
+    ]
+    waiting = [s for s in prose if "large" in s and ("`human`" in s or "until ticket" in s)]
+    assert not waiting, f"the Sizing block must not say Large waits for the owner or for a ticket: {waiting}"
+    assert "never go to the owner by default" in ask_section().lower(), "**Plan approvals** keeps: never go to the owner by default"
+    live = {
+        "Ask": ask_section(),
+        "GLOSSARY.md": (ROOT / "GLOSSARY.md").read_text(),
+        "README.md": README.read_text(),
+        "docs/how-it-works.md": (ROOT / "docs" / "how-it-works.md").read_text(),
+    }
+    for name, text in live.items():
+        assert not re.search(r"\bticket 0\d\b", text.lower()), f"{name} names a ticket number as a dependency"
+
+
+def test_sizing_runs_first_for_every_unattended_ask() -> None:
+    first = [
+        s for s in re.split(r"(?<=[.!?])\s+|\n", sizing_text())
+        if re.search(r"[Ss]izing runs first", s) and "every unattended ask" in s
+    ]
+    assert first, "the Sizing block must say 'sizing runs first' for 'every unattended ask'"
+    ask = ask_section()
+    for marker in ("- **agent:**", "match the question against the charter"):
+        assert marker in ask, f"Ask must still hold its tier-selection text: {marker}"
+        assert ask.index("**Sizing**") < ask.index(marker), f"the Sizing block must come before: {marker}"
+
+
+def test_sizer_is_a_fresh_delegate_on_the_arbiter_route_as_a_second_role() -> None:
+    sizer = sizer_paragraph()
+    assert SKILL.read_text().count("**The sizer**") == 1, "the sizer's bold definition appears once, in Ask"
+    for phrase in ("fresh delegate", "arbiter route", "own brief", "second role"):
+        assert phrase in sizer, f"the sizer paragraph must say: {phrase}"
+    assert re.search(
+        r"interface[^.]*unchanged|not a change to the arbiter.s interface|does not change the arbiter.s interface", sizer
+    ), "the sizer paragraph must say the arbiter's interface is unchanged"
+    assert "**the arbiter**" not in sizer and "**arbiter**" not in sizer, "the sizer paragraph must not define the arbiter"
+    assert len(ARBITER_BOLD.findall(SKILL.read_text())) == 1, "the arbiter's bold definition stays single"
+
+
+def test_sizer_gets_the_evidence_never_the_askers_reasoning_and_returns_size_clause_citation() -> None:
+    sizer = sizer_paragraph()
+    for phrase in ("the question", "the options", "tickets and decisions that cite the question", "one size", "clause that fired", "file, ticket or decision"):
+        assert phrase in sizer, f"the sizer paragraph must say: {phrase}"
+    assert re.search(r"never receives[^.]*reasoning", sizer), "the sizer never receives the asker's reasoning"
+    assert re.search(r"never receives[^.]*(recommended|suggested) size", sizer), "the sizer never receives the asker's recommended size"
+
+
+def test_where_two_clauses_fire_the_larger_size_wins() -> None:
+    ties = [
+        s for s in re.split(r"(?<=[.!?])\s+|\n", sizer_paragraph())
+        if "two clauses fire" in s and "larger size wins" in s
+    ]
+    assert ties, "the sizer paragraph must say: where two clauses fire, the larger size wins"
+
+
+def test_a_question_no_clause_can_be_checked_for_is_unsizable_and_treated_as_large() -> None:
+    unsizable = [
+        s for s in re.split(r"(?<=[.!?])\s+|\n", sizer_paragraph())
+        if "no clause can be checked" in s and "`unsizable`" in s and "treated as large" in s
+    ]
+    assert unsizable, "the sizer paragraph must say: if no clause can be checked it returns `unsizable`, treated as Large"
+
+
+def test_a_charter_line_is_a_pin_and_the_stricter_of_line_and_size_wins() -> None:
+    ask = ask_section().lower()
+    sentences = re.split(r"(?<=[.!?])\s+|\n", ask)
+    assert any("by topic" in s and "line" in s for s in sentences), "Ask must say a charter Autonomy line matches by topic"
+    at = next(
+        (i for i, s in enumerate(sentences) if "stricter of" in s and re.search(r"line.s tier", s) and re.search(r"size.s tier", s)),
+        None,
+    )
+    assert at is not None, "Ask must say the effective tier is the stricter of the line's tier and the size's tier"
+    assert any(TIER_ORDER.search(s) for s in sentences[max(at - 1, 0):at + 2]), (
+        "the order human → debate → returned → panel → agent must sit with the stricter-of sentence"
+    )
+    assert re.search(r"\bpins?\b", ask), "Ask must describe the charter line as a pin"
+
+
+def test_auto_grill_is_sized_and_recorded_but_keeps_its_own_rules() -> None:
+    ask = ask_section().lower()
+    sentences = re.split(r"(?<=[.!?])\s+|\n", ask)
+    keeps = re.compile(r"own rules|does not change who answers|doesn.t change who answers")
+    assert any(
+        "--auto-grill" in s and "siz" in " ".join(sentences[i:i + 2]) and keeps.search(" ".join(sentences[i:i + 2]))
+        for i, s in enumerate(sentences)
+    ), "Ask must say --auto-grill is sized and its size recorded, but the size does not change who answers (its own rules stand)"
+    limited = [s for s in sentences if "--auto-grill" in s and re.search(r"does(?: not|n.t) change who answers", s)]
+    assert limited and all("outside `plan --auto`" in s for s in limited), (
+        "the --auto-grill 'does not change who answers' sentence must say 'outside `plan --auto`', where it would contradict 'The size selects the tier'"
+    )
+    policy = next((p for p in ask.split("\n\n") if "--auto-grill" in p and "arbiter approves" in p), None)
+    assert policy is not None, "Ask must keep the --auto-grill policy paragraph (the arbiter approves)"
+    assert "new seam always goes to the human" in policy, "the --auto-grill paragraph keeps: a new seam always goes to the human"
+
+
+SIZE_LINE: Final = "`size: <size> (<clause>; <citation>)`"
+RECORD_PLACES: Final = (r"\badr\b", r"\bglossary\b", r"\bbuild report\b", r"\bentry\b|\bdecision list\b")
+
+
+def test_ask_adds_the_size_line_wherever_it_records_an_answer() -> None:
+    prose = re.sub(r"```.*?```", "", ask_section().lower(), flags=re.S)
+    sentences = re.split(r"(?<=[.!?])\s+|\n", prose)
+    lines = [s for s in sentences if SIZE_LINE in s and "record" in s]
+    assert lines, f"Ask must have a sentence with {SIZE_LINE} and 'record' outside the entry template"
+    placed = [p for p in RECORD_PLACES if any(re.search(p, s) for s in lines)]
+    assert len(placed) >= 3, f"the size-line sentence must name at least three places an answer is recorded (ADR, glossary, build report, entry); found {len(placed)}"
+
+
+def test_the_decision_list_entry_template_carries_the_size_line() -> None:
+    template = next((b for b in re.findall(r"```[^\n]*\n(.*?)```", ask_section(), flags=re.S) if "**D<n> ·" in b), None)
+    assert template is not None, "Ask must hold the decision-list entry template in a fenced block"
+    lines = template.splitlines()
+    first = next(i for i, l in enumerate(lines) if l.startswith("**D<n> ·"))
+    reply = next(i for i, l in enumerate(lines) if l.startswith("Reply 👍"))
+    size = [i for i, l in enumerate(lines) if l.startswith("size: <size> (<clause>; <citation>)")]
+    assert size, "the entry template needs its own line starting 'size: <size> (<clause>; <citation>)'"
+    assert first < size[0] < reply, "the size line sits after the **D<n> · line and before the Reply 👍 line"
+    recommended = next(i for i, l in enumerate(lines) if l.startswith("➡️"))
+    debated = [i for i, l in enumerate(lines) if l.startswith("<!-- debated")]
+    assert debated, "the entry template needs a comment line starting '<!-- debated'"
+    assert recommended < debated[0] < size[0], "the '<!-- debated' line sits after the ➡️ recommendation line and before the size line"
+    note = lines[debated[0]].lower()
+    assert note.rstrip().endswith("-->"), "the '<!-- debated' line must close its comment"
+    assert re.search(r"\bsurviving objection\b[^.]*\bquoted\b[^.]*\bevery dismissed objection\b[^.]*\breason\b", note), (
+        "the '<!-- debated' line must say the surviving objection is quoted and every dismissed objection listed with its reason"
+    )
+
+
+def test_the_seam_check_takes_the_size_of_its_seams() -> None:
+    sentences = re.split(r"(?<=[.!?])\s+|\n", ask_section().lower())
+    needed = ("seam check", "size of its seams")
+    assert any(
+        all(n in s for n in needed)
+        and re.search(r"new seam another region builds on[^,.]*? is large", s)
+        and re.search(r"existing seam is small", s)
+        for s in sentences
+    ), (
+        "Ask must say, in one sentence, the seam check takes the size of its seams: a new seam another region builds on is Large, an existing seam is Small"
+    )
+    assert any("sized like any other ask" in s and "owner by default" in s for s in sentences), (
+        "Ask must say plan approvals are sized like any other ask and never go to the owner by default"
+    )
+
+
+def test_a_new_seam_under_plan_auto_is_sized_like_any_other_question() -> None:
+    assert re.search(r"`plan --auto` overrides this in \[Ask\]", section("plan")), (
+        "plan's **Decide** step must still say `plan --auto` overrides the new-seam rule in Ask"
+    )
+    sentences = re.split(r"(?<=[.!?])\s+|\n", ask_section().lower())
+    stale = [s for s in sentences if "new seam" in s and ("if no line matches" in s or "`panel`" in s)]
+    assert not stale, f"Ask still says a new seam follows its charter line or defaults to `panel`: {stale[0][:90]}"
+    tier = [s for s in sentences if "`plan --auto`" in s and "new seam" in s and "stricter" in s and "size" in s]
+    assert tier, "Ask must say that under `plan --auto` a new seam is sized like any other question: the stricter of its size and its matching charter line answers"
+    large = [
+        s for s in sentences
+        if re.search(r"new seam another region builds on[^,.]*? is large", s) and "seam check" not in s
+    ]
+    assert large, "Ask must say, outside the seam-check sentence, that a new seam another region builds on is Large"
+
+
+def test_with_no_matching_line_the_agent_tier_is_used_and_the_size_decides_alone() -> None:
+    sentences = re.split(r"(?<=[.!?])\s+|\n", ask_section().lower())
+    assert any(
+        "if no line matches" in s and "use `agent`" in s and "the size decides alone" in s for s in sentences
+    ), "Ask must say: if no line matches, use `agent`, so the size decides alone"
+
+
+def test_the_slicing_approval_is_medium_by_rule_and_the_dependents_clause_does_not_fire() -> None:
+    sentences = re.split(r"(?<=[.!?])\s+|\n", ask_section().lower())
+    assert any(all(n in s for n in ("slicing approval", "medium", "by rule")) for s in sentences), (
+        "Ask must say the slicing approval is Medium by rule"
+    )
+    assert any(all(n in s for n in ("red-team", "granularity", "blocking edges", "published")) for s in sentences), (
+        "Ask must say the panel red-teams the granularity and the blocking edges, and the tickets are published on its answer"
+    )
+    assert any(
+        "dependents clause" in s and "does not fire" in s and ("tickets a slicing produces" in s or "tickets that rely on" in s)
+        for s in sentences
+    ), "Ask must say the dependents clause counts tickets that rely on a decision, not the tickets a slicing produces, so it does not fire for the slicing approval"
+
+
+def test_plan_auto_says_ask_sizes_its_asks_and_does_not_restate_the_sizes() -> None:
+    plan_auto = plan_auto_section().lower()
+    sentences = re.split(r"(?<=[.!?])\s+|\n", plan_auto)
+    assert any(
+        "seam check" in s and "slicing approval" in s and "[ask](#ask)" in s and re.search(r"\bsiz(?:es|ed|ing)\b", s)
+        for s in sentences
+    ), "plan --auto must say its seam check and slicing approval go through [Ask](#ask), which sizes them"
+    for mechanic in ("**sizing**", "| **gated**", "the sizer", "unsizable", "larger size wins"):
+        assert mechanic not in plan_auto, f"plan --auto restates Ask's sizing mechanics: {mechanic}"
+
+
+def defined_entry(term: str) -> str:
+    assert f"**{term}**" in (ROOT / "GLOSSARY.md").read_text(), f"GLOSSARY.md must define {term}"
+    return glossary_entry(term).lower()
+
+
+def test_glossary_defines_decision_size_sizer_and_gate() -> None:
+    size = defined_entry("Decision size")
+    for name in ("gated", "large", "medium", "small"):
+        assert name in size, f"Decision size must name {name}"
+    assert "wrong answer" in size, "Decision size is by what a wrong answer costs"
+    assert re.search(r"selects? the tier", size), "Decision size says the size selects the tier"
+    sizer = defined_entry("Sizer")
+    assert "arbiter" in sizer and "route" in sizer, "Sizer is on the arbiter's route"
+    assert "second role" in sizer, "Sizer is a second role"
+    assert re.search(r"never receives[^.]*reasoning|without the asker.s reasoning", sizer), "Sizer never receives the asker's reasoning"
+    gate = defined_entry("Gate")
+    for phrase in ("money movement", "live data", "a deploy", "secrets", "auth", "a public contract used outside the repo"):
+        assert phrase in gate, f"Gate must name {phrase}"
+    assert "gated" in gate, "a gate makes the decision Gated"
+
+
+def test_glossary_ask_and_autonomy_tier_say_the_size_selects_the_tier_first() -> None:
+    ask = defined_entry("Ask")
+    assert "size" in ask and "autonomy tier" in ask, "Ask's entry names the decision's size and the charter's Autonomy tier"
+    assert ask.index("size") < ask.index("autonomy tier"), "Ask's entry puts the size before the Autonomy tier"
+    assert re.search(r"size first|sizing runs first|sized first", ask), "Ask's entry must say the size comes first"
+    tier = defined_entry("Autonomy tier")
+    assert "size" in tier and "stricter" in tier, "Autonomy tier says the size's tier can be stricter than the line's"
+    assert re.search(r"\bpins?\b", tier), "Autonomy tier says a charter line pins a topic's tier"
+    for name in ("agent", "panel", "returned", "human"):
+        assert f"`{name}`" in tier, f"Autonomy tier still lists `{name}`"
+    assert re.search(r"`agent`,\s*`panel`,\s*`returned`,\s*`debate`,?\s*(?:or\s*)?`human`", tier), (
+        "Autonomy tier lists `agent`, `panel`, `returned`, `debate` and `human`, in that order"
+    )
+
+
+def test_own_rules_lists_and_roles_name_the_sizer() -> None:
+    text = SKILL.read_text()
+    intro = next(p for p in text.split("\n\n") if p.startswith("A thin sequencer")).lower()
+    bullet = CLAUDE.read_text().split("- Add a rule to `SKILL.md` only when", 1)[1].split("\n- ", 1)[0].lower()
+    for where, own_rules in (("SKILL.md's own-rules list", intro), ("CLAUDE.md's own-rules list", bullet)):
+        assert "the sizer" in own_rules or "decision size" in own_rules, f"{where} must name the sizer or decision size under Ask"
+    roles = text.split("\n## Roles", 1)[1].split("\n## ", 1)[0]
+    sentences = re.split(r"(?<=[.!?])\s+|\n", roles.lower())
+    assert any("arbiter" in s and "sizer" in s for s in sentences), "## Roles must say the arbiter route also serves the sizer"
+
+
+def test_sizing_says_it_is_autopilots_own_because_no_pack_sizes_a_decision() -> None:
+    sentences = re.split(r"(?<=[.!?])\s+|\n", sizing_text().lower())
+    assert any(
+        "no pack sizes a decision" in s and re.search(r"autopilot.s own", s) for s in sentences
+    ), "the Sizing block must say it is autopilot's own because no pack sizes a decision"
+
+
+def test_how_it_works_ask_section_says_a_sizer_sizes_each_decision_first() -> None:
+    docs = (ROOT / "docs" / "how-it-works.md").read_text()
+    heading = "### Who answers a question when you're away (Ask)"
+    assert heading in docs, f"docs/how-it-works.md must keep the section {heading}"
+    body = re.split(r"\n#{2,3} ", docs.split(heading, 1)[1], maxsplit=1)[0].lower()
+    for word in ("sizer", "gated", "large", "medium", "small", "stricter", "pin"):
+        assert word in body, f"the Ask section of how-it-works must mention: {word}"
+    for tier in TIERS:
+        assert re.search(rf"(?m)^\| {tier} \|", body), f"the Ask section keeps its tier table row for {tier}"
+    rows = re.findall(rf"(?m)^\| ({'|'.join(TIERS)}) \|", body)
+    assert rows == ["agent", "panel", "returned", "debate", "human"], (
+        f"the Ask section's tier table rows must run agent, panel, returned, debate, human; found {rows}"
+    )
+    debate_row = next(l for l in body.splitlines() if l.startswith("| debate |"))
+    who = debate_row.split("|")[2]
+    assert "cynic" in who, f"the debate row's 'Who decides' cell must mention the cynics: {debate_row}"
+    assert re.search(r"\b(?:no|without) consensus\b", who) and re.search(r"\byou\b", who), (
+        f"the debate row must say that with no consensus the question reaches you: {debate_row}"
+    )
+    for mechanic in ("unsizable", "larger size wins", "second role"):
+        assert mechanic not in body, f"how-it-works restates Ask's sizer mechanics: {mechanic}"
+
+
+def test_how_it_works_ask_section_says_gated_always_waits_large_waits_only_without_consensus_and_with_no_charter_the_size_alone_decides() -> None:
+    body = ask_docs_body()
+    sentences = re.split(r"(?<=[.!?])\s+", " ".join(body.split("\n\n", 2)[1].split()))
+    all_sentences = [s for p in body.split("\n\n") for s in re.split(r"(?<=[.!?])\s+", " ".join(p.split()))]
+    stale = [s for s in all_sentences if "for now" in s or "like gated" in s]
+    assert not stale, f"the interim 'for now Large waits on you, like Gated' must go: {stale[0][:90]}"
+    assert any(re.search(r"\bgated\b[^.]*\balways\b[^.]*\bwaits?\b", s) for s in sentences), (
+        "the intro must say Gated always waits on you"
+    )
+    large = [s for s in sentences if re.search(r"\blarge\b[^.]*\bdebated\b[^.]*\bwithout consensus\b", s)]
+    assert large, "the intro must say Large is debated and waits only when the debate ends without consensus"
+    assert "only" in large[0] and not re.search(r"\bwaits? on you\b", large[0].split("only", 1)[0]), (
+        f"Large waits only when the debate ends without consensus, not always like Gated: {large[0]}"
+    )
+    assert "with a charter" not in large[0], f"Large waits only without consensus with or without a charter: {large[0]}"
+    rule = re.compile(r"with no charter nothing is pinned, so the size alone decides and the kinds listed above are the default gate list\.")
+    assert any(
+        rule.fullmatch(s) for s in sentences
+    ), "the intro must say: with no charter nothing is pinned, so the size alone decides and the kinds listed above are the default gate list."
+    waiting = [s for s in all_sentences if re.search(r"\bwith no charter\b[^.]*\bwaits on you\b", s)]
+    assert not waiting, f"with no charter the size alone decides; nothing waits on you by default: {waiting[0]}"
+    assert not re.search(r"\bticket \d", body), "the Ask section must not name a ticket number"
+
+
+def ask_docs_body() -> str:
+    docs = (ROOT / "docs" / "how-it-works.md").read_text()
+    heading = "### Who answers a question when you're away (Ask)"
+    assert heading in docs, f"docs/how-it-works.md must keep the section {heading}"
+    return re.split(r"\n#{2,3} ", docs.split(heading, 1)[1], maxsplit=1)[0].lower()
+
+
+def test_how_it_works_human_tier_row_names_secrets_and_auth() -> None:
+    row = next((l for l in ask_docs_body().splitlines() if l.startswith("| human |")), None)
+    assert row is not None, "the Ask section keeps its tier table row for human"
+    for word in ("secrets", "auth"):
+        assert re.search(rf"\b{word}\b", row), f"the human row must name {word} among what waits on you: {row}"
+
+
+def test_how_it_works_panel_row_says_a_medium_decision_whose_arbiter_upholds_an_objection_is_built_as_returned() -> None:
+    row = next((l for l in ask_docs_body().splitlines() if l.startswith("| panel |")), None)
+    assert row is not None, "the Ask section keeps its tier table row for panel"
+    assert re.search(r"\bmedium\b.*\bupholds an objection\b.*\bbuilt as `returned`", row), (
+        f"the panel row must say a Medium decision whose arbiter upholds an objection is built as `returned`: {row}"
+    )
+
+
+def test_how_it_works_debate_row_says_up_to_three_rounds_and_with_no_consensus_it_reaches_you() -> None:
+    row = next((l for l in ask_docs_body().splitlines() if l.startswith("| debate |")), None)
+    assert row is not None, "the Ask section keeps its tier table row for debate"
+    assert re.search(r"\bup to three rounds\b", row), f"the debate row must say up to three rounds: {row}"
+    assert re.search(r"\bwith no consensus it reaches you\b", row), f"the debate row must say with no consensus it reaches you: {row}"
+
+
+def test_how_it_works_plan_row_says_ask_decides_by_size_and_tiers() -> None:
+    docs = (ROOT / "docs" / "how-it-works.md").read_text()
+    row = next((l for l in docs.splitlines() if l.startswith("| Plan a feature into tickets |")), None)
+    assert row is not None, "docs/how-it-works.md must keep the row 'Plan a feature into tickets'"
+    headless = row.lower().split("|")[3]
+    assert re.search(r"size[^|]*charter.s tiers", headless), "the headless column must say Ask decides by each decision's size and the charter's tiers"
+
+
+def test_plan_auto_ux_bullet_treats_the_shotgun_pick_as_a_pin_the_size_can_only_raise() -> None:
+    sentences = re.split(r"(?<=[.!?])\s+|\n", plan_auto_section().lower())
+    pick = [s for s in sentences if "/design-shotgun" in s and "link every variant" in s]
+    assert pick, "plan --auto's UX bullet must keep: treat the /design-shotgun pick ... and link every variant"
+    assert any(re.search(r"\bpin\b", s) and re.search(r"never lower", s) for s in pick), (
+        "the /design-shotgun pick must be a `panel` pin whose size can raise the tier, never lower it"
+    )
+
+
+def test_an_empty_human_list_pins_no_topic_but_a_gated_size_still_goes_to_the_owner() -> None:
+    # section("charter") stops at the template's own `## ` lines, so read the paragraph by its opening phrase.
+    paragraph = next((p for p in SKILL.read_text().split("\n\n") if p.startswith("The Autonomy lines above are the default")), None)
+    assert paragraph is not None, "the charter section must keep the paragraph 'The Autonomy lines above are the default'"
+    text = paragraph.lower()
+    assert "means agents make every planning call" not in text, "an empty `human` list no longer means agents make every call: a Gated size still goes to the owner"
+    for word in ("empty", "human", "gated", "[ask](#ask)"):
+        assert word in text, f"the charter's default-lines paragraph must mention: {word}"
+    assert re.search(r"\bpins?\b", text), "the paragraph must say an empty `human` list pins no topic"
+
+
+def test_entries_that_report_no_decision_carry_size_n_a() -> None:
+    prose = re.sub(r"```.*?```", "", ask_section().lower(), flags=re.S)
+    sentences = re.split(r"(?<=[.!?])\s+|\n", prose)
+    assert any(
+        "size: n/a" in s and re.search(r"hard[- ]stop", s) and ("parked" in s or "no decision" in s) for s in sentences
+    ), "Ask must say a hard-stop or parked-work entry has no decision to size and its size line reads `size: n/a (<reason>)`"
+
+
+# --- decision-sizing 02: a Large decision gets a debate ---
+
+
+def tier_bullet(name: str) -> str:
+    """The whole Ask bullet starting `- **{name}:**`, up to the next bullet or blank line (lowercased)."""
+    lines = ask_section().splitlines()
+    start = next((i for i, l in enumerate(lines) if l.startswith(f"- **{name}:**")), None)
+    assert start is not None, f"Ask must hold a bullet starting '- **{name}:**'"
+    end = next((i for i in range(start + 1, len(lines)) if not lines[i].strip() or lines[i].startswith("- **")), len(lines))
+    return "\n".join(lines[start:end]).lower()
+
+
+def test_ask_has_one_debate_bullet_between_returned_and_human_and_it_is_the_tier_large_selects() -> None:
+    ask = ask_section()
+    assert len(re.findall(r"(?m)^- \*\*debate:\*\*", ask)) == 1, "Ask must hold exactly one '- **debate:**' bullet"
+    bullets = re.findall(r"(?m)^- \*\*(agent|panel|returned|debate|human):\*\*", ask)
+    assert bullets == ["agent", "panel", "returned", "debate", "human"], (
+        f"Ask's tier bullets must run agent, panel, returned, debate, human; found {bullets}"
+    )
+    sentences = re.split(r"(?<=[.!?])\s+|\n", tier_bullet("debate"))
+    selected = [
+        s for s in sentences
+        if re.search(r"\blarge\b", s) and re.search(r"\b(?:selects?|selected|gets?|goes|uses?|takes?)\b", s)
+        and not re.search(r"\b(?:gated|medium|small)\b", s)
+    ]
+    assert selected, "the debate bullet must say it is the tier a Large decision selects"
+
+
+def debate_sentences() -> list[str]:
+    """The debate bullet as sentences (a bullet wrapped over several lines is one run of text)."""
+    return re.split(r"(?<=[.!?])\s+", " ".join(tier_bullet("debate").split()))
+
+
+def test_a_debate_round_is_two_fresh_cynics_on_heavy_review_plus_the_arbiter_who_get_the_evidence_not_the_askers_reasoning() -> None:
+    sentences = debate_sentences()
+    shape = [
+        s for s in sentences
+        if re.search(r"\bone round\b|\ba round\b", s) and re.search(r"\btwo fresh red teams?\b|\btwo fresh cynics?\b", s)
+    ]
+    assert shape, "the debate bullet must say one round is two fresh red teams (or cynics)"
+    s = shape[0]
+    assert "heavy-review" in s and "planner" not in s, "the two red teams run on the heavy-review route, not the planner route"
+    assert re.search(r"\bcynic", s), "each red team is briefed as a cynic"
+    assert re.search(r"\b(?:plus|and) the arbiter\b", s), "a round is the two red teams plus the arbiter"
+
+    receives = [s for s in sentences if re.search(r"\bboth (?:get|receive|are given)\b", s)]
+    assert receives, "the debate bullet must say what both red teams get"
+    assert re.search(
+        r"\bcharter when there is one\b[^.]*\bquestion\b[^.]*\boptions\b[^.]*\brecommended\b[^.]*\bevidence\b", receives[0]
+    ), "both get the charter when there is one, the question, the options with the recommended one marked, and the evidence"
+
+    withheld = [s for s in sentences if re.search(r"\b(?:never|not|neither)\b[^.]*\basker.s reasoning\b", s)]
+    assert withheld, "the debate bullet must say the cynics never get the asker's reasoning"
+
+
+def test_one_of_the_two_cynics_is_also_briefed_to_name_the_option_missing_from_the_list() -> None:
+    named = [
+        s for s in debate_sentences()
+        if re.search(r"\balso briefed\b", s) and re.search(r"\bname\b", s) and re.search(r"\bmissing\b", s)
+    ]
+    assert named, "the debate bullet must say one cynic is also briefed to name the option missing from the list"
+    s = named[0]
+    assert re.match(r"one\b(?: of (?:the|them)\b[^,.]*?)? (?:is )?also briefed\b", s), (
+        f"it must be ONE cynic that is also briefed (the sentence must open 'One ... also briefed'): {s}"
+    )
+    assert not re.search(r"\b(?:both|each|every|all)\b", s), f"it must be one cynic, not both or each: {s}"
+    assert re.search(r"\bname the option (?:that is )?missing from the list\b", s), (
+        f"the cynic names the option missing from the list: {s}"
+    )
+
+
+def test_the_debate_cynics_report_only_answer_changing_objections_and_the_arbiter_rules_each_upheld_or_dismissed() -> None:
+    sentences = debate_sentences()
+    reports = [s for s in sentences if re.search(r"\b(?:each|both|every)\b[^.]*?\breports? only objections that would change the answer\b", s)]
+    assert reports, "the debate bullet must say each cynic reports only objections that would change the answer"
+    assert not re.search(r"\b(?:not|never)\b[^.]*\bchange the answer\b|\bwould not\b", reports[0]), f"polarity flipped: {reports[0]}"
+
+    rules = [
+        s for s in sentences
+        if re.search(r"\barbiter\b[^.]*\brules each objection\b[^.]*\bupheld\b[^.]*\bdismissed\b[^.]*\bone-line reason\b", s)
+    ]
+    assert rules, "the debate bullet must say the arbiter rules each objection upheld or dismissed with a one-line reason"
+
+    assert any(
+        re.search(r"\bobjection raised by the proposer.s own side is not counted\b", s) for s in sentences
+    ), "an objection raised by the proposer's own side is not counted"
+    assert any(re.search(r"\bthe asker never dismisses\b", s) for s in sentences), "the asker never dismisses"
+
+
+def test_the_debate_is_one_more_caller_of_the_arbiter_which_stays_defined_once() -> None:
+    bullet = " ".join(tier_bullet("debate").split())
+    assert not re.search(ARBITER_BOLD.pattern, bullet, re.I), "the debate bullet must not define the arbiter"
+    assert len(ARBITER_BOLD.findall(SKILL.read_text())) == 1, "the arbiter's bold definition stays single"
+    unchanged = [
+        s for s in debate_sentences()
+        if "arbiter" in s and re.search(r"\binterface\b[^.]*\bunchanged\b", s)
+    ]
+    assert unchanged, "the debate bullet must say the arbiter's interface is unchanged (the debate is one more caller of it)"
+    assert not re.search(r"\b(?:not|never)\b[^.]*\bunchanged\b", unchanged[0]), f"polarity flipped: {unchanged[0]}"
+
+
+def test_debate_consensus_is_a_round_with_no_upheld_objection_and_an_upheld_one_starts_the_next_round() -> None:
+    sentences = debate_sentences()
+    assert any(
+        re.search(r"\bconsensus is a round in which no objection is upheld\b", s) for s in sentences
+    ), "the debate bullet must say: consensus is a round in which no objection is upheld"
+
+    nxt = [
+        s for s in sentences
+        if re.search(
+            r"\bupheld objection\b[^.]*\brevises\b[^.]*\bnext round\b[^.]*\bfresh cynics\b"
+            r"[^.]*\bwho (?:get|receive)\b[^.]*\brevised recommendation\b[^.]*\band the upheld objections\b",
+            s,
+        )
+    ]
+    assert nxt, (
+        "the debate bullet must say an upheld objection revises the recommendation and starts the next round "
+        "with fresh cynics, who get the revised recommendation and the upheld objections"
+    )
+    assert not re.search(r"\b(?:original|first|no upheld)\b", nxt[0]), f"the next round gets the revised recommendation and the upheld objections: {nxt[0]}"
+
+    goes_on = [
+        s for s in sentences
+        if re.search(r"\bconsensus\b[^.]*\baccepted\b[^.]*\b(?:plan goes on|built)\b", s)
+    ]
+    assert goes_on, "the debate bullet must say that with consensus the recommendation is accepted and the plan goes on (or it is built)"
+    assert not re.search(r"\bowner decides\b|\bwaits? for the owner\b|\bgoes? to the owner\b", goes_on[0]), (
+        f"consensus must not wait for the owner: {goes_on[0]}"
+    )
+
+
+def test_debate_after_the_third_round_without_consensus_follows_the_human_tier_and_costs_at_most_nine_delegates() -> None:
+    sentences = debate_sentences()
+    limit = [
+        s for s in sentences
+        if re.search(
+            r"\bafter the third round without consensus\b[^.]*\bthe question follows the `human` tier\b",
+            s,
+        )
+    ]
+    assert limit, "the debate bullet must say: after the third round without consensus the question follows the `human` tier"
+    assert not re.search(r"`(?:returned|panel|agent|debate)`", limit[0]), f"the limit follows `human`, no other tier: {limit[0]}"
+
+    cost = [s for s in sentences if re.search(r"\bat most nine delegates\b[^.]*\bper large decision\b", s)]
+    assert cost, "the debate bullet must say the cost: at most nine delegates per Large decision"
+
+
+def bullet_sentences(name: str) -> list[str]:
+    """A tier bullet as sentences, with the bold markers removed so '**red team**' reads 'red team'."""
+    return re.split(r"(?<=[.!?])\s+", " ".join(tier_bullet(name).replace("**", "").split()))
+
+
+def test_a_gated_questions_entry_carries_a_recommendation_the_panel_prepared_without_restating_the_panel() -> None:
+    sentences = bullet_sentences("human")
+    prepared = [
+        s for s in sentences
+        if re.search(r"\bgated\b[^.]*\bentry\b[^.]*\brecommendation\b[^.]*\bpanel\b[^.]*\bprepared\b", s)
+    ]
+    assert prepared, "the human bullet must say a Gated question's entry carries a recommendation the panel prepared"
+    assert not re.search(r"\b(?:no|not|without) (?:a )?recommendation\b|\bnot\b", prepared[0]), f"polarity flipped: {prepared[0]}"
+    assert "planner route" not in " ".join(sentences), "the human bullet points at the panel; it does not restate how the panel works"
+
+
+def test_the_panels_red_team_is_fresh_on_the_planner_route_and_gets_the_charter_when_there_is_one() -> None:
+    sentences = bullet_sentences("panel")
+    gets = [
+        s for s in sentences
+        if re.search(
+            r"\bfresh red team\b[^.]*\bplanner route\b[^.]*\bgets the charter when there is one\b[^.]*\bthe question\b"
+            r"[^.]*\bthe recommended answer\b[^.]*\bnot the planner.s reasoning\b",
+            s,
+        )
+    ]
+    assert gets, (
+        "the panel bullet must say a fresh red team on the planner route gets the charter when there is one, "
+        "the question and the recommended answer, not the planner's reasoning"
+    )
+
+
+def test_the_panel_arbiter_uses_the_charter_only_when_there_is_one() -> None:
+    rule = re.compile(
+        r"\bthe arbiter uses the charter when there is one, the question and the objections to choose the recommended answer or the red team's alternative\.",
+        re.I,
+    )
+    assert any(
+        rule.search(s) for s in bullet_sentences("panel")
+    ), "the panel bullet must say the arbiter uses the charter when there is one, the question and the objections to choose the recommended answer or the red team's alternative"
+
+
+def test_the_glossary_says_a_gate_is_the_default_gate_list_with_no_charter() -> None:
+    gate = prose_sentences(defined_entry("Gate"))
+    assert any(
+        re.fullmatch(r"with no charter, these are the default gate list\.", s) for s in gate
+    ), "Gate's entry must say: with no charter, these are the default gate list."
+    ask = " ".join(defined_entry("Ask").lower().split())
+    assert "with no charter, the size alone answers it. every ask carries a recommended answer." in ask, (
+        "Ask's entry must say: with no charter, the size alone answers it. Every ask carries a recommended answer."
+    )
+    assert ask.count("no charter") == 1, "Ask's entry says 'no charter' once"
+
+
+def test_glossary_defines_debate_and_the_arbiter_entry_names_it_as_a_caller() -> None:
+    debate = " ".join(defined_entry("Debate").split())
+    sentences = re.split(r"(?<=[.!?])\s+", debate)
+    assert any(
+        re.search(r"\blarge\b", s) and re.search(r"\bselects?\b", s) and not re.search(r"\b(?:gated|medium|small)\b", s) for s in sentences
+    ), "Debate's entry must say a Large decision selects it"
+    assert any(
+        re.search(r"\bround\b[^.]*\btwo fresh (?:cynics|red teams)\b[^.]*\bplus the arbiter\b", s) for s in sentences
+    ), "Debate's entry must say a round is two fresh cynics (red teams briefed as cynics) plus the arbiter"
+    assert any(
+        re.search(r"\bconsensus is a round (?:in which no objection is upheld|with no upheld objection)\b", s) for s in sentences
+    ), "Debate's entry must say consensus is a round with no upheld objection"
+    assert any(
+        re.search(r"\bat most three rounds\b[^.]*\bfollows the `?human`? tier\b", s) for s in sentences
+    ), "Debate's entry must say at most three rounds, after which the question follows the human tier"
+    assert not re.search(r"\bticket 0\d\b", debate), "Debate's entry must not name a ticket number"
+    arbiter = " ".join(defined_entry("Arbiter").split())
+    assert any(
+        re.search(r"\bcallers\b[^.]*\bdebate\b", s) for s in re.split(r"(?<=[.!?])\s+", arbiter)
+    ), "the Arbiter entry's callers list must name the debate"
+    assert "confidence" in arbiter and "caller" in arbiter, "the Arbiter entry keeps its interface and callers"
+
+
+def charter_autonomy_lines() -> list[str]:
+    """The `## Autonomy` lines of the charter template: the fenced markdown block that starts '# Charter'."""
+    template = next((b for b in re.findall(r"```markdown\n(.*?)```", SKILL.read_text(), flags=re.S) if b.startswith("# Charter")), None)
+    assert template is not None, "the charter section must hold its template in a ```markdown block starting '# Charter'"
+    block = template.split("## Autonomy\n", 1)[1]
+    return [l for l in block.split("\n## ", 1)[0].splitlines() if l.startswith("- ")]
+
+
+def test_the_charter_template_has_an_empty_debate_line_between_returned_and_human_and_keeps_its_other_defaults() -> None:
+    lines = charter_autonomy_lines()
+    names = [re.match(r"- (\w+):", l).group(1) for l in lines if re.match(r"- (\w+):", l)]
+    tiers = [n for n in names if n in ("agent", "panel", "returned", "debate", "human")]
+    assert tiers == ["agent", "panel", "returned", "debate", "human"], (
+        f"the charter's Autonomy lines must run agent, panel, returned, debate, human; found {tiers}"
+    )
+    debate = next(l for l in lines if l.startswith("- debate:"))
+    assert not debate[len("- debate:"):].split("<!--", 1)[0].strip(), f"the debate line's default is empty, no topic list: {debate}"
+    assert "<!--" in debate and "sizing decides" in debate.lower(), f"the debate line must say in a comment that sizing decides: {debate}"
+    human = next(l for l in lines if l.startswith("- human:"))
+    assert human == (
+        "- human: only what building can't undo: anything live (real customers, real money, production data, a deploy), "
+        "secrets, auth, and a data model or public contract already used outside this repo"
+    ), f"the human line's default must name secrets and auth beside the live and public-contract kinds: {human}"
+    assert re.search(r"\bsecrets\b", human) and re.search(r"\bauth\b", human), "the human line must name secrets and auth"
+    assert next(l for l in lines if l.startswith("- agent:")) == "- agent: naming, file layout, a library already in the stack"
+    assert next(l for l in lines if l.startswith("- panel:")) == "- panel: new seams, data model, core UX flow, ticket slicing"
+    assert next(l for l in lines if l.startswith("- returned:")).startswith("- returned: pricing, paid vendors, copy customers will read")
+
+
+def test_an_empty_debate_line_pins_no_topic_and_sizing_decides() -> None:
+    paragraph = next((p for p in SKILL.read_text().split("\n\n") if p.startswith("The Autonomy lines above are the default")), None)
+    assert paragraph is not None, "the charter section must keep the paragraph 'The Autonomy lines above are the default'"
+    sentences = re.split(r"(?<=[.!?])\s+", " ".join(paragraph.lower().split()))
+    assert any(
+        re.search(r"\bempty `debate` line pins no topic\b[^.]*\bsizing decides\b", s) for s in sentences
+    ), "the paragraph must say an empty `debate` line pins no topic and sizing decides"
+
+
+def test_a_medium_panel_with_an_upheld_objection_has_no_consensus_and_is_built_as_returned() -> None:
+    sentences = bullet_sentences("panel")
+    built = [
+        s for s in sentences
+        if re.search(r"\bmedium\b[^.]*\bno consensus\b[^.]*\bbuilt as `returned`", s) and re.search(r"\bupholds?\b|\bupheld\b", s)
+    ]
+    assert built, (
+        "the panel bullet must say that for a Medium decision a panel in which the arbiter upholds an objection "
+        "has no consensus and the answer is built as `returned`"
+    )
+    assert not re.search(r"\bowner\b|`human`|\bhuman\b", built[0]), f"a Medium panel without consensus is built, it does not wait for the owner: {built[0]}"
+    other = [
+        s for s in sentences
+        if re.search(r"\bany other size\b[^.]*\bpanel.s answer stands\b|\bpanel.s answer stands\b[^.]*\bany other size\b", s)
+    ]
+    assert other, "the panel bullet must say the panel's answer for any other size stands"
+
+
+def test_the_returned_tier_keeps_its_meaning() -> None:
+    returned = " ".join(tier_bullet("returned").replace("**", "").split())
+    for rule in (
+        r"\bthe panel answers\b",
+        r"\bthe plan goes on\b",
+        r"\brecord the answer as an adr marked `\(returned\)`",
+        r"\bfile the runner-up as a `needs-info` redo ticket\b",
+        r"\bpost a returned entry\b",
+    ):
+        assert re.search(rule, returned), f"the returned bullet must keep: {rule}"
+
+
+def test_roles_says_a_panels_red_team_inherits_planner_and_a_debates_cynic_runs_on_heavy_review() -> None:
+    sentences = re.split(r"(?<=[.!?])\s+", " ".join(roles_text().lower().split()))
+    both = [
+        s for s in sentences
+        if re.search(
+            r"\bpanel\b[^.]*\bred team\b[^.]*\binherits?\b[^.]*\*\*planner\*\*[^.]*\bdebate\b[^.]*\bcynic\b[^.]*\*\*heavy-review\*\*", s
+        )
+    ]
+    assert both, "## Roles must say a panel's red team inherits **planner** and a debate's cynic runs on **heavy-review**"
+    unqualified = [
+        s for s in sentences
+        if re.search(r"\bred team\b[^.]*\binherits?\b[^.]*\*\*planner\*\*", s) and not re.search(r"\bpanel\b[^.]*\bred team\b", s)
+    ]
+    assert not unqualified, f"a red team inherits **planner** only as a panel's red team: {unqualified[0][:90]}"
+
+
+def t3_stage_rows() -> dict[str, list[str]]:
+    """Each row of T3.md's `| Stage | Inherits | Work |` table: stage cell -> [stage, inherits, work], lowercased."""
+    text = T3_GUIDE.read_text()
+    assert "| Stage | Inherits | Work |" in text, "T3.md must keep its Stage routes table"
+    table = text.split("| Stage | Inherits | Work |", 1)[1].split("\n\n", 1)[0]
+    rows = [[c.strip().lower() for c in r.strip().strip("|").split("|")] for r in table.splitlines()[2:]]
+    return {r[0]: r for r in rows}
+
+
+def test_t3_stage_table_gives_the_panel_the_red_team_and_the_debate_the_heavy_review_route() -> None:
+    rows = t3_stage_rows()
+    red = next((r for k, r in rows.items() if "`red-team`" in k), None)
+    assert red is not None, "T3.md's Stage table needs a row naming `red-team`"
+    assert red[1] == "planner", f"the red-team stage inherits planner: {red}"
+    assert "a panel" in red[2], f"the red-team row's Work cell must say it serves a panel: {red[2]}"
+    heavy = next((r for k, r in rows.items() if "`heavy-review`" in k), None)
+    assert heavy is not None, "T3.md's Stage table needs a row naming `heavy-review`"
+    assert heavy[1] == "independent code review", f"the heavy-review stage inherits independent code review: {heavy}"
+    assert "a debate" in heavy[2] and "cynic" in heavy[2], f"the heavy-review row's Work cell must name a debate's cynics: {heavy[2]}"
+    others = [k for k, r in rows.items() if "cynic" in " ".join(r) and "`heavy-review`" not in k]
+    assert not others, f"only the heavy-review row mentions cynics: {others}"
+
+
+def test_plan_auto_names_the_debate_beside_the_panel_without_restating_the_debate() -> None:
+    plan_auto = plan_auto_section().lower()
+    sentences = re.split(r"(?<=[.!?])\s+", " ".join(plan_auto.split()))
+    opening = [
+        s for s in sentences
+        if re.search(r"\bcharter\b[^.]*\bstandard\b[^.]*\bpanel\b[^.]*\bdebate\b[^.]*\bside of the grilling\b", s) and re.search(r"\blarge\b", s)
+    ]
+    assert opening, (
+        "plan --auto must say the charter is the standard and the panel, or for a Large decision the debate, "
+        "is the user's side of the grilling"
+    )
+    assert "**debate:**" not in plan_auto, "plan --auto must not define the debate tier; Ask does"
+    for mechanic in (r"\bred.team\b", r"\bcynics?\b", r"\bconsensus\b", r"\bupheld\b", r"\bthree rounds\b", r"\bnext round\b", r"\bone round\b"):
+        assert not re.search(mechanic, plan_auto), f"plan --auto restates the debate's mechanics: {mechanic}"
+
+
+def test_the_arbiters_ruling_on_a_large_or_medium_decision_lists_the_decisions_it_constrains_and_each_is_sized_with_that_counted() -> None:
+    sentences = re.split(r"(?<=[.!?])\s+|\n", arbiter_definition())
+    lists = [
+        s for s in sentences
+        if re.search(r"\bruling on a large or medium decision\b[^.]*\blists\b[^.]*\bother decisions\b[^.]*\bconstrains\b", s)
+    ]
+    assert lists, (
+        "the arbiter paragraph must say its ruling on a Large or Medium decision lists the other decisions its answer constrains"
+    )
+    sized = [s for s in sentences if re.search(r"\beach listed decision is sized with that dependency counted\b", s)]
+    assert sized, "the arbiter paragraph must say each listed decision is sized with that dependency counted"
+    assert "constrain" not in tier_bullet("debate"), "the constrained-decisions rule is stated once, in the arbiter paragraph, not the debate bullet"
+    assert len(ARBITER_BOLD.findall(SKILL.read_text())) == 1, "the arbiter's bold definition stays single"
+
+
+def test_the_record_of_a_debated_decision_lists_every_dismissed_objection_with_its_reason() -> None:
+    record = next((p for p in ask_section().split("\n\n") if SIZE_LINE in p), None)
+    assert record is not None, f"Ask must hold a record paragraph containing {SIZE_LINE}"
+    sentences = re.split(r"(?<=[.!?])\s+|\n", record.lower())
+    debated = [
+        s for s in sentences
+        if re.search(r"\brecord of a debated decision\b[^.]*\blists every dismissed objection\b[^.]*\bwith its reason\b", s)
+    ]
+    assert debated, (
+        "the record paragraph must say: the record of a debated decision lists every dismissed objection with its reason"
+    )
+    assert "every dismissed objection" not in tier_bullet("debate"), (
+        "the dismissed-objection rule belongs in the record paragraph, so it covers every place an answer is recorded, not the debate bullet"
+    )
+
+
+def test_debate_entry_for_the_unresolved_question_quotes_the_surviving_objection() -> None:
+    quotes = [
+        s for s in debate_sentences()
+        if re.search(r"\bentry\b[^.]*\bquotes?\b[^.]*\bsurviving objection\b", s)
+    ]
+    assert quotes, "the debate bullet must say the decision-list entry quotes the surviving objection"
+    assert not re.search(r"\b(?:not|never|does not|doesn.t)\b[^.]*\bquotes?\b", quotes[0]), f"polarity flipped: {quotes[0]}"
+
+
+def test_the_debate_bullet_says_the_surviving_objection_once() -> None:
+    count = " ".join(tier_bullet("debate").split()).count("surviving objection")
+    assert count == 1, f"the debate bullet must name the surviving objection once, in the decision-list entry sentence; found {count}"
+
+
+RULING_SHAPE = "returns one option, a one-line reason, and high or low confidence"
+
+
+def test_the_debate_has_one_arbiter_delegate_per_round_ruling_objections_one_at_a_time_and_each_ruling_has_the_arbiters_shape() -> None:
+    sentences = debate_sentences()
+    assert any(re.search(r"\bone arbiter delegate per round rules the objections one at a time\b", s) for s in sentences), (
+        "the debate bullet must say one arbiter delegate per round rules the objections one at a time"
+    )
+    ruling = [s for s in sentences if re.search(r"\beach ruling returns\b", s)]
+    assert ruling, "the debate bullet must say what each ruling returns"
+    assert re.search(r"\(`upheld` or `dismissed`\)", ruling[0]), f"each ruling's option is `upheld` or `dismissed`: {ruling[0]}"
+    plain = re.sub(r"\s*\([^)]*\)", "", ruling[0])
+    assert RULING_SHAPE in plain, f"each ruling must return one option, a one-line reason, and high or low confidence: {ruling[0]}"
+    arbiter = " ".join(arbiter_definition().split())
+    assert RULING_SHAPE in arbiter, "the arbiter's definition must return one option, a one-line reason, and high or low confidence"
+
+
+def test_no_sentence_in_the_debate_bullet_or_the_arbiter_definition_says_a_round_is_one_call_or_one_call_returns_several_options() -> None:
+    gloss = [s for s in debate_sentences() if re.search(r"\b(?:one call|a round is one)\b", s)]
+    assert not gloss, f"a round is not one call: {gloss[0]}"
+    for text in (*debate_sentences(), *re.split(r"(?<=[.!?])\s+", " ".join(arbiter_definition().split()))):
+        assert not re.search(r"\b(?:returns|one call|a round)\b[^.]*\boptions\b", text), f"one ruling returns one option, not several: {text}"
+
+
+def test_the_debate_cost_is_three_rounds_of_two_cynics_and_one_arbiter_delegate_not_counting_the_sizer() -> None:
+    cost = [s for s in debate_sentences() if s.startswith("cost:")]
+    assert cost, "the debate bullet must state its cost"
+    assert re.search(
+        r"\bat most nine delegates per large decision \(three rounds of two cynics and one arbiter delegate, not counting the sizer\)",
+        cost[0],
+    ), f"the cost must read: at most nine delegates per Large decision (three rounds of two cynics and one arbiter delegate, not counting the sizer): {cost[0]}"
+
+
+def test_a_medium_decision_whose_panel_arbiter_upholds_an_objection_has_no_consensus_as_the_debate_tier_defines_it_and_is_built_as_returned() -> None:
+    medium = [s for s in bullet_sentences("panel") if s.startswith("for a medium decision")]
+    assert medium, "the panel bullet must have a sentence for a Medium decision"
+    s = medium[0]
+    assert re.search(r"\bupholds an objection \(it chooses the red team.s alternative\)", s), (
+        f"upholding an objection in a panel means choosing the red team's alternative: {s}"
+    )
+    assert re.search(r"\bno consensus, as the debate tier defines it\b", s), f"the no-consensus is the debate tier's definition: {s}"
+    assert re.search(r"\bupholds an objection\b.*\bhas no consensus\b.*\bthe answer is built as `returned`", s), (
+        f"a Medium panel with an upheld objection has no consensus and is built as `returned`: {s}"
+    )
+
+
+def test_glossary_debate_says_an_upheld_objection_starts_the_next_round_the_surviving_objection_is_quoted_and_a_round_runs_on_heavy_review() -> None:
+    sentences = re.split(r"(?<=[.!?])\s+", " ".join(defined_entry("Debate").split()))
+    assert any(re.search(r"\ban upheld objection starts the next round\b", s) for s in sentences), (
+        "Debate's entry must say an upheld objection starts the next round"
+    )
+    human = [s for s in sentences if re.search(r"\bfollows the `human` tier\b", s)]
+    assert human and re.search(r"\bwith the surviving objection quoted\.?$", human[0]), (
+        "Debate's entry must say the question follows the `human` tier with the surviving objection quoted"
+    )
+    rounds = [s for s in sentences if re.search(r"\ba round is two fresh cynics\b", s)]
+    assert rounds, "Debate's entry must define a round as two fresh cynics"
+    assert re.search(r"\bheavy-review\b[^.]*\bplus the arbiter\b", rounds[0]) and "planner" not in rounds[0], (
+        f"a debate round runs on the heavy-review route, not the planner route, plus the arbiter: {rounds[0]}"
+    )
 
 
 # --- hard stops: the guard script declares the categories, prose points to it ---
@@ -1510,6 +2503,12 @@ def test_no_doc_restates_the_guarded_list() -> None:
     categories = guard_categories()  # one subprocess, not one per paragraph
     for path in (SKILL, README, SKILL.parent / "T3.md"):
         for block in sibling_groups(path.read_text()):
+            # Ask's Sizing table is a decision gate for the sizer (it adds auth and public contracts), not a copy of the guard's stop list.
+            if block.startswith("| Size | Test | Tier |"):
+                continue
+            # The charter template is the owner's Autonomy default (its `human` line names secrets and auth), not a copy of the guard's stop list.
+            if block.startswith("```markdown\n# Charter"):
+                continue
             hits = [c for c in categories if re.search(STOP_TOPICS[c], block, re.I)]
             assert len(hits) < 3, f"{path.name} restates guarded stops {hits}: {block[:80]!r}"
 
@@ -1815,6 +2814,17 @@ def test_no_charter_run_is_done_when_every_named_spec_is_merged() -> None:
     assert "(b)" in stop and "parked" in stop and "waiting" in stop, "a parked or waiting spec must still end under (b)"
     # No charter yet states the same rule, and the full loop returns once a charter lands.
     assert done in step_text(section("run"), "No charter yet"), "No charter yet must name every named spec merged as done"
+
+
+def test_no_charter_run_sizes_each_decision_through_ask() -> None:
+    text = step_text(section("run"), "No charter yet")
+    rule = re.compile(r"each decision that comes up in a build goes through \[ask\]\(#ask\), which sizes it with no charter\.")
+    sentences = prose_sentences(text)
+    assert any(rule.search(s) for s in sentences), (
+        "run's No charter yet must say: each decision that comes up in a build goes through [Ask](#ask), which sizes it with no charter."
+    )
+    assert any("skip `plan --auto`" in s for s in sentences), "run's No charter yet must skip `plan --auto`"
+    assert "human entry" not in text, "run's No charter yet must not post a human entry for each decision"
 
 
 def test_pick_skips_a_region_held_on_an_open_entry() -> None:

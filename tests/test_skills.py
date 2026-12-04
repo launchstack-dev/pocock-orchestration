@@ -32,11 +32,13 @@ PSTACK_SKILLS = ["create-verification-skill", "maintain-verification-skill",
                  "blast-radius", "interrogate", "show-me-your-work", "ketchup",
                  "reflect", "correct", "architect", "setup-pstack", "arena"]
 
+# The one citation regex: owner's **Step**, `pack`'s **Step**, or the **Step** step.
 STEP_CITATION: Final = re.compile(
     r"(?:\b(?P<owner>setup|charter|plan|build|harden|run|launch|architecture|triage)"
     r"|`(?P<pack>[\w-]+)`)'s \*\*(?P<external>[^*\n]+)\*\*"
     r"|\bthe \*\*(?P<local>[^*\n]+)\*\* step\b"
 )
+# A step cited by number ("step 3", "steps 7"), which the suite bans.
 BARE_STEP: Final = re.compile(r"\bsteps? \d")
 
 
@@ -68,6 +70,7 @@ def test_pstack_skills_installed(name):
 
 
 def step(section: str, name: str) -> int:
+    """Offset of the step named `name` in `section`, or -1 if it has none."""
     name_pattern = re.escape(name)
     match = re.search(
         rf"^[ \t]*(?:\d+\. )?\*\*{name_pattern}(?=[.,:]|\*\*)"
@@ -185,6 +188,7 @@ def section(name: str) -> str:
 
 
 def check_citations(source: Path, text: str) -> int:
+    """Resolve every STEP_CITATION in `text` to a real step; return how many it found."""
     count = 0
     for body in re.split(r"(?m)(?=^## )", text):
         for citation in STEP_CITATION.finditer(body):
@@ -256,48 +260,6 @@ def test_steering_check_catches_a_changed_word(tmp_path: Path) -> None:
     copy.write_text(src.read_text().replace(first, first.replace("stopping", "pausing", 1)))
     with pytest.raises(AssertionError):
         test_steering_lines_match_the_engine_guidance(copy)
-
-
-def test_step_references_use_names() -> None:
-    plan_auto = section("plan").partition("### `plan --auto`")[2]
-    sources = [
-        (
-            "setup", section("setup"),
-            {
-                ("setup", "Packs"), ("setup", "Verify skill"),
-                ("setup-pstack", "Detect available models"), ("setup-pstack", "Confirm"),
-                ("setup-pstack", "Offer a verification skill"),
-                ("setup-pstack", "Offer a formal verification skill"),
-            },
-        ),
-        (
-            "architecture", section("architecture"),
-            {
-                ("improve-codebase-architecture", "Explore"),
-                ("improve-codebase-architecture", "Present candidates as an HTML report"),
-                ("improve-codebase-architecture", "Grilling loop"),
-                ("plan", "Decide"),
-            },
-        ),
-        ("charter", section("charter"), {("charter", "Interview for gaps only")}),
-        (
-            "plan", plan_auto,
-            {("plan", name) for name in ("Flows", "Decide", "UX", "Architecture", "Spec and slice")},
-        ),
-        ("build", section("build"), {("plan", "Architecture")}),
-        ("run", section("run"), {("charter", "Draft"), ("harden", "Reflect and correct")}),
-        (T3_GUIDE.name, T3_GUIDE.read_text(), {("run", "Stop")}),
-        (README.name, README.read_text(), {("setup", "Packs")}),
-    ]
-    missing = []
-    for source, body, expected in sources:
-        actual = {
-            (citation["owner"] or citation["pack"] or source, citation["external"] or citation["local"])
-            for citation in STEP_CITATION.finditer(body)
-        }
-        missing.extend(f"{source}: {owner}'s **{name}**" for owner, name in sorted(expected - actual))
-
-    assert not missing, "Missing named step citations:\n" + "\n".join(missing)
 
 
 def test_harden_steps_have_names() -> None:

@@ -1937,8 +1937,8 @@ def test_how_it_works_ask_section_says_gated_always_waits_large_waits_only_witho
     assert_says(
         ask_docs_raw(),
         lambda s: s.startswith("A Gated decision"),
-        "A Gated decision always waits on you, with a recommendation the panel prepared.",
-        "how-it-works must say a Gated decision always waits on you, with a recommendation the panel prepared",
+        "A Gated decision always waits on you, with a recommendation the panel prepared or, when it was sized again, the answer as built.",
+        "how-it-works must say a Gated decision always waits on you, with a recommendation the panel prepared or, when it was sized again, the answer as built",
     )
 
 
@@ -3038,7 +3038,7 @@ def test_ask_sizing_says_the_size_selects_the_tier_except_under_auto_grill() -> 
 def test_ask_says_under_auto_grill_the_size_is_recorded_but_does_not_change_who_answers() -> None:
     assert_says(
         ask_section(),
-        lambda s: "does not change who answers" in s,
+        lambda s: s.startswith("Under `--auto-grill` outside `plan --auto`, sizing runs too"),
         "Under `--auto-grill` outside `plan --auto`, sizing runs too and its size is recorded, but the size does not change who answers: these are its own rules.",
         "Ask must say under `--auto-grill` outside `plan --auto` sizing runs and is recorded but does not change who answers",
     )
@@ -3078,7 +3078,7 @@ def test_glossary_gate_says_no_agent_settles_a_gated_kind_except_under_auto_gril
         glossary_entry("Gate"),
         lambda s: s.startswith("A named kind of decision"),
         f"A named kind of decision no agent settles on its own ({EXCEPT_AUTO_GRILL}, see Ask): "
-        "money movement, live data, a deploy, secrets, auth, a public contract used outside the repo.",
+        "money movement, live data, a deploy, secrets, auth, a public contract used outside the repo, a data model already used outside the repo.",
         "the Gate entry must say no agent settles a named kind on its own, except under `--auto-grill` outside `plan --auto`, and list the kinds",
     )
 
@@ -3191,7 +3191,7 @@ def test_live_sizing_a_size_is_not_fixed_when_a_decision_is_recorded() -> None:
 
 def test_live_sizing_only_a_decision_with_a_size_line_is_recounted() -> None:
     _pinned(_live_sizing_sentences(), "Ask's Live sizing paragraph", _has("Only a decision that carries"), "containing 'Only a decision that carries'",
-            "Only a decision that carries a `size:` line is re-counted; a decision the owner answered has none and is never re-sized.")
+            "Only a decision that carries a `size:` line is re-counted, and a decision the owner answered (in an attended session, by settling its `human` entry, or with ✗ on its returned entry) is never re-counted.")
 
 
 def test_live_sizing_the_lead_recounts_each_such_decisions_dependents_at_ticket_writing_show_the_order_and_a_citing_decision() -> None:
@@ -3225,7 +3225,7 @@ def test_live_sizing_a_resize_runs_only_unattended_and_attended_it_is_an_attende
 
 
 def test_live_sizing_a_size_n_a_entry_carries_no_decision_and_is_never_recounted() -> None:
-    _pinned(_live_sizing_sentences(), "Ask's Live sizing paragraph", _has("never re-counted"), "containing 'never re-counted'",
+    _pinned(_live_sizing_sentences(), "Ask's Live sizing paragraph", _starts("An entry marked `size: n/a`"), "starting 'An entry marked `size: n/a`'",
             "An entry marked `size: n/a` carries no decision and is never re-counted.")
 
 
@@ -3260,8 +3260,8 @@ def test_live_sizing_in_a_resizes_panel_or_debate_the_answer_as_built_takes_the_
 
 
 def test_live_sizing_a_resize_that_upholds_no_objection_keeps_the_built_answer_and_records_the_size_line() -> None:
-    _pinned(_resize_sentences(), "Ask's re-size paragraph", _starts("If the process upholds no objection"), "starting 'If the process upholds no objection'",
-            "If the process upholds no objection (consensus, in the debate's sense), the built answer stands and the new `size:` line is recorded.")
+    _pinned(_resize_sentences(), "Ask's re-size paragraph", _starts("If the panel or debate upholds no objection"), "starting 'If the panel or debate upholds no objection'",
+            "If the panel or debate upholds no objection (consensus, in the debate's sense), the built answer stands and the new `size:` line is recorded.")
 
 
 def test_live_sizing_a_resize_that_ends_on_another_answer_follows_the_human_tier() -> None:
@@ -3279,14 +3279,19 @@ def test_live_sizing_built_tickets_are_not_undone_and_nothing_built_changes_with
             "Tickets already built are not undone by the re-size itself, and nothing built is changed without the owner.")
 
 
-def test_live_sizing_a_resize_outcome_goes_on_the_open_returned_entry_as_a_follow_up_or_posts_a_human_entry() -> None:
-    _pinned(_resize_sentences(), "Ask's re-size paragraph", _starts("Where the decision already has an open entry"), "starting 'Where the decision already has an open entry'",
-            "Where the decision already has an open entry (a `(returned)` one), the outcome goes on that entry as a follow-up comment and the entry then waits as a `human` entry, and no second entry is posted; otherwise a `human` entry is posted.")
+def test_live_sizing_a_resize_that_sends_a_decision_to_the_owner_follows_up_an_open_human_entry_or_posts_one_linking_an_open_returned_entry() -> None:
+    _pinned(_resize_sentences(), "Ask's re-size paragraph", _starts("A re-size that sends the decision to the owner"), "starting 'A re-size that sends the decision to the owner'",
+            "A re-size that sends the decision to the owner adds a follow-up comment to its open `human` entry when it has one, with no second entry; otherwise it posts a `human` entry, which links the decision's open returned entry when there is one, and that returned entry's 👍 and ✗ keep their meaning.")
 
 
 def test_live_sizing_the_old_resize_sentences_are_gone() -> None:
     text = " ".join(SKILL.read_text().split())
-    for gone in ("the options with the answer as built marked among them", "At two dependents"):
+    for gone in (
+        "the options with the answer as built marked among them",
+        "At two dependents",
+        "the entry then waits as a `human` entry",
+        "Where the decision already has an open entry",
+    ):
         assert gone not in text, f"SKILL.md must no longer say {gone!r}"
 
 
@@ -3301,8 +3306,10 @@ def test_live_sizing_a_resize_is_recorded_as_a_second_size_line_or_a_follow_up_c
 
 
 def test_live_sizing_a_resize_under_auto_grill_outside_plan_auto_does_not_change_who_answers() -> None:
-    _pinned(_resize_sentences(), "Ask's re-size paragraph", _has("--auto-grill"), "containing '--auto-grill'",
-            "Under `--auto-grill` outside `plan --auto`, a re-size is recorded and, as sizing there, does not change who answers.")
+    exact = "Under `--auto-grill` outside `plan --auto`, a re-size is recorded and, as sizing there, does not change who answers; the rest of this paragraph is about every other unattended run."
+    sentences = _resize_sentences()
+    _pinned(sentences, "Ask's re-size paragraph", _has("--auto-grill"), "containing '--auto-grill'", exact)
+    assert sentences[1] == exact, f"Ask's re-size paragraph must say the --auto-grill sentence second, so it frames every tier sentence after it; its second sentence is: {sentences[1]}"
 
 
 def _plan_spec_and_slice() -> str:
@@ -3423,3 +3430,57 @@ def test_live_sizing_the_sequence_diagram_status_line_carries_decision_counts(pa
     hits = [x.strip() for x in path.read_text().splitlines() if "R->>You: status table" in x]
     assert len(hits) == 1, f"{path.name} must have exactly one 'R->>You: status table' diagram line; found {len(hits)}. It must say: {exact}"
     assert hits[0] == exact, f"{path.name}'s diagram line must say exactly: {exact}\nfound: {hits[0]}"
+
+
+# decision-sizing 04, third attempt: a data model used outside the repo is Gated, a re-size on the `human` tier
+# recommends the answer as built, and a re-size that reaches the owner follows up or links the open entry.
+def test_live_sizing_the_gated_row_names_a_data_model_already_used_outside_the_repo() -> None:
+    exact = "| **Gated** | Matches a named gate: money movement, live data, a deploy, secrets, auth, a public contract used outside the repo, a data model already used outside the repo | `human` |"
+    row = _ask_table_row("**Gated**")
+    assert row == exact, f"Ask's Gated row must say exactly: {exact}\nfound: {row}"
+
+
+def test_live_sizing_only_the_gated_row_of_the_sizing_table_claims_a_data_model() -> None:
+    rows = [x.strip() for x in ask_section().splitlines() if x.startswith("| **")]
+    claiming = [r for r in rows if "data model" in r]
+    assert len(claiming) == 1 and claiming[0].startswith("| **Gated** |"), (
+        f"exactly one row of Ask's Sizing table, the Gated row, must claim a data model; found {claiming}"
+    )
+
+
+def test_live_sizing_how_it_works_before_any_tier_lists_a_data_model_used_outside_the_repo_as_gated() -> None:
+    text = (ROOT / "docs" / "how-it-works.md").read_text()
+    paragraphs = [p for p in re.split(r"\n\s*\n", text) if p.strip().startswith("Before any tier")]
+    assert len(paragraphs) == 1, f"docs/how-it-works.md must have exactly one paragraph starting 'Before any tier'; found {len(paragraphs)}"
+    _pinned(_live_sentences(paragraphs[0]), "docs/how-it-works.md's 'Before any tier' paragraph", _starts("Before any tier applies"), "starting 'Before any tier applies'",
+            "Before any tier applies, a sizer sizes each unattended decision by what a wrong answer costs: Gated (money, live data, a deploy, secrets, auth, a public contract or a data model used outside the repo), Large, Medium or Small.")
+
+
+def test_live_sizing_the_human_bullet_says_a_resizes_entry_recommends_the_answer_as_built() -> None:
+    lines = ask_section().splitlines()
+    start = next((i for i, l in enumerate(lines) if l.startswith("- **human:**")), None)
+    assert start is not None, "Ask must hold a bullet starting '- **human:**'"
+    end = next((i for i in range(start + 1, len(lines)) if not lines[i].strip() or lines[i].startswith("- **")), len(lines))
+    _pinned(_live_sentences("\n".join(lines[start:end])), "Ask's human bullet", _has("recommendation the panel prepared"), "containing 'recommendation the panel prepared'",
+            "A Gated question's entry carries a recommendation the panel prepared: one red team and the arbiter, as for a Medium decision, except that a re-size's entry recommends the answer as built (live sizing, below).")
+
+
+def test_live_sizing_the_charter_says_a_returned_entry_never_waits_though_a_resize_can_add_a_human_entry() -> None:
+    text = SKILL.read_text()
+    charter = text.split("## `/autopilot charter`", 1)[1].split("\n## `/autopilot plan`", 1)[0]
+    paragraphs = [p for p in re.split(r"\n\s*\n", charter) if p.strip().startswith("The Autonomy lines above are the default.")]
+    assert len(paragraphs) == 1, f"the charter section must have exactly one paragraph starting 'The Autonomy lines above are the default.'; found {len(paragraphs)}"
+    _pinned(_live_sentences(paragraphs[0]), "the charter's Autonomy paragraph", _starts("A `returned` entry never waits"), "starting 'A `returned` entry never waits'",
+            "A `returned` entry never waits, though a re-size can add a separate `human` entry that does ([Ask](#ask), live sizing): nobody answering in time costs a cheap redo later, while waiting costs the whole run (party-votes' pricing decision held its tickets for 43 hours, and the owner then took the recommended answer).")
+    stale = [s for s in _live_sentences(text) if "A `returned` decision never waits" in s]
+    assert not stale, f"SKILL.md must no longer say 'A `returned` decision never waits': {stale}"
+
+
+def test_live_sizing_a_returned_decision_approved_with_thumbs_up_is_still_recounted_at_the_ordinary_count() -> None:
+    _pinned(_live_sizing_sentences(), "Ask's Live sizing paragraph", _has("approved with 👍"), "containing 'approved with 👍'",
+            "A `(returned)` decision the owner approved with 👍 is still re-counted, and the Large row's lower count for an unapproved one no longer applies to it.")
+
+
+def test_live_sizing_a_resize_on_the_human_tier_runs_no_panel_and_recommends_the_answer_as_built() -> None:
+    _pinned(_resize_sentences(), "Ask's re-size paragraph", _starts("Where that tier is `human`"), "starting 'Where that tier is `human`'",
+            "Where that tier is `human` (the new size is Gated, or a charter line pins the topic to `human`), no panel or debate runs: its `human` entry recommends the answer as built and names the tickets already built on it.")

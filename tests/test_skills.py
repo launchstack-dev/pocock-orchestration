@@ -115,6 +115,17 @@ def readme_row(name: str) -> str:
     return next(x for x in README.read_text().splitlines() if x.startswith(f"| `{name} "))
 
 
+def test_readme_carries_the_flow_diagrams_verbatim() -> None:
+    """The GitHub front page shows every flow; the copies can't drift from docs/how-it-works.md."""
+    docs = (ROOT / "docs" / "how-it-works.md").read_text()
+    readme = (ROOT / "README.md").read_text()
+    for heading in ("### Inside one build", "### Unattended: launch and run", "### The lifecycle", "### Architecture review → autopilot"):
+        body = docs.split(heading, 1)[1]
+        block = re.search(r"```mermaid\n.*?```", body, re.S)
+        assert block, f"no diagram under {heading}"
+        assert block.group(0) in readme, f"README must carry the {heading[4:]} diagram verbatim"
+
+
 def test_readme_says_build_calls_verify() -> None:
     build, verify = readme_row("build"), readme_row("verify")
     assert "verify" in build.replace("`verify-<app>`", ""), "README build row must name verify"
@@ -1456,7 +1467,8 @@ def test_run_intro_cites_the_guard_without_calling_judgment_stops_mechanical() -
 
 
 def test_readme_has_one_hard_stops_line_and_it_points_to_the_guard() -> None:
-    lines = [ln for ln in README.read_text().splitlines() if re.search(r"hard.stops?", ln, re.I)]
+    prose = re.sub(r"```mermaid\n.*?```", "", README.read_text(), flags=re.S)  # diagram labels aren't a restated rule
+    lines = [ln for ln in prose.splitlines() if re.search(r"hard.stops?", ln, re.I)]
     assert len(lines) == 1, f"README needs exactly one hard-stops line, found {len(lines)}"
     assert "run-guard.sh" in lines[0]
 

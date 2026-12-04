@@ -97,7 +97,7 @@ The merge gate passes only when every one of these holds on the PR's current hea
 
 ### Unattended: launch and run
 
-`/autopilot launch` is attended and short. `/autopilot run` is the long unattended part. A run is done when `bin/acceptance` says so, not when the tickets run out.
+`/autopilot launch` is attended and short. `/autopilot run` is the long unattended part. A run is done when `bin/acceptance` says so, not when the tickets run out. With no charter there is no acceptance list: the run is done when every named spec is merged.
 
 ```mermaid
 sequenceDiagram
@@ -187,7 +187,7 @@ Groups follow dependencies, never themes. Issues that share files or need an ord
 | Merge | the merge gate, the same in both | the merge gate |
 | Decisions | asked in the session | posted on the parent issue's decision list; the run goes on with other work |
 
-**Moving a backlog to headless:** triage it yourself first, so the work is in specs with ready tickets. Then use `/autopilot launch` with those specs named, for example "launch, build specs X and Y". This needs no charter. A charter adds `plan --auto` for work that has no tickets yet, and an acceptance list that decides when the run is done.
+**Moving a backlog to headless:** triage it yourself first, so the work is in specs with ready tickets. Then use `/autopilot launch` with those specs named, for example "launch, build specs X and Y". This needs no charter. A charter adds `plan --auto` for work that has no tickets yet, and an acceptance list that decides when the run is done. Without a charter, the run is done when every named spec is merged.
 
 ### Architecture review → autopilot
 

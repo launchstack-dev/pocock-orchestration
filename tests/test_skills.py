@@ -1707,3 +1707,53 @@ def test_routing_long_run_line_names_launch_and_matches_claude_md() -> None:
     assert long_run((ROOT / "CLAUDE.md").read_text()) == template
     assert "/autopilot launch" in README.read_text().split("## Quick start", 1)[1].split("\n## ", 1)[0]
 
+
+
+def test_no_charter_run_is_done_when_every_named_spec_is_merged() -> None:
+    # Spec post-review-fixes "Run loop (01)", issue 06: without a charter there is no acceptance list or verdict line.
+    done = "every named spec merged"
+    # Brief fills a no-charter completion condition that drops the verdict requirement.
+    brief = step_text(section("launch"), "Brief")
+    assert done in brief, "launch's Brief must define no-charter done as every named spec merged"
+    no_charter_lines = [x for x in brief.splitlines() if re.search(r"no[- ]charter", x)]
+    assert any("verdict" in x for x in no_charter_lines), "Brief's no-charter variant must say the verdict requirement is dropped"
+    # Stop carries the matching rule; the charter path still needs bin/acceptance exit 0 and (b) still covers parked or waiting specs.
+    stop = step_text(section("run"), "Stop")
+    assert done in stop, "run's Stop must end a no-charter run when every named spec is merged"
+    assert "bin/acceptance" in stop and "exits 0" in stop, "Stop's charter path must still require bin/acceptance exit 0"
+    assert "(b)" in stop and "parked" in stop and "waiting" in stop, "a parked or waiting spec must still end under (b)"
+    # No charter yet states the same rule, and the full loop returns once a charter lands.
+    assert done in step_text(section("run"), "No charter yet"), "No charter yet must name every named spec merged as done"
+
+
+def test_pick_skips_a_region_held_on_an_open_entry() -> None:
+    # Spec post-review-fixes "Run loop (01)", issue 07: a plan held on an open D<n> is not re-dispatched every turn.
+    run = section("run")
+    pick = step_text(run, "Pick the next unit from the state")
+    # Pick skips a held region (a pushed plan/<slug> branch plus an open entry it waits on) until the entry is settled.
+    assert re.search(r"\bheld\b", pick), "Pick must name a region held on an open entry"
+    assert re.search(r"plan/<[\w-]+>", pick), "Pick must identify a held region by its pushed plan/<slug> branch"
+    assert "open entry" in pick, "Pick must say the region waits on an open entry"
+    assert "skip" in pick, "Pick must skip a held region"
+    assert "settled" in pick, "Pick must skip the region until the entry is settled"
+    # Once settled the region is takeable again and the next plan resumes from the pushed plan branch.
+    assert "pushed" in pick, "Pick must say the next plan starts from the pushed plan branch"
+    # A held region counts toward run's Stop: no unit is takeable.
+    stop = step_text(run, "Stop")
+    assert re.search(r"\bheld\b", stop), "Stop must count a held region as a reason no unit is takeable"
+
+
+def test_turn_tally_is_checkpointed_and_resumed_after_compaction() -> None:
+    # Spec post-review-fixes "Run loop (01)", issue 08: the tally lives in the checkpoint, so a compaction cannot reset it.
+    # Roles is a `## Roles` section, not a `/autopilot X` one, so section() cannot reach it.
+    roles = SKILL.read_text().split("\n## Roles", 1)[1].split("\n## ", 1)[0]
+    record = next(x for x in roles.splitlines() if x.startswith("**Record.**")).lower()
+    assert "turn tally" in record, "Roles' Record must list the turn tally among the checkpoint fields"
+    tally_with_checkpoint = r"tally[^.]*checkpoint|checkpoint[^.]*tally"
+    run = section("run")
+    reload = step_text(run, "Reload state")
+    assert re.search(tally_with_checkpoint, reload), "run's Reload state must resume the tally from a checkpoint"
+    assert "latest" in reload, "Reload state must take the latest checkpoint's tally"
+    report = step_text(run, "Report")
+    assert re.search(tally_with_checkpoint, report), "run's Report must point the tally rule at the checkpoint, not only the wave report"
+    assert "n minus 3" in report, "the N-3 stop rule stays in Report"

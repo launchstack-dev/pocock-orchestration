@@ -19,7 +19,7 @@ In Claude Code the command is `/autopilot <command>`. In Codex it is `$autopilot
 | `verify [repo]` | attended | Creates or refreshes the repo's `verify-<app>` skill. It is used only with `--prove`. |
 | `harden` | attended | Runs `/pstack:reflect`, then `/pstack:correct`, which turns repeat mistakes into types, lint rules or tests. |
 | `launch [repo]` | attended, short | Preflight → Brief → Confirm → Start. It starts an unattended `run`, running `charter` first when there is no charter. |
-| `run` | unattended | The long loop that `launch` starts: plan and build from the charter until `bin/acceptance` says DONE or the turn bound is reached. You don't type it yourself. |
+| `run` | unattended | The long loop that `launch` starts: plan and build from the charter until `bin/acceptance` says DONE (with no charter, until every named spec is merged) or the turn bound is reached. You don't type it yourself. |
 
 The `flows` skill (`skills/flows/`) is also available on its own: it maps the user flows a feature serves before planning.
 

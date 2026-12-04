@@ -80,7 +80,7 @@ flowchart TD
   arbiter -->|scrap| replan["Back to plan's Architecture"]
 ```
 
-**Unattended: launch and run.** Launch is short and attended. The run is the long unattended loop, and it ends when `bin/acceptance` says DONE, not when the tickets run out. ([details](docs/how-it-works.md#unattended-launch-and-run))
+**Unattended: launch and run.** Launch is short and attended. The run is the long unattended loop, and it ends when `bin/acceptance` says DONE (with no charter, when every named spec is merged), not when the tickets run out. ([details](docs/how-it-works.md#unattended-launch-and-run))
 
 ```mermaid
 sequenceDiagram
@@ -166,7 +166,7 @@ Outside the flow: `/qa-only` and `/qa` test the running app by hand, and `/pstac
 | `routes [show \| set \| reset]` | yes | Shows or changes which harness and model runs each role, for this run, this repo or this machine. |
 | `charter` | yes | Writes `docs/agents/charter.md` and `docs/agents/acceptance.json` from your goals, dry-runs the checks and creates the parent issue: the standard an unattended run decides against. |
 | `launch [repo]` | yes, short | Preflight → Brief → Confirm → Start. Starts an unattended `run`: prints the `/goal` line on Claude Code, and opens the run thread itself under T3. |
-| `run` | no | The loop `launch` starts. It plans and builds from the charter until `bin/acceptance` says DONE or the turn bound is reached. |
+| `run` | no | The loop `launch` starts. It plans and builds from the charter until `bin/acceptance` says DONE (with no charter, until every named spec is merged) or the turn bound is reached. |
 
 Options for the commands above
 

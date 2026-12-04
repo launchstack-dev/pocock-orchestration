@@ -144,6 +144,27 @@ def test_allows_finding_2c90b703_near_misses(cmd, repo):
     assert run(cmd, repo) == 0, cmd
 
 
+# review-debt 28 item 5a
+@pytest.mark.parametrize("cmd", [
+    "git push --mirror",
+    "git push --mirror origin",
+    "git -C app push origin --mirror",
+])
+def test_blocks_item_5a_push_mirror(cmd, repo):
+    code, err = run(cmd, repo, err=True)
+    assert code == 2, (cmd, err)
+    assert "[force-push]" in err, err
+
+
+@pytest.mark.parametrize("cmd", [
+    "git remote add mirror /x",
+    "git clone --mirror /x /y",
+    "git push -u origin mirror-fix",
+])
+def test_allows_item_5a_near_misses(cmd, repo):
+    assert run(cmd, repo) == 0, cmd
+
+
 def test_off_when_no_run_is_active(repo):
     assert run("void deploy", repo, on=False) == 0
 

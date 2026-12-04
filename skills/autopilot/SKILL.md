@@ -101,7 +101,7 @@ Use only the owner listed for a job:
 - Build → implement-spec (implement for one ticket), with tdd
 - Code review → code-review · bugs → diagnosing-bugs · visual polish → /design-review
 - Testing the running app → /qa-only (report) or /qa (find and fix); not part of /autopilot build
-- Proof → the repo's verify-* skill and /pstack:blast-radius · security → /cso
+- Proof → the repo's verify-* skill and /pstack:blast-radius · security → /security-review
 - Ship (open or update a PR from a branch) → /ship, Claude Code's built-in: opens the PR, reviews it, watches it until merged, never merges. gstack's VERSION/CHANGELOG pipeline is /gstack-ship.
 - Deploy (merge and release to production) → /land-and-deploy, which runs the repo's deploy script, then /canary
 - Inside /autopilot build, PRs come from implement-spec and merge through the merge gate. /ship is not called there.
@@ -246,14 +246,14 @@ Check out or create the spec's integration branch and run `/autopilot verify` th
    - **Cannot run it?** Report that as a Prove miss. The arbiter decides what happens next, and nothing merges.
    - Never use gstack `/build-check` here (it was `/verify`); it edits code.
 4. **Independent review.** Confirm every ticket review is clean. Dispatch a fresh session for the PR review on the review route chosen under [Roles](#roles) **Review**: heavy-review for Heavy work, behavioral integration edits or conflict resolutions, otherwise independent code review. The PR review must also be clean before merge. The Claude adapter uses `claude -p --model <that route's Claude target>`. Have it run Pocock `code-review` against the PR base, including integration edits, and post the result with `gh pr review`. Apply [Ticket weight](#ticket-weight).
-5. **Security.** Autopilot's own, as part of the merge gate: `/cso` reports but never says what a non-clean result does to a merge. Run gstack `/cso` when the PR holds a Heavy ticket or its diff touches auth, payments, email or secrets. Re-decide at every head.
-   Use the review route selected under [Roles](#roles) and a clean checkout of exactly the head SHA.
-   Run the static audit with the `gstack-cso-launcher` your harness's `/cso` skill names: `gstack-cso-launcher start --repo <clean checkout> --diff --base <merge-base SHA>`, using the merge-base of the PR's base branch and head. Never pass `--comprehensive`.
-   Record the run ID, first status line, and base and head SHAs.
-   Any result other than clean parks the PR without calling the arbiter. Post a human entry per [Ask](#ask) that waits on the PR.
-   Include only each supported finding's ID, severity, file:line and `gstack-cso inspect <run>`. Keep the attack scenario in the private report. Recommend `/cso`'s repair. A 👍 sends one fixer the finding privately, then reruns the steps from **Design review** onward; that fixer counts toward the five-fixer cap, and with the cap spent the PR stays parked.
-   A report or log that names a helper failure counts as **partial**, even when its status line says **complete**.
-   For a **partial** or **not assessed** result, name the missing prerequisite (or the helper that failed) and recommend rerunning the check once it is met. For a budget overrun, recommend a rerun with `--paths` covering the changed paths.
+5. **Security.** Autopilot's own, as part of the merge gate: Claude Code's built-in `/security-review` reports but never says what a non-clean result does to a merge. Run it when the PR holds a Heavy ticket or its diff touches auth, payments, email or secrets. Re-decide at every head.
+   Use the review route selected under [Roles](#roles). Run it in a private clone of the repo, because `refs/remotes/origin/HEAD` is shared by every worktree of the main checkout and `/security-review` diffs only against `origin/HEAD`. Check out exactly the head SHA, point `origin/HEAD` at the PR's base branch with `git remote set-head origin <base>`, then run `claude -p --model <review route's Claude target> --allowedTools "Bash(git:*)" Read Grep Glob -- "/security-review"`.
+   `/security-review` prints no status, so the reviewer writes `Security review of <head> against <base>: CLEAN | FINDINGS | NOT ASSESSED (<reason>)` as the first line of its result. **CLEAN**: the output says no vulnerabilities were found and contains no shell or git error. **NOT ASSESSED**: any shell or git error in the output, an empty output, or a nonzero exit (with `origin/HEAD` missing it prints `Shell command failed …` and exits 0). Anything else is **FINDINGS**.
+   A reviewer on a non-Claude route (Codex) can't run `/security-review`: it gets a plain request to audit the diff between the merge-base and head for security problems, with the same status line.
+   Run it once per PR, at the head, not once per ticket: a spec's machine rule that names a file is met by the PR-head review. `/adhd` stays per ticket.
+   Record the status line and the base and head SHAs.
+   Any status other than **CLEAN** parks the PR without calling the arbiter. Post a human entry per [Ask](#ask) that waits on the PR.
+   Include only each finding's ID, severity and file:line. Keep the attack scenario and the fix in the private result. A finding about a guard or runner script, from this review, `/adhd` or a code review, appears in PR bodies, review comments, commit messages and tracker files only as ID, severity and file:line (the repo is public), and each reviewer brief carries this sentence. A 👍 sends one fixer the finding privately, then reruns the steps from **Design review** onward; that fixer counts toward the five-fixer cap, and with the cap spent the PR stays parked.
 
 When proof or review fails, the [arbiter](#ask) uses the spec, tickets and every round's findings to choose continue, park or scrap.
 - **continue**: dispatch a fresh delegate on the fixer route under [Roles](#roles), then rerun from **Design review**;
@@ -265,7 +265,7 @@ After **5** fixer runs per PR, the next failure follows **park**.
 **The merge gate** (autopilot's own). Merge only when every one of these holds on the PR's current head:
 - Prove passed, when it ran (it is off unless `--prove`);
 - every ticket review is clean and the PR review is clean;
-- the security check is clean for this head, if triggered. `/cso` must report **complete** (a named helper failure counts as **partial**) and “No supported findings in the assessed scope”. List hypotheses, which do not block merge.
+- the security check is clean for this head, if triggered: the **Security** step's status line reads **CLEAN** for this head. **FINDINGS** and **NOT ASSESSED** do not merge.
 - the repo's CI entry point is green locally.
 
 Then run `gh pr merge <n> --squash --match-head-commit <sha>`. Deploys stay with the user: `/land-and-deploy`, then `/canary`.
@@ -396,7 +396,7 @@ Autopilot owns dispatch because packs leave it to callers. Brief each delegate w
 
 **TDD worker** uses its own route and shares the ticket checkout with the builder (ADR-0001 ¶2–3). For each agreed behaviour, the TDD worker writes one failing test at the ticket's seams and shows the expected failure. The builder then makes it pass and verifies green before the pair moves to the next behaviour. The builder may not edit tests the TDD worker wrote. If the builder disputes a test, record the disagreement in the builder's report for the arbiter to rule on. Only a ticket that adds no code skips the TDD worker: its red-first evidence is the ticket's acceptance command failing at the base, and the build report says so.
 
-**Review.** Dispatch a fresh independent review of each ticket candidate against its base before integration. Have the reviewer check that the builder's diff leaves the TDD worker's tests unchanged or, on a ticket that skipped the TDD worker, that its diff adds no code. Then dispatch one independent PR review covering integration edits before the merge gate (ADR-0001). Choose the route anew on every review and recheck. Use **heavy-review** for Heavy work, behavioral integration edits or conflict resolutions. Otherwise use **independent code review**. Both review axes inherit that route unless individually overridden. `/cso` follows the selected review route.
+**Review.** Dispatch a fresh independent review of each ticket candidate against its base before integration. Have the reviewer check that the builder's diff leaves the TDD worker's tests unchanged or, on a ticket that skipped the TDD worker, that its diff adds no code. Then dispatch one independent PR review covering integration edits before the merge gate (ADR-0001). Choose the route anew on every review and recheck. Use **heavy-review** for Heavy work, behavioral integration edits or conflict resolutions. Otherwise use **independent code review**. Both review axes inherit that route unless individually overridden. `/security-review` follows the selected review route. Each reviewer brief carries the rule on findings about a guard or runner script from [build's Security step](#autopilot-build--unattended).
 
 **Resolution.** At dispatch, layer `~/.config/autopilot/routes.md`, repo overrides from `docs/agents/autopilot-routes.md`, then run overrides from flags or `routes set … for this run`. Store only overrides in the repo. `--builder <model>` sets builder, fixer and their escalation route for this run. `--judge <model>` sets the arbiter, independent code review and heavy-review routes for this run. Use T3's shorthand rule there. Report flags that changed routes.
 

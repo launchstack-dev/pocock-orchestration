@@ -135,7 +135,7 @@ run-guard.sh off <run id>              # disarm it (the run's stop does this)
 - **Ticket weight** is recorded on each ready ticket:
   - **Lite** is a bounded change with clear criteria.
   - **Standard** is everything else.
-  - **Heavy** covers money, auth or the data model. It adds DESIGN-IT-TWICE in planning, `/pstack:interrogate` in review, and always runs `/cso`.
+  - **Heavy** covers money, auth or the data model. It adds DESIGN-IT-TWICE in planning, `/pstack:interrogate` in review, and always runs `/security-review`.
 
 ## Never called by autopilot
 

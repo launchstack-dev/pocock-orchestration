@@ -22,7 +22,7 @@ PSTACK = sorted(glob.glob(str(HOME / ".claude/plugins/cache/*/pstack/*/skills"))
 ALL_ROOTS = [*ROOTS, *PSTACK]
 
 GSTACK = ["plan-design-review", "plan-eng-review", "design-consultation",
-          "design-shotgun", "design-review", "cso", "land-and-deploy", "canary",
+          "design-shotgun", "design-review", "land-and-deploy", "canary",
           "qa-only", "build-check"]
 POCOCK = ["setup-matt-pocock-skills", "grill-with-docs", "prototype",
           "codebase-design", "to-spec", "to-tickets", "implement-spec", "tdd",
@@ -1570,60 +1570,82 @@ def test_setup_guard_step_adds_the_codex_hook_in_the_same_ask() -> None:
     assert "status codex" in step, "setup's Run guard step must check status codex"
 
 
-CSO_LAUNCHER = HOME / ".claude/skills/gstack/bin/gstack-cso-launcher"
-
-
-def check_cso_launcher(path: Path) -> None:
-    import subprocess
-
-    assert path.is_file() and os.access(path, os.X_OK), f"{path} must exist and be executable"
-    help_text = subprocess.run([str(path), "--help"], capture_output=True, text=True, timeout=10).stdout
-    for token in ("start", "--diff", "--base"):
-        assert token in help_text, f"{path} --help must list {token}"
-
-
-def test_cso_launcher_contract() -> None:
-    check_cso_launcher(CSO_LAUNCHER)
-
-
 def build_paragraph(start: str) -> str:
     build = section("build")
     at = build.index(start)
     return build[at:].split("\n\n", 1)[0]
 
 
-def test_cso_invocation_is_defined_once_in_the_security_step() -> None:
-    text = SKILL.read_text()
-    build = section("build")
-    security = step_text(build, "Security")
-    for flag in ("--diff", "--base"):
-        assert text.count(flag) == security.count(flag) >= 1, f"{flag} must appear only in build's Security step"
-    assert "--comprehensive" in security and re.search(r"never[^.]*--comprehensive", security)
-    assert "merge-base" in security
-    assert re.search(r"clean checkout of exactly the head sha", security)
-    assert "gstack-cso inspect" in security
-
-
-def test_merge_gate_security_line_cites_cso_clean() -> None:
-    gate = build_paragraph("**The merge gate**")
-    line = next((x for x in gate.splitlines() if "cso" in x.lower() or "security" in x.lower()), "")
-    assert "No supported findings in the assessed scope" in line, "gate must cite /cso's own clean wording"
-    assert re.search(r"hypothes[ie]s", line) and re.search(r"not blocking|don't block|do not block", line)
-
-
-def test_security_step_counts_a_named_helper_failure_as_partial() -> None:
+def test_security_step_runs_security_review_on_a_private_clone_of_the_head() -> None:
     security = step_text(section("build"), "Security")
-    sentences = [s for s in re.split(r"(?<=\.) ", security) if "helper failure" in s]
-    assert sentences, "Security must say what a named helper failure counts as"
-    for sentence in sentences:  # every such sentence, so an added contradicting one is caught
-        assert "report or log" in sentence and "counts as **partial**" in sentence, "a report or log naming a helper failure must count as partial"
-    assert "complete" in sentences[0], "the rule must hold even when the status line says complete"
+    for needle in (
+        "/security-review",
+        "private clone",
+        "exactly the head sha",
+        "git remote set-head origin <base>",
+        "claude -p --model",
+        '--allowedtools "bash(git:*)" read grep glob',
+        "origin/head",
+    ):
+        assert needle in security, f"build's Security step must contain {needle!r}"
+    for gone in ("/cso", "gstack-cso", "--comprehensive"):
+        assert gone not in security, f"build's Security step must no longer contain {gone!r}"
 
 
-def test_merge_gate_security_line_counts_a_helper_failure_as_partial() -> None:
+def test_security_step_defines_the_status_line_and_not_assessed() -> None:
+    security = step_text(section("build"), "Security")
+    line = "security review of <head> against <base>: clean | findings | not assessed (<reason>)"
+    assert line in security, f"build's Security step must define the status line {line!r}"
+    assert re.search(r"first line of (its|the reviewer's) result", security), (
+        "build's Security step must say the status line is the first line of the reviewer's result"
+    )
+    sentences = re.split(r"(?<=[.!?])\s+", security)
+    not_assessed = " ".join(s for s in sentences if "not assessed" in s)
+    for trigger in ("shell or git error", "empty output", "nonzero exit"):
+        assert trigger in not_assessed, f"build's Security step must make {trigger!r} a NOT ASSESSED trigger"
+    assert "no vulnerabilities were found" in security, (
+        "build's Security step must require that CLEAN output says no vulnerabilities were found"
+    )
+    assert re.search(r"anything else[^.]*findings", security), (
+        "build's Security step must say anything else is findings"
+    )
+    assert re.search(r"exits? 0", security), (
+        "build's Security step must say /security-review can exit 0 on a shell failure"
+    )
+
+
+def test_security_step_gives_a_non_claude_route_a_plain_request_with_the_same_status_line() -> None:
+    security = step_text(section("build"), "Security")
+    sentences = re.split(r"(?<=[.!?])\s+", security)
+    route = next((s for s in sentences if "non-claude" in s), "")
+    assert route, "build's Security step must have a sentence about a non-claude route"
+    for needle in ("plain request", "merge-base", "same status line"):
+        assert needle in route, f"build's Security step must say, in its non-claude sentence, {needle!r}"
+    for needle in ("audit the diff", "security problems"):
+        assert needle in route, f"build's Security step must say the non-claude request is to {needle!r}"
+
+
+def test_security_step_runs_once_per_pr_at_the_head_and_adhd_stays_per_ticket() -> None:
+    security = step_text(section("build"), "Security")
+    sentences = re.split(r"(?<=[.!?])\s+", security)
+    once = next((s for s in sentences if "once per pr" in s), "")
+    assert once, "build's Security step must have a sentence saying the review runs once per PR"
+    for needle in ("head", "not once per ticket", "machine rule", "names a file"):
+        assert needle in once, f"build's Security step must say, in its once-per-PR sentence, {needle!r}"
+    adhd = next((s for s in sentences if "/adhd" in s), "")
+    assert adhd, "build's Security step must have a sentence about /adhd"
+    assert "per ticket" in adhd, "build's Security step must say /adhd stays per ticket"
+
+
+def test_merge_gate_security_line_requires_clean_for_the_head() -> None:
     gate = build_paragraph("**The merge gate**")
-    line = next((x for x in gate.splitlines() if "cso" in x.lower()), "").lower()
-    assert "helper failure" in line and "partial" in line, "gate must agree with build's Security step"
+    lines = [x.lower() for x in gate.splitlines() if x.lower().startswith("- the security check")]
+    assert len(lines) == 1, f"merge gate needs exactly one bullet starting '- the security check': {lines}"
+    line = lines[0]
+    for needle in ("status line", "clean", "head", "findings", "not assessed"):
+        assert needle in line, f"merge gate's security line must contain {needle!r}"
+    assert "/cso" not in line, "merge gate's security line must no longer cite /cso"
+    assert re.search(r"(not|never)[^.]*merge|does not merge|do not merge", line), "security line must say they do not merge"
 
 
 def test_arbiter_trigger_excludes_security() -> None:
@@ -1633,31 +1655,17 @@ def test_arbiter_trigger_excludes_security() -> None:
     assert "security" not in arbiter.lower()
 
 
-CODEX_CSO = HOME / ".codex/skills/gstack-cso/SKILL.md"
-
-
-def check_codex_cso(skill: Path) -> None:
-    assert skill.is_file(), f"{skill} must exist"
-    named = re.search(r"~/[^\s`'\"]*gstack-cso-launcher", skill.read_text())
-    assert named, f"{skill} must name the launcher path"
-    launcher = Path(named.group(0).replace("~", str(HOME), 1))
-    assert launcher.is_file() and os.access(launcher, os.X_OK), f"{launcher} must exist and be executable"
-
-
-@pytest.mark.skipif(not (HOME / ".codex/skills").is_dir(), reason="Codex skills not installed")
-def test_codex_gstack_cso_names_an_executable_launcher() -> None:
-    check_codex_cso(CODEX_CSO)
-
-
 def t3_review_dispatch() -> str:
     return next(p for p in T3_GUIDE.read_text().split("\n\n") if "delegate_task" in p and "reviewer" in p)
 
 
-def test_t3_cso_stage_row_inherits_the_review_route_and_names_the_security_step() -> None:
-    row = next(x for x in T3_GUIDE.read_text().splitlines() if x.startswith("| `cso` |"))
+def test_t3_security_review_stage_row_inherits_the_review_route_and_names_the_security_step() -> None:
+    rows = T3_GUIDE.read_text().splitlines()
+    assert not any(x.startswith("| `cso` |") for x in rows), "the stage table must no longer have a `cso` row"
+    row = next(x for x in rows if x.startswith("| `security-review` |"))
     cells = [c.strip() for c in row.strip("|").split("|")]
-    assert cells[1] == "selected review route", f"cso must inherit the selected review route: {cells[1]}"
-    assert "Security" in cells[2], f"cso work column must name build's Security step: {cells[2]}"
+    assert cells[1] == "selected review route", f"security-review must inherit the selected review route: {cells[1]}"
+    assert "Security" in cells[2], f"security-review work column must name build's Security step: {cells[2]}"
 
 
 def test_t3_route_editor_security_review_inherits_the_selected_review_route() -> None:
@@ -1667,8 +1675,10 @@ def test_t3_route_editor_security_review_inherits_the_selected_review_route() ->
 def test_t3_review_dispatch_covers_the_security_step() -> None:
     para = t3_review_dispatch()
     for needle in ("Security", "isolation=worktree", "candidate SHA", "HEAD", "clean tree",
-                   "~/.codex/skills/gstack-cso/SKILL.md", "`cso`"):
+                   "private clone", "/security-review", "plain request"):
         assert needle in para, f"T3 review dispatch must mention {needle}"
+    for gone in ("launcher", "gstack-cso", "`cso`"):
+        assert gone not in para, f"T3 review dispatch must no longer mention {gone}"
     assert re.search(r"(three|3) nested", para), "must authorize up to three nested challenge reviewers"
     assert re.search(r"post(ed)? nowhere|nowhere", para), "findings are returned and posted nowhere"
 
@@ -1866,3 +1876,52 @@ def test_run_id_is_made_to_the_minute_and_a_resume_reuses_the_active_id() -> Non
     assert re.search(r"-\d{4}-\d{2}-\d{2}-\d{4}\b", example.group(1)), f"example run id {example.group(1)!r} must end in date plus HHMM"
     entry = (ROOT / "GLOSSARY.md").read_text().split("**Run id**", 1)[1].split("\n\n", 1)[0].lower()
     assert "minute" in entry and "launch date" not in entry, "GLOSSARY's Run id entry must say the minute, not the launch date"
+
+
+# security-review 01 (review-debt 29 item 6): attack detail about a guard or runner script stays private.
+def test_guard_and_runner_findings_stay_private_and_reviewer_briefs_carry_the_rule() -> None:
+    build = section("build")
+    security = build[step(build, "Security") :].lower()
+    sentence = next(
+        (s for s in re.split(r"(?<=[.!?])\s+", security) if "guard or runner script" in s), ""
+    )
+    assert sentence, "the Security step needs a sentence about a guard or runner script"
+    for token in ("/adhd", "code review", "pr bodies", "review comments", "commit messages",
+                  "tracker", "id, severity and file:line", "reviewer brief"):
+        assert token in sentence, token
+    review = re.search(r"(?ms)^\*\*Review\.\*\*.*?(?=\n\n|\Z)", roles_text())
+    assert review, "## Roles needs the **Review.** paragraph"
+    for token in ("reviewer brief", "guard or runner"):
+        assert token in review.group(0).lower(), token
+
+
+# security-review 01: every restatement agrees that /security-review replaced /cso.
+def test_no_cso_remains_in_skills_readme_docs_glossary_or_claude_md() -> None:
+    pattern = re.compile(r"/cso|gstack-cso|\bcso\b", re.IGNORECASE)
+    files = [p for p in (ROOT / "skills").rglob("*") if p.is_file() and "__pycache__" not in p.parts]
+    files += [README, ROOT / "GLOSSARY.md", CLAUDE]
+    files += [p for p in (ROOT / "docs").rglob("*") if p.is_file()]
+    hits = []
+    for path in files:
+        if not path.is_file():
+            continue
+        try:
+            lines = path.read_text(encoding="utf-8").splitlines()
+        except UnicodeDecodeError:
+            continue
+        hits += [f"{path.relative_to(ROOT)}:{n}" for n, line in enumerate(lines, 1) if pattern.search(line)]
+    assert not hits, "nothing may name /cso any more: " + ", ".join(hits)
+
+
+def test_cso_is_not_in_the_installed_skills_list() -> None:
+    assert "cso" not in GSTACK, "/security-review is built into Claude Code, so `cso` leaves the installed-skills list"
+
+
+def test_routing_block_sends_security_to_security_review_in_skill_md_and_claude_md() -> None:
+    blocks = {
+        "SKILL.md": SKILL.read_text().split("## Skill routing\n", 1)[1].split("```", 1)[0],
+        "CLAUDE.md": CLAUDE.read_text().split("## Skill routing\n", 1)[1],
+    }
+    for name, block in blocks.items():
+        proof = next((x for x in block.splitlines() if x.startswith("- Proof →")), "")
+        assert "security → /security-review" in proof, f"{name} routing block's Proof line must send security to /security-review: {proof!r}"

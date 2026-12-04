@@ -17,7 +17,7 @@ flowchart TB
   you(["You: /autopilot &lt;command&gt;"]) --> harness["Harness<br/>Claude Code · T3 · Codex"]
   harness --> skill["autopilot SKILL.md<br/>the sequence + autopilot's own rules<br/>(T3.md adapter · flows skill)"]
   skill -->|reads and follows| pocock["Matt Pocock's skills<br/>decide · design · spec · build · review"]
-  skill -->|Skill tool| gstack["gstack<br/>UX · eng review · security · QA · deploy"]
+  skill -->|Skill tool| gstack["gstack<br/>UX · eng review · QA · deploy"]
   skill -.->|optional| pstack["pstack<br/>prove · blast radius · reflect"]
   pocock & gstack & pstack --> repo["Target repo<br/>CLAUDE.md routing · charter.md · acceptance.json<br/>issue tracker · pull requests"]
   guard["bin/run-guard.sh<br/>PreToolUse hook"] -.blocks risky commands during a run.-> harness
@@ -31,7 +31,7 @@ flowchart TB
 | Pack | Required? | What autopilot uses it for |
 |---|---|---|
 | [Matt Pocock's skills](https://github.com/mattpocock/skills) | yes | `setup-matt-pocock-skills`, `grill-with-docs`, `grilling`, `codebase-design`, `improve-codebase-architecture`, `triage`, `to-spec`, `to-tickets`, `implement-spec`, `implement`, `tdd`, `code-review`, `diagnosing-bugs`, `prototype`, `wayfinder` |
-| [gstack](https://github.com/garrytan/gstack) | yes | `/plan-design-review`, `/design-consultation`, `/design-shotgun`, `/design-review`, `/plan-eng-review`, `/cso`; also routed to by hand: `/qa-only`, `/qa`, `/land-and-deploy`, `/canary` |
+| [gstack](https://github.com/garrytan/gstack) | yes | `/plan-design-review`, `/design-consultation`, `/design-shotgun`, `/design-review`, `/plan-eng-review`; also routed to by hand: `/qa-only`, `/qa`, `/land-and-deploy`, `/canary` |
 | [pstack](https://github.com/cursor/plugins/tree/main/pstack) | optional | `/pstack:create-verification-skill`, `/pstack:maintain-verification-skill`, `/pstack:blast-radius`, `/pstack:interrogate`, `/pstack:reflect`, `/pstack:correct`, design red flags. Without it, autopilot skips each `/pstack:` step and names it in the report. `--prove`, `verify` and `harden` need it and stop without it. |
 | `flows` (this repo) | yes | Maps user flows before grilling, which no pack does. |
 
@@ -80,8 +80,8 @@ flowchart TD
     tdd["TDD worker<br/>failing tests only"] --> builder["Builder<br/>makes them pass,<br/>tests unchanged"] --> trev["Fresh ticket review"]
   end
   ticket --> pr["Integration branch + draft PR"]
-  pr --> dr["/design-review<br/>(UI only)"] --> prove["Prove<br/>(only with --prove)"] --> irev["Independent PR review<br/>(fresh session)"] --> cso["/cso<br/>(Heavy or risky diff)"]
-  cso --> gate{Merge gate}
+  pr --> dr["/design-review<br/>(UI only)"] --> prove["Prove<br/>(only with --prove)"] --> irev["Independent PR review<br/>(fresh session)"] --> sec["/security-review<br/>(Heavy or risky diff)"]
+  sec --> gate{Merge gate}
   gate -->|all clean| merge["gh pr merge --squash<br/>--match-head-commit"]
   gate -->|a failure| arbiter{Arbiter}
   arbiter -->|continue| fixer["Fresh fixer<br/>(max 5 per PR)"] --> dr
@@ -92,7 +92,7 @@ flowchart TD
 The merge gate passes only when every one of these holds on the PR's current head:
 - Prove passed, if it ran;
 - every ticket review and the PR review are clean;
-- `/cso` is clean, if it was triggered;
+- `/security-review` is CLEAN for the head, if it was triggered;
 - the repo's CI entry point is green locally.
 
 ### Unattended: launch and run

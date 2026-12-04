@@ -2,7 +2,7 @@
 
 `/autopilot` is a thin sequencer over three Claude Code skill packs:
 
-- [gstack](https://github.com/garrytan/gstack) for product, UX, security and deploys;
+- [gstack](https://github.com/garrytan/gstack) for product, UX and deploys;
 - [Matt Pocock's skills](https://github.com/mattpocock/skills) for decisions, architecture, specs, test-first builds and code review;
 - [pstack](https://github.com/cursor/plugins/tree/main/pstack) for proving changes in the running app and hardening against repeat mistakes.
 
@@ -30,7 +30,7 @@ Autopilot is one skill file that calls skills from the packs in order. It adds o
 flowchart LR
   you(["/autopilot &lt;command&gt;"]) --> skill["autopilot<br/>SKILL.md"]
   skill -->|decide · design · spec · build · review| pocock["Matt Pocock's skills"]
-  skill -->|UX · eng review · security · QA| gstack["gstack"]
+  skill -->|UX · eng review · QA| gstack["gstack"]
   skill -.->|prove · blast radius · reflect<br/>optional| pstack["pstack"]
   skill --> repo["your repo<br/>charter · tickets · PRs"]
   guard["run-guard.sh"] -.blocks risky commands during a run.-> repo
@@ -71,8 +71,8 @@ flowchart TD
     tdd["TDD worker<br/>failing tests only"] --> builder["Builder<br/>makes them pass,<br/>tests unchanged"] --> trev["Fresh ticket review"]
   end
   ticket --> pr["Integration branch + draft PR"]
-  pr --> dr["/design-review<br/>(UI only)"] --> prove["Prove<br/>(only with --prove)"] --> irev["Independent PR review<br/>(fresh session)"] --> cso["/cso<br/>(Heavy or risky diff)"]
-  cso --> gate{Merge gate}
+  pr --> dr["/design-review<br/>(UI only)"] --> prove["Prove<br/>(only with --prove)"] --> irev["Independent PR review<br/>(fresh session)"] --> sec["/security-review<br/>(Heavy or risky diff)"]
+  sec --> gate{Merge gate}
   gate -->|all clean| merge["gh pr merge --squash<br/>--match-head-commit"]
   gate -->|a failure| arbiter{Arbiter}
   arbiter -->|continue| fixer["Fresh fixer<br/>(max 5 per PR)"] --> dr
@@ -160,7 +160,7 @@ Outside the flow: `/qa-only` and `/qa` test the running app by hand, and `/pstac
 | `architecture [direction]` | yes | Pocock `improve-codebase-architecture` explores the code and writes its HTML report. Then the findings are filed: one parent issue plus one `needs-triage` sub-issue per candidate, with `Blocked by:` order and diagrams, for `triage` to pick up later. |
 | `triage [repo]` | yes | Pocock `triage` labels each issue. The `ready-for-agent` ones get grouped by dependency, never by theme: a standalone issue builds alone, issues that share files or need an order go through `to-spec` and `to-tickets` so the spec's edges carry the order, and big ones go to `plan`. Separate groups are independent, and you see each group's waves before you approve. `build` never takes raw issues. |
 | `plan [repo]` | yes (or `--auto-grill`) | `grill-with-docs` → UX (`/plan-design-review`, `/design-consultation`, `/design-shotgun` or `prototype`) → `codebase-design` + pstack red flags → `/plan-eng-review` → `to-spec` → `to-tickets`. |
-| `build [repo]` | no | Setup check → call `/autopilot verify` first when build is given `--prove` (needs pstack) → ticket-graph check → `implement-spec` → `/design-review` (UI) → Prove (**off by default**; `--prove` adds `verify-<app>` + `blast-radius`) → independent `claude -p` review → `/cso` when Heavy or risky (findings park the PR) → arbiter → merge gate → report. |
+| `build [repo]` | no | Setup check → call `/autopilot verify` first when build is given `--prove` (needs pstack) → ticket-graph check → `implement-spec` → `/design-review` (UI) → Prove (**off by default**; `--prove` adds `verify-<app>` + `blast-radius`) → independent `claude -p` review → `/security-review` when Heavy or risky (anything but CLEAN parks the PR) → arbiter → merge gate → report. |
 | `verify [repo]` | yes | Creates the repo's verify skill if it is missing and refreshes it if stale. When called directly, it refreshes existing skills regardless of age. `build` calls it with `--prove`. Needs pstack. |
 | `harden` | yes | Runs `reflect` and `correct` to propose types, lint rules, or tests for repeat mistakes. Needs pstack. |
 | `routes [show \| set \| reset]` | yes | Shows or changes which harness and model runs each role, for this run, this repo or this machine. |

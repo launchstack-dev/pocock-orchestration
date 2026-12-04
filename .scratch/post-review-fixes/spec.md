@@ -124,3 +124,8 @@ One spec, six tickets, one PR. The edges and build's collision rule decide the o
 ## Comments
 
 - 2026-12-03: ticket 03 shipped early, in PR #19 (`ca91a39`). The remaining waves are 01 + 02, then 04, then 05, then 06.
+- 2026-12-03, run notes for run pocock-orchestration-2026-12-03 (approved by the owner at launch):
+  - Base: `autopilot/t3-routing-followups`. No charter: the no-charter path, on this spec only.
+  - Route overrides for this run: builder, fixer and the builder escalation run on Claude (`claude-sonnet-5-5`, escalation `claude-opus-5-5`); small read-only tasks run on `claude-haiku-5-5`. Reason: the Codex guard block check hasn't passed.
+  - Turn bound: 110.
+  - Scope is this spec. Statuses on other tracker items are not this run's work.

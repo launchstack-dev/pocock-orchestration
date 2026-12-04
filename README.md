@@ -113,7 +113,7 @@ sequenceDiagram
   R->>You: status table + closing list (decisions, hard-stop commands)
 ```
 
-**The ticket lifecycle.** Every issue waits at `needs-triage` until you triage it; `build` and `run` take only `ready-for-agent` work. ([details](docs/how-it-works.md#the-lifecycle))
+**The ticket lifecycle.** Issues you or a review file wait at `needs-triage` until you triage them; tickets from `plan` and the run's fix tickets start at `ready-for-agent`, the only state `build` and `run` take. ([details](docs/how-it-works.md#the-lifecycle))
 
 ```mermaid
 stateDiagram-v2
@@ -134,7 +134,7 @@ stateDiagram-v2
   closed --> [*]
 ```
 
-**Architecture review → autopilot.** `/autopilot architecture` files its findings for triage. Triage sends each one to a build, a spec or a plan. ([details](docs/how-it-works.md#architecture-review--autopilot))
+**Architecture review → autopilot.** `/autopilot architecture` files its findings for triage. Triage sends each one to a build, a spec or a plan, or rejects it. ([details](docs/how-it-works.md#architecture-review--autopilot))
 
 ```mermaid
 flowchart TD

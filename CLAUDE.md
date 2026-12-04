@@ -22,6 +22,8 @@ edits on the checked-out branch are live immediately.
 - Cite each step by name (for example, build's **Prove**). The test suite rejects citations by number.
 - A ticket or fix that changes a rule returns its restatement list: every other sentence in `skills/`, `README.md`, `GLOSSARY.md` and `docs/` that states or cites the rule, each marked edited or standing, and the state of each caller of any step it changes. The lead rejects a report without the list.
 - In `skills/autopilot/bin/`, every nonzero exit prints one line saying why, with no `2>/dev/null` on a command whose failure sets the exit code, and each new exit path gets a test.
+- **Ask is frozen** (owner, 2026-12-04). Add no tier, size, role or rule to `## Ask` beyond `.scratch/decision-criteria/spec.md` until a product run's final report shows its decision counts. The skill doubled in three days and nothing had measured the new rules on a real build.
+- Write a spec for this repo at product level, in a few sentences per rule. One that would send the owner more than five questions is too detailed: re-scope it.
 - Add a rule to `SKILL.md` only when no pack skill does the job, and say so in
   the line. Today that is Ask (who answers when the user is absent: the sizer, the charter's tiers, the panel and the arbiter), the merge gate, filing architecture findings, `/autopilot run` and its launch, the pstack skip rule, ticket weight, the role policy (`## Roles`: dispatch, attempts and escalation, the run record, the TDD-worker handoff), the verify skill's staleness rule (pstack refreshes but never says when), and the `flows` skill (no pack maps user flows before grilling).
 - The previous engine (frontier script, modes, gates) is in git history before

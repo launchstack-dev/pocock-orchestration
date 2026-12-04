@@ -1,6 +1,6 @@
 # 34: the launching thread stays the orchestrator and takes the run back up
 
-Status: needs-triage
+Status: folded into `.scratch/decision-criteria/spec.md` (**The owner's thread**) on 2026-12-04, with the three triage questions answered there: the wait is a scheduled check, not a tool call that blocks; other work during the wait is fine; it is a new step after launch's **Start**.
 Category: enhancement
 Blocked by: None
 Source: the owner, 2026-12-04, after launching run `pocock-orchestration-2026-12-04-1733`: "this should always happen. the launch keeps going to a new session and abandoning the original. means we're not clear about who the real 'god' orchestrator is."

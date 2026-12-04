@@ -598,3 +598,22 @@ def test_a_race_lost_to_the_same_run_id_still_succeeds(fresh, tmp_path):
     assert r.returncode == 0, r
     assert hook(fresh).returncode == 2
     assert list((fresh / ".git").glob("autopilot-run.*")) == [], "on left its temp file behind"
+
+
+def test_on_that_cannot_create_the_marker_says_why_ln_failed(fresh, tmp_path):
+    env = _env_with_ln_shim(tmp_path, 'echo "ln: Permission denied (shim)" >&2')
+    r = _run_on(GUARD, "r1", fresh, env)
+    assert r.returncode == 1, r
+    assert "Permission denied (shim)" in r.stderr, r.stderr
+    assert "not on" in r.stderr.lower(), r.stderr
+
+
+def test_the_race_loser_does_not_repeat_lns_own_error(fresh, tmp_path):
+    marker = fresh / ".git" / "autopilot-run"
+    env = _env_with_ln_shim(
+        tmp_path,
+        f"printf 'other-run\\t2026-01-01T00:00:00Z\\n' > '{marker}'\necho \"ln: File exists (shim)\" >&2")
+    r = _run_on(GUARD, "r2", fresh, env)
+    assert r.returncode == 1, r
+    assert "other-run" in r.stdout + r.stderr, r
+    assert "File exists (shim)" not in r.stdout + r.stderr, r

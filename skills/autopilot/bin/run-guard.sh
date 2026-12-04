@@ -33,16 +33,20 @@ if [[ ${1:-} == on || ${1:-} == off ]]; then
   }
 fi
 
-if exists && [[ -f $marker && -r $marker ]]; then
-  if [[ ! -s $marker ]]; then
-    run=legacy clear=legacy
-  elif IFS=$'\t' read -r run started <"$marker" && [[ -n $run && -n $started ]]; then
-    clear=$run
+load_marker() {
+  run= started= clear=
+  if exists && [[ -f $marker && -r $marker ]]; then
+    if [[ ! -s $marker ]]; then
+      run=legacy clear=legacy
+    elif IFS=$'\t' read -r run started <"$marker" && [[ -n $run && -n $started ]]; then
+      clear=$run
+    fi
   fi
-fi
-detail="run: ${run:-unknown}, started: ${started:-unknown}"
-if [[ -n $clear ]]; then printf -v recovery 'To clear it, run:\n%q off %q' "$0" "$clear"
-else printf -v recovery 'Cannot read run ownership. The owner clears it by running:\nrm -r %q' "$marker"; fi
+  detail="run: ${run:-unknown}, started: ${started:-unknown}"
+  if [[ -n $clear ]]; then printf -v recovery 'To clear it, run:\n%q off %q' "$0" "$clear"
+  else printf -v recovery 'Cannot read run ownership. The owner clears it by running:\nrm -r %q' "$marker"; fi
+}
+load_marker
 
 registered() {
   local file
@@ -76,6 +80,7 @@ case ${1:-} in
     exit "$missing";;
   on)
     if exists; then
+      load_marker  # the load above may predate the marker: a racing `on` can create it in between
       [[ $clear == "$2" && -n $started ]] && exit 0
       printf 'Guard already active (%s).\n%s\n' "$detail" "$recovery" >&2
       exit 1
@@ -85,9 +90,9 @@ case ${1:-} in
     trap 'rm -f -- "$temp"' EXIT
     printf '%s\t%s\n' "$2" "$started" >"$temp" || exit 1
     # ln fails if the marker exists, so one racing `on` wins and the marker is never empty or half written.
-    ln -- "$temp" "$marker" 2>/dev/null && exit 0
+    lnerr=$(ln -- "$temp" "$marker" 2>&1) && exit 0
     if exists; then bash "$0" on "$2"; exit; fi  # lost the race: report the winner, or accept our own id
-    echo "Cannot create the run marker $marker: the guard is not on." >&2; exit 1;;
+    echo "Cannot create the run marker $marker: the guard is not on. ${lnerr:-ln failed without a message}" >&2; exit 1;;
   off)
     if [[ -n $clear && $clear == "$2" ]]; then rm -- "$marker"; exit $?; fi
     exists || exit 0

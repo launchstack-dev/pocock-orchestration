@@ -369,3 +369,7 @@ The retrospective for run `pocock-orchestration-2026-12-04-1733` proposes eight 
 7. `CLAUDE.md` defines mutation-checked once: delete the sentence and flip each polarity word. ➡️ Adopt in part: the sentence, not a harness.
 8. The three-attempt cap: no change. ➡️ Leave.
 Reply 👍 to accept the recommendations, or write your answer per number.
+
+Owner's replies, 2026-12-04 after the stop: "yes on all" in the launching thread at 22:11 UTC (read there by the run's lead) and "finish it" in the run's own thread:
+
+Settled D18: never re-counted when the owner settled the decision's `human` entry; the 👍 rule covers only a returned decision with no settled `human` entry. One more fixer round on the candidate, then a review, a draft PR against the base and the merge gate. The launching thread is doing that round: its commit `3ed8776` is on `autopilot/decision-sizing-04b`, in its own worktree. The run's lead also dispatched a fixer (clientRequestId `ds-1204-04-fix-a4`); it found that commit, changed nothing and stopped, and the run's lead stood down so the ticket has one owner.

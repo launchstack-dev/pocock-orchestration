@@ -1937,8 +1937,8 @@ def test_how_it_works_ask_section_says_gated_always_waits_large_waits_only_witho
     assert_says(
         ask_docs_raw(),
         lambda s: s.startswith("A Gated decision"),
-        "A Gated decision always waits on you, with a recommendation the panel prepared or, when it was sized again, the answer as built.",
-        "how-it-works must say a Gated decision always waits on you, with a recommendation the panel prepared or, when it was sized again, the answer as built",
+        "A Gated decision always waits on you, with a recommendation the panel prepared or, after a re-size, the answer as built.",
+        "how-it-works must say a Gated decision always waits on you, with a recommendation the panel prepared or, after a re-size, the answer as built",
     )
 
 

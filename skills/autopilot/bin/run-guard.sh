@@ -12,7 +12,7 @@ stops=(
   push-to-main "$push"'[^|;&]*[[:space:]:+](refs/heads/)?(main|master)([^[:alnum:]_./-]|$)' # pushes to the default branch
   admin-merge 'gh[[:space:]]+pr[[:space:]]+merge[^|;&]*--admin' # bypassing branch protection
 )
-dir= tool= parsed=false
+dir= tool= parsed=false run= started= clear=
 # Recover cwd and tool even when the command field is invalid, using one jq call.
 if (( $# == 0 )); then
   { IFS= read -r -d '' dir && IFS= read -r -d '' tool && IFS= read -r -d '' cmd && parsed=true; } < <(jq -sj '
@@ -26,14 +26,13 @@ fi
 common=$(git -C "${dir:-.}" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)
 marker=${common:+$common/autopilot-run}
 exists() { [[ -n $marker && ( -e $marker || -L $marker ) ]]; }
-if (( $# == 0 )); then exists || exit 0; fi
+(( $# )) || exists || exit 0
 if [[ ${1:-} == on || ${1:-} == off ]]; then
   [[ $# == 2 && -n $2 && $2 != *[$'\t\n\r']* && -n $common ]] || {
     echo "Usage inside a Git repository: $0 $1 <run id>" >&2; exit 1;
   }
 fi
 
-run= started= clear=
 if exists && [[ -f $marker && -r $marker ]]; then
   if [[ ! -s $marker ]]; then
     run=legacy clear=legacy
@@ -42,8 +41,8 @@ if exists && [[ -f $marker && -r $marker ]]; then
   fi
 fi
 detail="run: ${run:-unknown}, started: ${started:-unknown}"
-recovery='Cannot read run ownership'
-[[ -z $clear ]] || printf -v recovery 'To clear it, run:\n%q off %q' "$0" "$clear"
+if [[ -n $clear ]]; then printf -v recovery 'To clear it, run:\n%q off %q' "$0" "$clear"
+else printf -v recovery 'Cannot read run ownership. The owner clears it by running:\nrm -r %q' "$marker"; fi
 
 registered() {
   local file
@@ -84,8 +83,11 @@ case ${1:-} in
     started=$(date -u +%Y-%m-%dT%H:%M:%SZ) || exit 1
     temp=$(mktemp "$marker.XXXXXX") || exit 1
     trap 'rm -f -- "$temp"' EXIT
-    printf '%s\t%s\n' "$2" "$started" >"$temp" && mv -- "$temp" "$marker" || exit 1
-    exit 0;;
+    printf '%s\t%s\n' "$2" "$started" >"$temp" || exit 1
+    # ln fails if the marker exists, so one racing `on` wins and the marker is never empty or half written.
+    ln -- "$temp" "$marker" 2>/dev/null && exit 0
+    exists && "$0" on "$2"  # lost the race: report the winner, or accept our own id
+    exit;;
   off)
     if [[ -n $clear && $clear == "$2" ]]; then rm -- "$marker"; exit $?; fi
     exists || exit 0

@@ -1851,3 +1851,18 @@ def test_no_charter_run_never_runs_acceptance_or_waits_for_a_list() -> None:
     missing_list = step_text(run, "Charter without `acceptance.json`")
     assert "a merged charter with no list" in missing_list, "Charter without acceptance.json must name a merged charter with no list as its trigger"
     assert "don't claim done" in missing_list, "Charter without acceptance.json must still say don't claim done"
+
+
+def test_run_id_is_made_to_the_minute_and_a_resume_reuses_the_active_id() -> None:
+    # Two runs launched on one day must not share an id; the format is stated once, in launch's Brief step.
+    brief = step_text(section("launch"), "Brief")
+    for token in ("repo folder name", "to the minute", "yyyy-mm-dd-hhmm", "reuse the active run's id"):
+        assert token in brief, f"launch's Brief step must say {token!r}"
+    assert "launch date" not in brief, "launch's Brief step must not make the run id from the launch date"
+    run = run_section()
+    assert "launch date" not in run.lower(), "the /autopilot run section must not make the run id from the launch date"
+    example = re.search(r"for example, `([^`]+)`", run)
+    assert example is not None, "the /autopilot run section must give an example run id"
+    assert re.search(r"-\d{4}-\d{2}-\d{2}-\d{4}\b", example.group(1)), f"example run id {example.group(1)!r} must end in date plus HHMM"
+    entry = (ROOT / "GLOSSARY.md").read_text().split("**Run id**", 1)[1].split("\n\n", 1)[0].lower()
+    assert "minute" in entry and "launch date" not in entry, "GLOSSARY's Run id entry must say the minute, not the launch date"

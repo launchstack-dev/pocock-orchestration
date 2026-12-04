@@ -127,7 +127,7 @@ run-guard.sh on <run id>               # arm it (the run's first turn does this)
 run-guard.sh off <run id>              # disarm it (the run's stop does this)
 ```
 
-`status` prints the categories it blocks; the script is the only list. A blocked command prints the exact `off` command that clears it. Only you run that command. The run never turns its own guard off to get past a block.
+`status` prints the categories it blocks; the script is the only list. A blocked command prints the exact `off` command that clears it, or an `rm -r` of the marker when the guard can't read it. Only you run that command. The run never turns its own guard off to get past a block.
 
 ## Labels and weights
 

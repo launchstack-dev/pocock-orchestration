@@ -69,7 +69,7 @@ The one text that says when a run is done, including the acceptance verdict (wit
 _Avoid_: launcher (the whole `/goal` line), goal prompt.
 
 **Run id**  
-The name launch gives a run, made from the repo folder plus the launch date. The guard and a resume use the same id.  
+The name launch gives a run, made from the repo folder plus the launch time to the minute, so two runs launched on one day get different ids. The guard and a resume use the same id.  
 _Avoid_: prompt slug.
 
 **Run notes**  

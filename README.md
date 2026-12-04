@@ -110,7 +110,7 @@ sequenceDiagram
     A-->>R: verdict: DONE or NOT DONE
   end
   R->>G: run-guard.sh off RUN_ID
-  R->>You: status table + closing list (decisions, hard-stop commands)
+  R->>You: status table + decision counts + closing list (decisions, hard-stop commands)
 ```
 
 **The ticket lifecycle.** Issues you or a review file wait at `needs-triage` until you triage them; tickets from `plan` and the run's fix tickets start at `ready-for-agent`, the only state `build` and `run` take. ([details](docs/how-it-works.md#the-lifecycle))

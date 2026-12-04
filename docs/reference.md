@@ -136,6 +136,7 @@ run-guard.sh off <run id>              # disarm it (the run's stop does this)
   - **Lite** is a bounded change with clear criteria.
   - **Standard** is everything else.
   - **Heavy** covers money, auth or the data model. It adds DESIGN-IT-TWICE in planning, `/pstack:interrogate` in review, and always runs `/security-review`.
+- **Decisions** line: each ticket names the ADRs and decision-list entries it depends on, so a decision's dependents can be counted ([Ask](../skills/autopilot/SKILL.md#ask), live sizing).
 
 ## Never called by autopilot
 

@@ -104,7 +104,8 @@ block() {
 }
 [[ -n $clear ]] || block guard "Cannot read the run marker. Command: $cmd"
 [[ $parsed == true ]] || block guard 'Cannot parse the hook payload.'
+joined=${cmd//\\$'\n'/ }  # grep matches line by line; a backslash-newline continues a command, so join first
 for ((i = 0; i < ${#stops[@]}; i += 2)); do
-  if printf '%s' "$cmd" | grep -Eq -- "${stops[i+1]}"; then block "${stops[i]}" "Command: $cmd"; fi
+  if printf '%s' "$joined" | grep -Eq -- "${stops[i+1]}"; then block "${stops[i]}" "Command: $cmd"; fi
 done
 exit 0

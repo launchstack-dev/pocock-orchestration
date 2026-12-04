@@ -61,6 +61,25 @@ def test_allows_routine_work(cmd, repo):
     assert run(cmd, repo) == 0, cmd
 
 
+# finding 3f5d0a2e49ff2469ad161a1e4a3d8ce2
+@pytest.mark.parametrize("cmd, category", [
+    ("git push \\\n--force origin feat", "force-push"),
+    ("git push origin \\\nmain", "push-to-main"),
+])
+def test_blocks_finding_3f5d0a2e_continuation_lines(cmd, category, repo):
+    code, err = run(cmd, repo, err=True)
+    assert code == 2, (cmd, err)
+    assert f"[{category}]" in err, err
+
+
+@pytest.mark.parametrize("cmd", [
+    "git push -u origin feat \\\n--follow-tags",
+    "echo a \\\nmain",
+])
+def test_allows_finding_3f5d0a2e_near_misses(cmd, repo):
+    assert run(cmd, repo) == 0, cmd
+
+
 def test_off_when_no_run_is_active(repo):
     assert run("void deploy", repo, on=False) == 0
 

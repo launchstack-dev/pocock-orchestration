@@ -1,6 +1,6 @@
 # Spec: `/autopilot audit`, a ponytail audit on one or two models
 
-**Status:** ready-for-agent (D1 and D2 settled 2026-12-03). Build after `.scratch/post-review-fixes/spec.md` merges: both edit `SKILL.md` and `tests/test_skills.py`.
+**Status:** ready-for-agent (D1 and D2 settled 2026-12-03). post-review-fixes merged (PR #21). Build after `.scratch/security-review/spec.md` merges: both edit `SKILL.md` and `tests/test_skills.py`.
 
 Source: candidate 7 (`audit-route`), added after the six architecture candidates and
 planned 2026-12-03 at HEAD `e38126d` with `/autopilot plan --auto-grill` (Pocock and

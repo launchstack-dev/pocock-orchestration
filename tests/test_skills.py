@@ -1708,7 +1708,6 @@ def test_routing_long_run_line_names_launch_and_matches_claude_md() -> None:
     assert "/autopilot launch" in README.read_text().split("## Quick start", 1)[1].split("\n## ", 1)[0]
 
 
-
 def test_no_charter_run_is_done_when_every_named_spec_is_merged() -> None:
     # Spec post-review-fixes "Run loop (01)", issue 06: without a charter there is no acceptance list or verdict line.
     done = "every named spec merged"
@@ -1757,3 +1756,16 @@ def test_turn_tally_is_checkpointed_and_resumed_after_compaction() -> None:
     report = step_text(run, "Report")
     assert re.search(tally_with_checkpoint, report), "run's Report must point the tally rule at the checkpoint, not only the wave report"
     assert "n minus 3" in report, "the N-3 stop rule stays in Report"
+
+
+def test_no_charter_run_never_runs_acceptance_or_waits_for_a_list() -> None:
+    # Spec post-review-fixes "Run loop (01)": with no merged charter bin/acceptance exits 2, so run must not send a no-charter run through it or into Charter without acceptance.json.
+    run = section("run")
+    acceptance = step_text(run, "Acceptance checks")
+    assert "no merged charter" in acceptance, "run's Acceptance checks must scope itself to a merged charter"
+    assert re.search(r"no merged charter[^.]*\bstop\b", acceptance), "Acceptance checks must send a run with no merged charter to Stop"
+    reload = step_text(run, "Reload state")
+    assert "no merged charter" in reload, "Reload state must scope its acceptance re-run to a merged charter"
+    missing_list = step_text(run, "Charter without `acceptance.json`")
+    assert "a merged charter with no list" in missing_list, "Charter without acceptance.json must name a merged charter with no list as its trigger"
+    assert "don't claim done" in missing_list, "Charter without acceptance.json must still say don't claim done"

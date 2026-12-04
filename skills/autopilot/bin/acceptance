@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-import contextlib, json, os, resource, shutil, signal, subprocess, sys, tempfile, time
+import contextlib, json, os, resource, signal, subprocess, sys, tempfile, time
 from collections import deque
 from pathlib import Path
 LIST = "docs/agents/acceptance.json"
@@ -51,13 +51,10 @@ def main(ref):
     root.mkdir(parents=True, exist_ok=True)
     last_edit = git("log", "-1", '--format=%h "%s"', sha, "--", f":(top){LIST}")
     print(f"acceptance {sha[:12]} ({ref})\nlist: {LIST} @ {last_edit}")
-    checkout = tempfile.mkdtemp(prefix="acceptance-", dir=root)
+    checkout, failed = tempfile.mkdtemp(prefix="acceptance-", dir=root), None
     try:
         try: git("worktree", "add", "--detach", checkout, sha)
-        except subprocess.CalledProcessError as error: raise ValueError(f"git worktree add failed, nothing kept: {error.stderr.strip()}")
-    except BaseException:  # A failed or interrupted add may leave a populated, registered checkout: force-remove only this one.
-        subprocess.run(["git", "worktree", "remove", "--force", checkout], capture_output=True); shutil.rmtree(checkout, ignore_errors=True); raise
-    try:
+        except subprocess.CalledProcessError as error: failed = error.stderr.strip(); return 2  # The finally raises it once cleanup knows what was kept.
         if (setup := data.get("setup")) and (status := run("setup", setup, checkout))[0]:
             raise ValueError(f"setup {status[1]} (exit {status[0]}), checks not run")
         rows = [(c["id"], *run(c["id"], c["check"], checkout, c.get("timeout", 600))) for c in work]
@@ -70,7 +67,9 @@ def main(ref):
         return int(bool(red))
     finally:
         removed = subprocess.run(["git", "worktree", "remove", checkout], capture_output=True, text=True, errors="replace")
-        if removed.returncode: print(f"Kept {checkout}: {removed.stderr.strip()}\nA setup or check left changed or untracked files: gitignore what it generates and keep tracked files unchanged (frozen installs), then run cc-clean {checkout} and git worktree prune.", file=sys.stderr)
+        with contextlib.suppress(OSError): os.rmdir(checkout)  # A4: the runner deletes no file; this only drops its own mkdtemp dir when the add left it empty.
+        if kept := os.path.exists(checkout): print(f"Kept {checkout}: {removed.stderr.strip()}\nA setup or check left changed or untracked files: gitignore what it generates and keep tracked files unchanged (frozen installs), then run cc-clean {checkout} and git worktree prune.", file=sys.stderr)
+        if failed is not None: raise ValueError(f"git worktree add failed, {'checkout kept' if kept else 'nothing kept'}: {failed}")
 for caught in (signal.SIGTERM, signal.SIGHUP): signal.signal(caught, signal.default_int_handler)  # A caller's kill cleans up like Ctrl-C.
 sys.stdout.reconfigure(line_buffering=True)
 try:

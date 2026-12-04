@@ -1,6 +1,6 @@
 # 04: Prefactor the citation test helpers
 
-Status: built, in PR #21 (parked on D3 in the spec)
+Status: resolved via PR #21
 Blocked by: None (can start immediately)
 Weight: Lite. Test-only.
 

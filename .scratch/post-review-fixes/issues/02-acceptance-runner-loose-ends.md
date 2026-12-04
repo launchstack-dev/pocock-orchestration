@@ -1,6 +1,6 @@
 # 02: Acceptance runner loose ends
 
-Status: built, in PR #21 (parked on D3 in the spec)
+Status: resolved via PR #21
 Blocked by: None (can start immediately)
 Weight: Standard. A script that kills process groups and removes worktrees, so it needs the `/cso` and `/adhd` reviews.
 

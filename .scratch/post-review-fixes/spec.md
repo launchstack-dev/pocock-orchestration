@@ -1,6 +1,6 @@
 # Spec: post-review fixes (run loop, triage order, skill text, run scripts)
 
-Status: built, in PR #21 (parked on D3 below)
+Status: resolved via PR #21
 
 Source: `/autopilot triage` on 2026-12-03, regrouped the same day at the owner's request. The first triage split this work into three specs by theme (run-loop-fixes, skill-hygiene, script-hardening). They share `SKILL.md` and its tests and need an order, and order between specs is invisible to build and run. This spec replaces all three, so `to-tickets` edges and build's collision rule carry the order.
 
@@ -114,12 +114,12 @@ One spec, six tickets, one PR. The edges and build's collision rule decide the o
 
 ## Tickets
 
-- [ ] `.scratch/post-review-fixes/issues/01-run-loop-fixes.md`: built and reviewed clean, in PR #21, parked on D3
-- [ ] `.scratch/post-review-fixes/issues/02-acceptance-runner-loose-ends.md`: built and reviewed clean, in PR #21, parked on D3
+- [x] `.scratch/post-review-fixes/issues/01-run-loop-fixes.md`: merged in PR #21
+- [x] `.scratch/post-review-fixes/issues/02-acceptance-runner-loose-ends.md`: merged in PR #21
 - [x] `.scratch/post-review-fixes/issues/03-triage-records-order.md`: merged in PR #19
-- [ ] `.scratch/post-review-fixes/issues/04-prefactor-citation-helpers.md`: built and reviewed clean, in PR #21, parked on D3
-- [ ] `.scratch/post-review-fixes/issues/05-skill-text-loose-ends.md`: built and reviewed clean, in PR #21, parked on D3
-- [ ] `.scratch/post-review-fixes/issues/06-run-guard-loose-ends.md`: built and reviewed clean, in PR #21, parked on D3
+- [x] `.scratch/post-review-fixes/issues/04-prefactor-citation-helpers.md`: merged in PR #21
+- [x] `.scratch/post-review-fixes/issues/05-skill-text-loose-ends.md`: merged in PR #21
+- [x] `.scratch/post-review-fixes/issues/06-run-guard-loose-ends.md`: merged in PR #21
 
 ## Comments
 
@@ -220,3 +220,11 @@ Reply 👍 to accept, or write your answer.
 | 06 run guard | built, in PR #21, parked on D3 | ticket review clean at `c55285b` after one fix round; `/adhd` clean at `0e546c6` |
 
 Merge gate for PR #21 at head `c55285b`: ticket reviews clean (5 of 5); PR review clean; full suite green (`361 passed in 60.65s (0:01:00)`); `/cso` **not clean** (partial, four supported findings in `run-guard.sh`, none in `bin/acceptance`). Prove was off (no `--prove`). Nothing was merged or tagged, and no hard-stop action was taken. `bin/acceptance` has no list to run (no charter). Open entries: D1, D2 (wait on nothing), D3 (waits: PR #21), D4, D5. The guard is turned off at this stop.
+
+**After the run, 2026-12-03: the owner replied "yes on all" to D1–D5 in the session.**
+
+- Settled D1: yes. A run without pstack skips harden's **Reflect and correct** and notes it; PR #21 is built that way.
+- Settled D2: yes. "Adds no code" means the diff touches no source, script, config or test file. Not built yet: review-debt 29, item 8.
+- Settled D3: yes, merge as it is. PR #21 was marked ready and squash-merged at head `c55285b` as `5155da1` on `autopilot/t3-routing-followups` (T3 `pull_request_merge`, squash, expected head `c55285b60f075014bc4d0c17d731249c1afab19c`). The table above is superseded: tickets 01, 02, 04, 05 and 06 are merged. The four `/cso` findings and the `/adhd` items are filed as review-debt 28.
+- D4: the owner replied yes, and it was **not applied**. Checking the upgrade first showed that gstack removed `/cso` upstream (commit `2fae1d78`, 2026-11-25), so `/gstack-upgrade` would delete the skill this repo's **Security** step and test suite name instead of fixing its search. gstack stays at 1.103.2.0. Replaced by review-debt 30, which needs the owner's choice.
+- Settled D5: yes to all six, and only fixers dispatched after the PR exists count toward the cap. Filed as review-debt 29.

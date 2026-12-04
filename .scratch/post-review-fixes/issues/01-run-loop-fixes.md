@@ -1,6 +1,6 @@
 # 01: Run loop fixes: no-charter done, held regions wait, tally on every checkpoint
 
-Status: built, in PR #21 (parked on D3 in the spec)
+Status: resolved via PR #21
 Blocked by: None (can start immediately)
 Weight: Lite. Three bounded rules in the skill prose, each with a test.
 

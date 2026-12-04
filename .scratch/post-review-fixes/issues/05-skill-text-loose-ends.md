@@ -1,6 +1,6 @@
 # 05: Skill-text loose ends
 
-Status: built, in PR #21 (parked on D3 in the spec)
+Status: resolved via PR #21
 Blocked by: 04
 Weight: Lite. Five bounded prose rules, each with a test.
 

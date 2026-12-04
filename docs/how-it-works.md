@@ -204,7 +204,7 @@ flowchart TD
 
 ### Who answers a question when you're away (Ask)
 
-Before any tier applies, a sizer sizes each unattended decision by what a wrong answer costs: Gated (money, live data, a deploy, secrets, auth, a public contract), Large, Medium or Small. The size selects a tier, and the charter's `## Autonomy` section pins each kind of decision to one. The stricter of the two decides. A Gated decision always waits on you, with a recommendation the panel prepared. A Large decision is debated, and it waits only when the debate ends without consensus. With no charter nothing is pinned, so the size alone decides and the kinds listed above are the default gate list.
+Before any tier applies, a sizer sizes each unattended decision by what a wrong answer costs: Gated (money, live data, a deploy, secrets, auth, a public contract), Large, Medium or Small. Under `--auto-grill` outside `plan --auto` the size is recorded but does not change who answers (see Ask); the rest of this paragraph is about every other unattended run. The size selects a tier, and the charter's `## Autonomy` section pins each kind of decision to one. The stricter of the two decides. A Gated decision always waits on you, with a recommendation the panel prepared. A Large decision is debated, and it waits only when the debate ends without consensus. With no charter nothing is pinned, so the size alone decides and the kinds listed above are the default gate list.
 
 The charter's `## Autonomy` section puts each kind of decision in a tier:
 

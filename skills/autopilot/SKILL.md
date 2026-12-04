@@ -176,7 +176,7 @@ The charter is the user's recorded voice for unattended planning: `plan --auto` 
 ## Parent             <!-- link to the run's parent issue: a wayfinder map, or an issue titled with the destination -->
 ```
 
-The Autonomy lines above are the default. An empty `human` list pins no topic to the owner, but a Gated size still sends the question there ([Ask](#ask)). An empty `debate` line pins no topic: sizing decides which questions are debated. Build's hard stops hold whatever the charter says. A `returned` decision never waits: nobody answering in time costs a cheap redo later, while waiting costs the whole run (party-votes' pricing decision held its tickets for 43 hours, and the owner then took the recommended answer).
+The Autonomy lines above are the default. An empty `human` list pins no topic to the owner, but a Gated size still sends the question there, except under `--auto-grill` outside `plan --auto` ([Ask](#ask)). An empty `debate` line pins no topic: sizing decides which questions are debated. Build's hard stops hold whatever the charter says. A `returned` decision never waits: nobody answering in time costs a cheap redo later, while waiting costs the whole run (party-votes' pricing decision held its tickets for 43 hours, and the owner then took the recommended answer).
 
 ## `/autopilot plan`
 
@@ -381,7 +381,7 @@ Every subagent brief says attended or unattended. Use unattended mode under `/au
 | **Medium** | Sits behind one named seam, and a wrong answer costs one ticket's redo | `panel` |
 | **Small** | Naming, file layout, a library already in the stack | `agent` |
 
-Sizing runs first, for every unattended ask except a pending gstack gate item. The size selects the tier. This is autopilot's own rule because no pack sizes a decision.
+Sizing runs first, for every unattended ask except a pending gstack gate item. The size selects the tier, except under `--auto-grill` outside `plan --auto` (below). This is autopilot's own rule because no pack sizes a decision.
 
 **The sizer** is a fresh delegate on the arbiter route with its own brief. It is a second role on that route, so the arbiter's interface is unchanged (ADR-0003). It receives the question, the options, and the tickets and decisions that cite the question; it never receives the asker's reasoning or a suggested size, so the asker can't size its own question. It returns one size, the test clause that fired, and the file, ticket or decision that satisfies it. Where two clauses fire, the larger size wins. If no clause can be checked from what it was given, it returns `unsizable`, which is treated as Large.
 

@@ -94,3 +94,7 @@ One spec, three tickets, one PR. The edges and build's collision rule decide the
   - This PR's security step follows this spec's new `/security-review` text on the integration branch, not the live `/cso` text (owner, at triage). The merge still needs CLEAN at the head.
   - Public repo: guard and runner findings appear only as ID, severity and file:line.
   - Turn bound: 70.
+- Run `pocock-orchestration-2026-12-04-0418` checkpoints (lead: claudeAgent `claude-fable-5-2`, effort high, T3 full-access, main checkout):
+  - First turn: `run-guard.sh on` exit 0 (`run: pocock-orchestration-2026-12-04-0418, started: 2026-12-04T04:25:57Z`, `claude: registered`, seven stops). Preflight passed: setup check holds, base `autopilot/t3-routing-followups` at `112ec4c` equals origin, no charter and no acceptance list (the no-charter path on this spec), every selected harness is Claude. Integration branch `autopilot/security-review` created at `112ec4c`. Prove off (no `--prove`). pstack installed.
+  - Order: wave 1 is 01 and 03 (no shared files); wave 2 is 02 (collision with 01 on `SKILL.md`, `CLAUDE.md` and `tests/test_skills.py`).
+  - Wave 1 dispatched from `112ec4c`, attempt 1, both builder on claudeAgent `claude-sonnet-5-5` (run override), each with a nested TDD worker on `claude-sonnet-5-5` in the same checkout: ticket 01 clientRequestId `sr-1204-01-build-a1`, ticket 03 clientRequestId `sr-1204-03-build-a1`. Turn tally: 2.

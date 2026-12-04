@@ -3173,7 +3173,7 @@ def test_live_sizing_a_size_is_not_fixed_when_a_decision_is_recorded() -> None:
 
 
 def test_live_sizing_the_lead_recounts_dependents_at_ticket_writing_show_the_order_and_a_citing_decision() -> None:
-    _pinned(_live_sizing_sentences(), "Ask's Live sizing paragraph", _has("re-counts"), "containing 're-counts'",
+    _pinned(_live_sizing_sentences(), "Ask's Live sizing paragraph", _has("re-counts each recorded"), "containing 're-counts each recorded'",
             "The lead (the session that reaches the trigger) re-counts each recorded decision's dependents, the tickets whose `Decisions:` line names it and the later decisions that cite it, when tickets are written, when build's **Show the order** runs, and when a new decision cites a recorded one.")
 
 

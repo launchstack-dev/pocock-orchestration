@@ -13,7 +13,7 @@ A thin sequencer. Each step calls one skill from a pack. Every rule here belongs
 
 **Calling skills.** gstack skills run through the Skill tool. Pocock and pstack skills are user-only (`disable-model-invocation`), so read their `SKILL.md` and follow it. That is Pocock's `chief-of-staff` pattern, and it is what pstack's Claude Code adapter prescribes.
 
-If pstack isn't installed, skip every `/pstack:` step and name each skipped step in a one-line note in the report (autopilot's own: no pack says what to do when another pack is missing). When `ketchup` is skipped, write the build report directly with the same items. Skip pstack's design red flags in plan's **Architecture** too. `--prove` and `/autopilot verify` are the exception: they need pstack, so without it they stop before any work and say to install it in setup's **Packs** step or drop the flag.
+If pstack isn't installed, skip every `/pstack:` step and name each skipped step in a one-line note in the report (autopilot's own: no pack says what to do when another pack is missing). When `ketchup` is skipped, write the build report directly with the same items. Skip pstack's design red flags in plan's **Architecture** too. `--prove`, `/autopilot verify` and `/autopilot harden` are the exception: they need pstack, so without it they stop before any work and say to install it in setup's **Packs** step or drop the flag.
 
 ```bash
 skill() { for d in ~/.claude/skills ~/.agents/skills ~/.claude/plugins/cache/*/pstack/*/skills; do [ -f "$d/$1/SKILL.md" ] && echo "$d/$1/SKILL.md" && return; done; echo "missing: $1" >&2; return 1; }
@@ -85,7 +85,7 @@ Each pack writes its own config into a repo. gstack's write collides with autopi
 2. **Routing.** Write the block below into the same `CLAUDE.md` or `AGENTS.md`.
    - In the **Packs** step, turn off gstack's routing hook so autopilot's block is the only router.
    - If gstack's block is already there, replace it, and show the user the diff first.
-3. **Verify skill** (only with `--prove`; Prove is off by default). Run `/autopilot verify` on the setup branch and include its changes in the same `chore: autopilot setup` commit.
+3. **Verify skill** (only with `--prove`; Prove is off by default). Run `/autopilot verify` on the setup branch and include its changes in the same `chore: autopilot setup` commit. It needs pstack (the skip rule's exception).
 4. **Commit and push.** Commit it all as `chore: autopilot setup` on a branch, and push it as a draft PR.
 
 ```markdown
@@ -252,6 +252,7 @@ Check out or create the spec's integration branch and run `/autopilot verify` th
    Record the run ID, first status line, and base and head SHAs.
    Any result other than clean parks the PR without calling the arbiter. Post a human entry per [Ask](#ask) that waits on the PR.
    Include only each supported finding's ID, severity, file:line and `gstack-cso inspect <run>`. Keep the attack scenario in the private report. Recommend `/cso`'s repair. A 👍 sends one fixer the finding privately, then reruns the steps from **Design review** onward; that fixer counts toward the five-fixer cap, and with the cap spent the PR stays parked.
+   A report or log that names a helper failure counts as **partial**, even when its status line says **complete**.
    For a **partial** or **not assessed** result, name the missing prerequisite and recommend rerunning the check once it is met. For a budget overrun, recommend a rerun with `--paths` covering the changed paths.
 
 When proof or review fails, the [arbiter](#ask) uses the spec, tickets and every round's findings to choose continue, park or scrap.
@@ -264,7 +265,7 @@ After **5** fixer runs per PR, the next failure follows **park**.
 **The merge gate** (autopilot's own). Merge only when every one of these holds on the PR's current head:
 - Prove passed, when it ran (it is off unless `--prove`);
 - every ticket review is clean and the PR review is clean;
-- the security check is clean for this head, if triggered. `/cso` must report **complete** and “No supported findings in the assessed scope”. List hypotheses, which do not block merge.
+- the security check is clean for this head, if triggered. `/cso` must report **complete** (a named helper failure counts as **partial**) and “No supported findings in the assessed scope”. List hypotheses, which do not block merge.
 - the repo's CI entry point is green locally.
 
 Then run `gh pr merge <n> --squash --match-head-commit <sha>`. Deploys stay with the user: `/land-and-deploy`, then `/canary`.
@@ -275,11 +276,12 @@ Then run `gh pr merge <n> --squash --match-head-commit <sha>`. Deploys stay with
 - PRs merged;
 - PRs parked, with the arbiter's or the security check's reason;
 - verify skills built this run, refreshes that ended blocked, and proofs that could not run;
+- tickets that skipped the TDD worker because each adds no code, with the acceptance command's failure at the base;
 - decisions waiting on the user, drawn from open entries in the decision list from [Ask](#ask). Group them in order by kind (human, hard stop, returned).
 
 ## `/autopilot verify` — attended, or called by setup and build with `--prove`
 
-Autopilot's own: pstack refreshes a verify skill but never says when it is stale. Only Prove uses the verify skill. Run only before work starts because it starts and stops the app's dev processes.
+Autopilot's own: pstack refreshes a verify skill but never says when it is stale. Needs pstack (the skip rule's exception). Only Prove uses the verify skill. Run only before work starts because it starts and stops the app's dev processes.
 Look for `verify-*` skills under the repo's `.claude/skills/` or `.cursor/skills/` and check each one. When called from setup or build, act only when a skill is missing or stale.
 - **Missing.** First announce that the repo has no verify skill and you're building one, with a push notification when possible. Build against the base branch with `/pstack:create-verification-skill` (local dev only). If creation fails, the caller stops before any work and names what is missing.
 - **Refresh.** A skill is stale if the last commit touching its directory is 3 or more days old or 10 or more commits behind the base HEAD, or if the skill has never been committed. Find that commit with `git log -1 --format='%h %cr' -- '<skill dir>'` and count how far it is behind the base HEAD with `git rev-list --count <that commit>..<base>`. Refresh stale skills with `/pstack:maintain-verification-skill`. When called directly, refresh each existing skill regardless of age.
@@ -287,6 +289,8 @@ Look for `verify-*` skills under the repo's `.claude/skills/` or `.cursor/skills
 - **Commit.** Commit changes on the caller's branch, including them in the `chore: autopilot setup` commit when called from setup. When called directly, use a separate branch, push it, and open a draft PR.
 
 ## `/autopilot harden` — attended
+
+Needs pstack (the skip rule's exception).
 
 1. **Reflect and correct.** Run `/pstack:reflect`, which waits for your approval. Then run `/pstack:correct`, which turns repeated mistakes into types, lint or tests. Any workflow change goes through the `github-actions-budget` skill.
 
@@ -390,9 +394,9 @@ Reply 👍 to accept, or write your answer (✗ on a returned entry starts its r
 
 Autopilot owns dispatch because packs leave it to callers. Brief each delegate with its role and resolved route. The session is the **orchestrator** (start `run` on Fable at high effort). Steps without a role stay in the session that reaches them. Red team and delegated design inherit **planner**. Implementation, diagnosis and mergers use **builder**, repairs use **fixer**, and weighting inherits **triage**. Use **arbiter** for rulings, **retrospective** for hardening and **small read-only tasks** for lookups. T3's stage table governs delegate inheritance. Only pstack's internal roles use `~/.claude/rules/pstack-models.md`.
 
-**TDD worker** uses its own route and shares the ticket checkout with the builder (ADR-0001 ¶2–3). For each agreed behaviour, the TDD worker writes one failing test at the ticket's seams and shows the expected failure. The builder then makes it pass and verifies green before the pair moves to the next behaviour. The builder may not edit tests the TDD worker wrote. If the builder disputes a test, record the disagreement in the builder's report for the arbiter to rule on.
+**TDD worker** uses its own route and shares the ticket checkout with the builder (ADR-0001 ¶2–3). For each agreed behaviour, the TDD worker writes one failing test at the ticket's seams and shows the expected failure. The builder then makes it pass and verifies green before the pair moves to the next behaviour. The builder may not edit tests the TDD worker wrote. If the builder disputes a test, record the disagreement in the builder's report for the arbiter to rule on. Only a ticket that adds no code skips the TDD worker: its red-first evidence is the ticket's acceptance command failing at the base, and the build report says so.
 
-**Review.** Dispatch a fresh independent review of each ticket candidate against its base before integration. Have the reviewer check that the builder's diff leaves the TDD worker's tests unchanged. Then dispatch one independent PR review covering integration edits before the merge gate (ADR-0001). Choose the route anew on every review and recheck. Use **heavy-review** for Heavy work, behavioral integration edits or conflict resolutions. Otherwise use **independent code review**. Both review axes inherit that route unless individually overridden. `/cso` follows the selected review route.
+**Review.** Dispatch a fresh independent review of each ticket candidate against its base before integration. Have the reviewer check that the builder's diff leaves the TDD worker's tests unchanged or, on a ticket that skipped the TDD worker, that its diff adds no code. Then dispatch one independent PR review covering integration edits before the merge gate (ADR-0001). Choose the route anew on every review and recheck. Use **heavy-review** for Heavy work, behavioral integration edits or conflict resolutions. Otherwise use **independent code review**. Both review axes inherit that route unless individually overridden. `/cso` follows the selected review route.
 
 **Resolution.** At dispatch, layer `~/.config/autopilot/routes.md`, repo overrides from `docs/agents/autopilot-routes.md`, then run overrides from flags or `routes set … for this run`. Store only overrides in the repo. `--builder <model>` sets builder, fixer and their escalation route for this run. `--judge <model>` sets the arbiter, independent code review and heavy-review routes for this run. Use T3's shorthand rule there. Report flags that changed routes.
 

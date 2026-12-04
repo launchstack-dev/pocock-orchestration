@@ -59,7 +59,95 @@ flowchart LR
 
 The run never takes `needs-triage` issues. Triage is always yours; see [Tickets](docs/how-it-works.md#tickets).
 
-The detailed diagrams (each pack's role, one build step by step, the launch-and-run sequence, and who answers questions) are in **[docs/how-it-works.md](docs/how-it-works.md)**. Every command, option, file and tool is listed in **[docs/reference.md](docs/reference.md)**.
+### The flows in detail
+
+**Inside one build.** Each ticket gets its own worktree, a TDD worker and builder pair, and an independent review. The PR then passes the merge gate. ([details](docs/how-it-works.md#inside-one-build))
+
+```mermaid
+flowchart TD
+  checks["Setup check<br/>Ticket-graph check<br/>(--prove: verify skill)"] --> waves["Show the order<br/>wave 1, wave 2, …"]
+  waves --> ticket
+  subgraph ticket["Per ticket (implement-spec)"]
+    tdd["TDD worker<br/>failing tests only"] --> builder["Builder<br/>makes them pass,<br/>tests unchanged"] --> trev["Fresh ticket review"]
+  end
+  ticket --> pr["Integration branch + draft PR"]
+  pr --> dr["/design-review<br/>(UI only)"] --> prove["Prove<br/>(only with --prove)"] --> irev["Independent PR review<br/>(fresh session)"] --> cso["/cso<br/>(Heavy or risky diff)"]
+  cso --> gate{Merge gate}
+  gate -->|all clean| merge["gh pr merge --squash<br/>--match-head-commit"]
+  gate -->|a failure| arbiter{Arbiter}
+  arbiter -->|continue| fixer["Fresh fixer<br/>(max 5 per PR)"] --> dr
+  arbiter -->|park| human["Decision list<br/>waits for you"]
+  arbiter -->|scrap| replan["Back to plan's Architecture"]
+```
+
+**Unattended: launch and run.** Launch is short and attended. The run is the long unattended loop, and it ends when `bin/acceptance` says DONE, not when the tickets run out. ([details](docs/how-it-works.md#unattended-launch-and-run))
+
+```mermaid
+sequenceDiagram
+  actor You
+  participant L as /autopilot launch
+  participant R as Run lead (Fable, high effort)
+  participant G as run-guard.sh
+  participant U as Units (fresh subagents)
+  participant A as bin/acceptance
+
+  You->>L: /autopilot launch
+  L->>L: Preflight: setup check, charter + acceptance.json merged,<br/>baseline acceptance, guard status per harness
+  L->>You: ask: fallback for a harness with no guard? (if needed)
+  L->>L: Brief: run id, completion condition (/goal), turn bound
+  L->>You: ask: Start this run? (recommended: start)
+  alt Claude Code
+    L->>You: prints the /goal line for you to type
+  else T3
+    L->>R: t3_thread_launch (idle, full-access) → read back → send /goal
+  end
+  R->>G: run-guard.sh on RUN_ID
+  loop each turn until the completion condition holds or the bound
+    R->>R: Reload state (charter, acceptance list, parent issue)
+    R->>U: next unit: plan --auto · build · wayfinder ticket · diagnosing-bugs
+    U-->>R: result + evidence
+    R->>A: bin/acceptance refs/remotes/origin/BASE
+    A-->>R: verdict: DONE or NOT DONE
+  end
+  R->>G: run-guard.sh off RUN_ID
+  R->>You: status table + closing list (decisions, hard-stop commands)
+```
+
+**The ticket lifecycle.** Issues you or a review file wait at `needs-triage` until you triage them; tickets from `plan` and the run's fix tickets start at `ready-for-agent`, the only state `build` and `run` take. ([details](docs/how-it-works.md#the-lifecycle))
+
+```mermaid
+stateDiagram-v2
+  direction LR
+  [*] --> needs_triage: architecture finding,<br/>/qa-only report, issue you file
+  [*] --> ready_for_agent: plan / plan --auto<br/>(to-spec → to-tickets),<br/>run's fix ticket for a red check
+  needs_triage --> ready_for_agent: triage (you)
+  needs_triage --> needs_info: triage (you)
+  needs_triage --> ready_for_human: triage (you)
+  needs_triage --> wontfix: triage (you)
+  needs_info --> needs_triage: answer arrives
+  ready_for_agent --> in_PR: build / run<br/>(TDD worker → builder → review)
+  in_PR --> closed: merge gate passes
+  in_PR --> parked: arbiter parks it<br/>(decision list)
+  parked --> in_PR: you 👍 a fix
+  ready_for_human --> closed: you build it
+  wontfix --> [*]
+  closed --> [*]
+```
+
+**Architecture review → autopilot.** `/autopilot architecture` files its findings for triage. Triage sends each one to a build, a spec or a plan, or rejects it. ([details](docs/how-it-works.md#architecture-review--autopilot))
+
+```mermaid
+flowchart TD
+  a["/autopilot architecture [direction]<br/>improve-codebase-architecture: Explore + HTML report<br/>+ autopilot files the findings"] --> p["Parent issue<br/>'Architecture review YYYY-MM-DD'"]
+  p --> c["One sub-issue per candidate<br/>needs-triage · enhancement · Blocked by:"]
+  c --> t["/autopilot triage (you)"]
+  t -->|reject| x["closed + ADR"]
+  t -->|small, alone| b1["/autopilot build #n"]
+  t -->|shares files or needs an order| s["to-spec → to-tickets"] --> b2["/autopilot build spec<br/>or launch with the spec named"]
+  t -->|new seam| pl["/autopilot plan<br/>Decide = the skill's Grilling loop"] --> b2
+```
+
+The tables behind these diagrams (each pack's role, the triage outcomes, attended versus headless, and who answers questions) are in **[docs/how-it-works.md](docs/how-it-works.md)**. Every command, option, file and tool is listed in **[docs/reference.md](docs/reference.md)**.
 
 Outside the flow: `/qa-only` and `/qa` test the running app by hand, and `/pstack:arena` weighs competing designs.
 

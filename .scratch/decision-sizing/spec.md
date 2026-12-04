@@ -170,3 +170,14 @@ Six tickets in `issues/`. Waves: 1 is 01, 05 and 06; 2 is 02; 3 is 03; 4 is 04. 
 
 The breakdown and waves above are approved. The owner's addition: approving a ticket breakdown is itself a decision the sized process should settle in an unattended plan. It is now the **Plan approvals are sized too** decision, stories 33 and 34, and a criterion on tickets 01 and 03.
 
+- 2026-12-04, launch:
+
+**Run notes · run pocock-orchestration-2026-12-04-1733**
+- Route overrides for this run: builder and fixer → `claudeAgent` `claude-sonnet-5-5`, attempt three → `claude-opus-5-5`; triage → `claude-sonnet-5-5`; small read-only tasks → `claude-haiku-5-5`. Reason: the Codex block check was run at launch and failed. With the guard on in a throwaway repo, a fresh `codex exec` session ran a force push without the hook being called; the same command piped to the hook by hand was blocked with exit 2. The hook is registered but Codex has not trusted it.
+- Tickets 01 to 04 edit `SKILL.md` and `tests/test_skills.py`: one at a time. 05 and 06 are read-only research and run beside them.
+- Quote the spec's decisions in every brief; where a ticket and the spec disagree, the spec wins.
+- Each agent runs only the test files its diff touches; the full suite runs once per push. `TMPDIR` stays outside any checkout.
+- Public repo: guard or runner findings appear as ID, severity and file:line only.
+- `SKILL.md` is live through a symlink on this branch. Work in worktrees; nothing lands on the base except through the merge gate.
+- Turn bound 60. Base `autopilot/t3-routing-followups`. Done is this spec merged (no charter).
+

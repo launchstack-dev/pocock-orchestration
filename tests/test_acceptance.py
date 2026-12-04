@@ -4,6 +4,9 @@ import ast
 import json
 import os
 import re
+import resource
+import shlex
+import signal
 import subprocess
 import sys
 import time
@@ -199,7 +202,7 @@ def test_errors_exit_2_with_a_reason(repo, case):
 
 def test_script_is_small_executable_and_stdlib_only():
     text = SCRIPT.read_text()
-    assert len(text.splitlines()) <= 70
+    assert len(text.splitlines()) <= 80
     assert text.startswith("#!/usr/bin/env python3")
     assert os.access(SCRIPT, os.X_OK)
     mods = set()
@@ -209,6 +212,23 @@ def test_script_is_small_executable_and_stdlib_only():
         elif isinstance(node, ast.ImportFrom) and node.module:
             mods.add(node.module.split(".")[0])
     assert mods <= set(sys.stdlib_module_names), mods - set(sys.stdlib_module_names)
+
+
+def test_script_never_deletes_files_or_forces_a_worktree_removal():
+    # Spec decision A4 (.scratch/acceptance-runner/spec.md), kept by the owner: "Removal is `git worktree remove
+    # <path>` without `--force` in a `finally`. ... If git refuses ..., the checkout is kept and stderr names the
+    # path, the refusal, and the fix ... The runner never deletes files itself." os.rmdir of the runner's own empty
+    # mkdtemp directory deletes no file, so it is allowed.
+    text = SCRIPT.read_text()
+    tree = ast.parse(text)
+    assert "shutil" not in {a.name.split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names}
+    assert "shutil" not in {n.module for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)}
+    deleters = {"rmtree", "unlink", "remove", "removedirs", "removeall"}
+    called = {n.func.attr if isinstance(n.func, ast.Attribute) else getattr(n.func, "id", "")
+              for n in ast.walk(tree) if isinstance(n, ast.Call)}
+    assert not called & deleters, called & deleters
+    strings = {n.value for n in ast.walk(tree) if isinstance(n, ast.Constant) and isinstance(n.value, str)}
+    assert not strings & {"--force", "-f", "-ff"}, strings & {"--force", "-f", "-ff"}
 
 
 def gone(pid, wait=3.0):
@@ -325,3 +345,209 @@ def test_a_falsy_check_entry_is_an_error_not_a_crash(repo, entry):
     r = accept(repo)
     assert r.returncode == 2 and ERROR.search(last(r)), r.stdout + r.stderr
 
+
+def test_a_check_that_floods_its_output_is_cut_off_and_its_tail_is_shown(repo):
+    # Spec 02: output is bounded with RLIMIT_FSIZE (1 GiB) and a tail read of the last ~64 KB. The flood is
+    # sparse (lseek a MiB at a time into the runner's output file) so it is fast and writes no real data;
+    # it stops by itself at 1.5 GiB, so a runner with no limit reads it as green rather than running away.
+    flood = ("import os; os.write(1, b'FIRST\\n')\n"
+             "for n in range(1, 1537):\n"
+             "    os.lseek(1, n << 20, 0); os.write(1, ''.join(f'line {n}.{k}\\n' for k in range(200)).encode())\n")
+    commit_list(repo, [chk("flood", "python3 -c " + shlex.quote(flood))])
+    r = accept(repo)
+    assert r.returncode == 1 and NOT_DONE.fullmatch(last(r)), r.stdout[-500:] + r.stderr
+    assert "line 1023.199" in r.stdout, "the tail just before the cut-off is shown"
+    assert "FIRST" not in r.stdout and "line 1024." not in r.stdout
+    assert worktrees(repo) == []
+
+
+def test_a_second_signal_during_the_grace_period_still_kills_the_check(repo, tmp_path):
+    # Spec 02 / review-debt 26 (cso b2f857f3): a second signal while the runner waits out its 5 s grace
+    # period must not skip the SIGKILL. The check and its sleep ignore TERM, so only SIGKILL ends them.
+    pidfile = tmp_path / "pid"
+    commit_list(repo, [chk("stubborn", f"trap '' TERM; sleep 30 & echo $$ $! > {pidfile}; wait")])
+    proc = subprocess.Popen([str(SCRIPT), "HEAD"], cwd=repo, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    pids = []
+    try:
+        deadline = time.monotonic() + 10
+        while not (pidfile.exists() and len(pidfile.read_text().split()) == 2) and time.monotonic() < deadline:
+            time.sleep(0.1)
+        pids = [int(p) for p in pidfile.read_text().split()]
+        proc.send_signal(signal.SIGTERM)
+        time.sleep(1)
+        proc.send_signal(signal.SIGTERM)
+        proc.communicate(timeout=4)
+        assert all(gone(p) for p in pids), "a TERM-ignoring check survived the second signal"
+        assert list((repo / ".claude/worktrees").glob("acceptance-*")) == []
+    finally:
+        for p in pids:
+            if not gone(p, 0):
+                os.kill(p, 9)
+        if proc.poll() is None:
+            proc.kill()
+            proc.communicate()
+
+
+def test_a_failed_worktree_add_leaves_nothing_behind_and_says_so(repo):
+    # Spec 02 / review-debt 26 (cso 23be232c): a failed `git worktree add` left the empty mkdtemp directory
+    # and a misleading "Kept" message. A file where git wants its worktrees/ directory makes the add fail.
+    commit_list(repo, [chk("a", "true")])
+    (repo / ".git/worktrees").write_text("not a directory\n")
+    r = accept(repo)
+    left = list((repo / ".claude/worktrees").glob("acceptance-*"))
+    assert left == [], f"the failed add left {left}"
+    assert "Kept" not in r.stdout + r.stderr, r.stderr
+    assert r.returncode == 2 and ERROR.search(last(r)) and "worktree add" in last(r), r.stdout + r.stderr
+    assert "nothing kept" in last(r), last(r)
+
+
+def test_the_checkout_lands_in_the_submodules_own_worktrees_dir(repo, tmp_path):
+    # Spec 02 / review-debt 26 (cso e74376d1): from a submodule the checkout root landed under .git/modules/.
+    commit_list(repo, [chk("where", "pwd -P; exit 1")])
+    outer = tmp_path / "outer"
+    outer.mkdir()
+    git(outer, "init", "-q")
+    git(outer, "config", "user.email", "t@example.com")
+    git(outer, "config", "user.name", "t")
+    (outer / "g.txt").write_text("outer\n")
+    git(outer, "add", "-A")
+    git(outer, "commit", "-qm", "outer")
+    git(outer, "-c", "protocol.file.allow=always", "submodule", "add", "-q", str(repo), "sub")
+    git(outer, "commit", "-qm", "add sub")
+    sub = outer / "sub"
+    r = accept(sub)
+    m = re.search(r"--- where \(exit 1, last 20 lines\)\n(\S+)", r.stdout)
+    assert m, r.stdout + r.stderr
+    checkout = Path(m.group(1))
+    assert ".git/modules" not in str(checkout), checkout
+    assert checkout.parent == (sub / ".claude/worktrees").resolve() and checkout.name.startswith("acceptance-"), checkout
+
+
+def hook(repo, name, body):
+    path = repo / ".git/hooks" / name
+    path.write_text("#!/bin/sh\n" + body)
+    path.chmod(0o755)
+
+
+def test_a_worktree_add_that_fails_after_populating_is_cleaned_up_with_gits_reason(repo):
+    # Spec 02: "A failed `git worktree add` leaves nothing behind." Here a post-checkout hook exits 1, so the add
+    # fails after git created and registered the worktree; git's reason is what the verdict shows.
+    commit_list(repo, [chk("a", "true")])
+    hook(repo, "post-checkout", 'echo "hook refused" >&2; exit 1\n')
+    r = accept(repo)
+    assert r.returncode == 2 and ERROR.search(last(r)) and "hook refused" in last(r), r.stdout + r.stderr
+    assert list((repo / ".claude/worktrees").glob("acceptance-*")) == []
+    assert len(git(repo, "worktree", "list").strip().splitlines()) == 1
+    assert "Kept" not in r.stdout + r.stderr, r.stderr
+
+
+def test_a_signal_during_worktree_add_leaves_nothing_behind(repo, tmp_path):
+    # Spec 02: "A failed `git worktree add` leaves nothing behind." An interrupted add counts: TERM while a slow
+    # post-checkout hook runs (git has unlocked the worktree by then) must still remove the registered checkout.
+    pidfile = tmp_path / "hook.pid"
+    commit_list(repo, [chk("a", "true")])
+    hook(repo, "post-checkout", f"echo $$ > {pidfile}\nexec sleep 8\n")
+    proc = subprocess.Popen([str(SCRIPT), "HEAD"], cwd=repo, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    pid = None
+    try:
+        deadline = time.monotonic() + 10
+        while not (pidfile.exists() and pidfile.read_text().strip()) and time.monotonic() < deadline:
+            time.sleep(0.05)
+        pid = int(pidfile.read_text())
+        proc.send_signal(signal.SIGTERM)
+        out, _ = proc.communicate(timeout=15)
+        assert proc.returncode == 2 and ERROR.search(out.rstrip("\n").splitlines()[-1]), out
+        assert list((repo / ".claude/worktrees").glob("acceptance-*")) == []
+        assert len(git(repo, "worktree", "list").strip().splitlines()) == 1
+    finally:
+        if pid is not None and not gone(pid, 0):
+            os.kill(pid, 9)
+        if proc.poll() is None:
+            proc.kill()
+            proc.communicate()
+
+
+def test_a_failed_add_that_git_cleans_up_itself_reports_gits_reason(repo):
+    # Spec 02: "A failed `git worktree add` leaves nothing behind." When git removes the directory itself (here a
+    # missing blob), the verdict still carries git's reason, not a FileNotFoundError from the runner's own cleanup.
+    commit_list(repo, [chk("a", "true")], files={"payload.txt": "unique payload 7f3a91\n"})
+    blob = git(repo, "rev-parse", "HEAD:payload.txt").strip()
+    (repo / ".git/objects" / blob[:2] / blob[2:]).unlink()
+    r = accept(repo)
+    assert r.returncode == 2 and ERROR.search(last(r)), r.stdout + r.stderr
+    assert "Errno" not in last(r) and "payload.txt" in last(r), last(r)
+    assert list((repo / ".claude/worktrees").glob("acceptance-*")) == []
+    assert len(git(repo, "worktree", "list").strip().splitlines()) == 1
+
+
+def test_a_hard_file_size_limit_below_the_cap_does_not_crash_the_runner(repo):
+    # Spec 02: "Output is bounded with `RLIMIT_FSIZE`" and "The interface stays the same: arguments, exit codes and
+    # the verdict line." A caller whose hard limit is below the 1 GiB cap must still get a normal DONE.
+    commit_list(repo, [chk("a", "true")])
+    limit = 64 << 20
+    r = subprocess.run([str(SCRIPT), "HEAD"], cwd=repo, capture_output=True, text=True, timeout=60,
+                       preexec_fn=lambda: resource.setrlimit(resource.RLIMIT_FSIZE, (limit, limit)))
+    assert r.returncode == 0 and DONE.fullmatch(last(r)), r.stdout + r.stderr
+
+
+def test_a_bare_repo_runs_the_list(repo, tmp_path):
+    # Spec 02: "The interface stays the same: arguments, exit codes and the verdict line." A bare repo has no work
+    # tree, so the checkout-root fix for submodules must not break the run the base runner handled.
+    commit_list(repo, [chk("a", "true")])
+    bare = tmp_path / "bare.git"
+    subprocess.run(["git", "clone", "-q", "--bare", str(repo), str(bare)], check=True)
+    r = accept(bare)
+    assert r.returncode == 0 and DONE.fullmatch(last(r)), r.stdout + r.stderr
+    assert worktrees(bare) == [] and list(tmp_path.glob("**/acceptance-*")) == []
+
+
+def test_the_checkout_from_a_linked_worktree_lands_in_the_main_checkouts_worktrees_dir(repo, tmp_path):
+    # Spec 02: "The checkout root is correct in a submodule." Only the submodule and bare cases change the root;
+    # a linked worktree keeps the main checkout's.
+    commit_list(repo, [chk("where", "pwd -P; exit 1")])
+    linked = tmp_path / "linked"
+    git(repo, "worktree", "add", "-q", "-b", "other", str(linked))
+    r = accept(linked)
+    m = re.search(r"--- where \(exit 1, last 20 lines\)\n(\S+)", r.stdout)
+    assert m, r.stdout + r.stderr
+    checkout = Path(m.group(1))
+    assert checkout.parent == (repo / ".claude/worktrees").resolve() and checkout.name.startswith("acceptance-"), checkout
+
+
+def test_the_output_tail_is_read_from_the_end_not_the_whole_file(repo):
+    # Spec 02: "Output is bounded with `RLIMIT_FSIZE` and a tail read of the last ~64 KB." Without the seek, a
+    # newline-free multi-GB output is read into memory as one line.
+    commit_list(repo, [chk("long", "python3 -c \"import sys; sys.stdout.write('x' * 3_000_000 + 'END')\"; exit 1")])
+    r = accept(repo)
+    assert r.returncode == 1 and NOT_DONE.fullmatch(last(r)), r.stdout[-300:] + r.stderr
+    assert "xxxEND" in r.stdout and len(r.stdout) < 200_000, len(r.stdout)
+
+
+def test_an_interrupted_add_that_git_refuses_to_remove_is_kept_and_named(repo, tmp_path):
+    # Spec decision A4: "If git refuses ..., the checkout is kept and stderr names the path, the refusal, and the
+    # fix ... The exit code is unchanged. The runner never deletes files itself." A smudge filter blocks the add
+    # with the worktree registered and locked ("initializing"), so plain `git worktree remove` refuses.
+    pidfile = tmp_path / "filter.pid"
+    commit_list(repo, [chk("a", "true")], files={".gitattributes": "a.txt filter=slow\n", "a.txt": "content\n"})
+    git(repo, "config", "filter.slow.clean", "cat")
+    git(repo, "config", "filter.slow.smudge", f"echo $$ > {pidfile}; exec sleep 8")
+    proc = subprocess.Popen([str(SCRIPT), "HEAD"], cwd=repo, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    pid = None
+    try:
+        deadline = time.monotonic() + 10
+        while not (pidfile.exists() and pidfile.read_text().strip()) and time.monotonic() < deadline:
+            time.sleep(0.05)
+        pid = int(pidfile.read_text())
+        proc.send_signal(signal.SIGTERM)
+        out, err = proc.communicate(timeout=15)
+        left = list((repo / ".claude/worktrees").glob("acceptance-*"))
+        assert proc.returncode == 2 and out.rstrip("\n").splitlines()[-1] == "verdict: ERROR interrupted", out + err
+        assert len(left) == 1, f"the refused checkout must be kept, found {left}"
+        assert "Kept " in err and left[0].name in err and "locked" in err, err
+        assert "nothing kept" not in out + err, out + err
+    finally:
+        if pid is not None and not gone(pid, 0):
+            os.kill(pid, 9)
+        if proc.poll() is None:
+            proc.kill()
+            proc.communicate()

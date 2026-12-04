@@ -86,8 +86,8 @@ case ${1:-} in
     printf '%s\t%s\n' "$2" "$started" >"$temp" || exit 1
     # ln fails if the marker exists, so one racing `on` wins and the marker is never empty or half written.
     ln -- "$temp" "$marker" 2>/dev/null && exit 0
-    exists && "$0" on "$2"  # lost the race: report the winner, or accept our own id
-    exit;;
+    if exists; then bash "$0" on "$2"; exit; fi  # lost the race: report the winner, or accept our own id
+    echo "Cannot create the run marker $marker: the guard is not on." >&2; exit 1;;
   off)
     if [[ -n $clear && $clear == "$2" ]]; then rm -- "$marker"; exit $?; fi
     exists || exit 0

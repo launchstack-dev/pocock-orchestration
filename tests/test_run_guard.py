@@ -391,3 +391,55 @@ def test_on_with_the_same_id_after_a_crashed_on_stays_idempotent(fresh, marker_s
     other = guard("on", "r2", cwd=fresh)
     assert other.returncode == 1 and "r1" in other.stdout + other.stderr, other
     assert hook(fresh).returncode == 2
+
+
+# --- on when `ln` cannot create the marker ------------------------------------------
+
+def _env_with_ln_shim(tmp_path, body):
+    """An env whose PATH starts with a directory holding an `ln` that runs `body` (shell text) and fails."""
+    shims = tmp_path / "shims"
+    shims.mkdir(exist_ok=True)
+    ln = shims / "ln"
+    ln.write_text(f"#!/bin/sh\n{body}\nexit 1\n")
+    ln.chmod(0o755)
+    # The ceiling stops git finding an enclosing repo above the throwaway one, where `on` would arm the real guard.
+    return {**os.environ, "PATH": f"{shims}{os.pathsep}{os.environ['PATH']}",
+            "GIT_CEILING_DIRECTORIES": str(tmp_path.parent)}
+
+
+def _run_on(script, run_id, cwd, env):
+    return subprocess.run(["bash", str(script), "on", run_id], cwd=cwd, text=True, capture_output=True, env=env)
+
+
+def test_on_that_cannot_create_the_marker_exits_1_and_says_the_guard_is_not_on(fresh, tmp_path):
+    env = _env_with_ln_shim(tmp_path, ":")
+    r = _run_on(GUARD, "r1", fresh, env)
+    marker = fresh / ".git" / "autopilot-run"
+    assert r.returncode == 1, r
+    assert r.stderr.strip(), "on failed without telling the caller"
+    assert str(marker.resolve()) in r.stderr or ".git/autopilot-run" in r.stderr, r.stderr
+    assert "not on" in r.stderr.lower(), r.stderr
+    assert not marker.exists() and not marker.is_symlink()
+    assert list((fresh / ".git").glob("autopilot-run.*")) == [], "on left its temp file behind"
+
+
+def test_the_race_loser_reports_the_winner_when_started_by_bare_script_name(fresh, tmp_path):
+    # The copy lives inside the throwaway repo so git finds it from cwd; PATH has the shim dir, not the script dir.
+    marker = fresh / ".git" / "autopilot-run"
+    env = _env_with_ln_shim(tmp_path, f"printf 'other-run\\t2026-01-01T00:00:00Z\\n' > '{marker}'")
+    bindir = fresh / "bin"
+    bindir.mkdir()
+    shutil.copy(GUARD, bindir / "run-guard.sh")
+    r = subprocess.run(["bash", "run-guard.sh", "on", "r2"], cwd=bindir, text=True, capture_output=True, env=env)
+    assert r.returncode == 1, r
+    assert "other-run" in r.stdout + r.stderr, r
+    assert "other-run" in guard("status", cwd=fresh).stdout
+
+
+def test_a_race_lost_to_the_same_run_id_still_succeeds(fresh, tmp_path):
+    marker = fresh / ".git" / "autopilot-run"
+    env = _env_with_ln_shim(tmp_path, f"printf 'r1\\t2026-01-01T00:00:00Z\\n' > '{marker}'")
+    r = _run_on(GUARD, "r1", fresh, env)
+    assert r.returncode == 0, r
+    assert hook(fresh).returncode == 2
+    assert list((fresh / ".git").glob("autopilot-run.*")) == [], "on left its temp file behind"

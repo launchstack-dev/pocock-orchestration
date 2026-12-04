@@ -1,6 +1,6 @@
 # Spec: Claude's `/security-review` replaces `/cso`; guard patterns; retrospective rules
 
-Status: ready-for-agent
+Status: resolved via PR #22 (squash `ecc05b4` on `autopilot/t3-routing-followups`, 2026-12-04)
 
 Source: `/autopilot triage` on 2026-12-03, owner-approved, of review-debt 28, 29 and 30. They share `SKILL.md` and its tests, and 28 needs the new security review before it can merge, so they are one group (one spec, one PR) with edges. Each ticket's source issue is the contract for its behaviour:
 - review-debt 30 (gstack removed `/cso`): option (b), with Claude Code's built-in `/security-review` as the replacement;
@@ -81,9 +81,9 @@ One spec, three tickets, one PR. The edges and build's collision rule decide the
 
 ## Tickets
 
-- `.scratch/security-review/issues/01-security-review-replaces-cso.md`
-- `.scratch/security-review/issues/02-retrospective-rules.md`
-- `.scratch/security-review/issues/03-guard-pattern-gaps.md`
+- [x] 01 `.scratch/security-review/issues/01-security-review-replaces-cso.md`: merged in PR #22
+- [x] 02 `.scratch/security-review/issues/02-retrospective-rules.md`: merged in PR #22
+- [x] 03 `.scratch/security-review/issues/03-guard-pattern-gaps.md`: merged in PR #22
 
 ## Comments
 
@@ -115,3 +115,37 @@ One spec, three tickets, one PR. The edges and build's collision rule decide the
   - Pushed `autopilot/security-review` at `e99a5c1` and opened **draft PR #22** (https://github.com/orloworks/pocock-orchestration/pull/22) against `autopilot/t3-routing-followups` (origin base at `112ec4c`); no GitHub CI run started. PR-level dispatch on head `e99a5c1`, both claudeAgent `claude-sonnet-5-5` (independent code review: no Heavy ticket, and every integration was a fast-forward with no conflict or integration edit): PR review `sr-1204-pr22-review-r1` (Pocock `code-review` against the PR base, posted with `gh pr review`); the security review `sr-1204-pr22-security-r1`, following this spec's new Security text on the integration branch (private clone, `/security-review`, status line). Turn tally: 13.
   - Review-debt 31 filed (`needs-triage`): every guard finding listed for the owner, by ID, severity and file:line.
   - Security review r1 at PR #22's head: status line `Security review of e99a5c189412cb4f603d2b216aef0dad3c8418e4 against autopilot/t3-routing-followups: CLEAN`. Head `e99a5c1` and merge-base `112ec4c` verified in the delegate's worktree and in the private clone (`git remote set-head origin autopilot/t3-routing-followups`; diff `9 files changed, 503 insertions(+), 107 deletions(-)`); `claude -p --model claude-sonnet-5-5 --allowedTools "Bash(git:*)" Read Grep Glob -- "/security-review"` ran once, exit 0, 21 s; the output says no high-confidence vulnerabilities were found and holds no shell or git error; it read `run-guard.sh` in full and treated the other changed files (markdown and tests) as excluded. No findings, so no challenge reviewer. Reviewer's worktree removed; its private clone is left in its scratchpad for the 24-hour sweep (`cc-clean` refuses a repository). Turn tally: 14.
+  - PR #22 review r1 on head `e99a5c1`: **clean**, posted at https://github.com/orloworks/pocock-orchestration/pull/22#pullrequestreview-6184071448 (reviewer's line `250 passed in 3.68s` for `tests/test_skills.py`; cites the lead's full-suite line for the rest). The head holds exactly the three tickets' commits and two merge commits with no combined diff; no contradiction between tickets 01 and 02; all 16 stories and every ticket criterion met; every restatement agrees; no hard-stop file in the diff; three mutation checks red. Nits carried: P1 `skills/autopilot/SKILL.md:256` (the step asks for each finding's ID, but `/security-review` prints none and nothing says who assigns one); P2 `skills/autopilot/T3.md:63` (the ticket and PR review dispatch omits the reviewer-brief sentence about guard and runner findings).
+  - **Merge gate for PR #22 at head `e99a5c1`: every line holds.** Prove off (no `--prove`); ticket reviews clean (3 of 3); PR review clean; security review CLEAN for this head; full suite green locally (`471 passed in 107.12s (0:01:47)`). GitHub re-read before the merge: open, draft, mergeable, head `e99a5c189412cb4f603d2b216aef0dad3c8418e4`, base `autopilot/t3-routing-followups` at `112ec4c`. Commands: `gh pr ready 22`, then T3 `pull_request_merge` (number 22, squash, expected head `e99a5c189412cb4f603d2b216aef0dad3c8418e4`). **Merged** as `ecc05b4dde08a800f51ef963ce9d0c6bd5b3d569` at 2026-12-04T05:50:33Z; the squash tree equals the PR head's tree. The main checkout is rebased onto it, so the live skill and the live run guard are the merged text. Retrospective dispatched: claudeAgent `claude-sonnet-5-5`, clientRequestId `sr-1204-retro`. Turn tally: 15.
+  - After the merge: tickets 01 to 03, this spec's status and checklist, and review-debt 28, 29 and 30 are updated. Full suite on the merged main checkout (`ecc05b4` plus tracker commits), run once by the lead before the tracker push: `471 passed in 195.50s (0:03:15)`, exit 0. `run-guard.sh status claude` still exits 0 with the same seven stops. Every worktree this run created is removed (13 delegate worktrees and the lead's integration worktree). The retrospective returned six proposals (entry D1). Turn tally: 16.
+
+**D1 · human** · waits: nothing
+The run's retrospective (fresh delegate, clientRequestId `sr-1204-retro`) proposes six changes, ranked by rounds saved. Send them to `/autopilot triage`?
+1. `tests/test_run_guard.py` and `CLAUDE.md`: one shared, parametrized list of ordinary commands the guard must allow (commit messages and PR bodies that mention guarded words, read-only listings, searches), kept green by every pattern change; correct `CLAUDE.md`'s "about 20 s" for the process-spawning tests. (Ticket 03 lost its first review, a fixer round and two rechecks to over-blocking.)
+2. Build's **Security** step and `T3.md`: each reviewer writes a guard or runner finding's detail to a private file outside the repo and returns the path; the lead assigns finding IDs. (The lead spent four calls on its first turn recovering review-debt 28's detail; nit P1.)
+3. `T3.md`, **Unattended run**: the lead waits inside a tool call while delegates run instead of ending its turn. (The `/goal` stop hook fired on every waiting turn.)
+4. Build's **Security** step and `T3.md`: rerun a NOT ASSESSED once at the same head before parking, and have its park entry recommend a rerun; settle "once per PR, at the head" against "re-decide at every head"; add the reviewer-brief sentence to the ticket and PR review dispatch. (Nits R1-1, R1-3 and P2.)
+5. Build's **Security** step: fix `/adhd` findings that are new in the diff or inside the ticket's named items, list the rest in one review-debt ticket by ID, and limit a later `/adhd` round to the fix diff. (The lead fixed 4 and listed 22 by its own rule.)
+6. `~/.local/bin/cc-clean` (a global tool): allow removing a standalone throwaway repository inside a session scratchpad. (Six delegates left one behind, and the new Security step leaves a private clone on every PR.)
+➡️ Yes to 1, 2, 4 and 5; no to 3; not now for 6. Items 2, 4 and 5 edit the same step, so they are one ticket, and 1 is independent of them. On 3: T3's own reply to every dispatch says to end the turn and not wait, each hook firing cost one short no-op reply and no lead work, and the tally counts delegate returns either way. On 6: it is a machine-wide script that needs its own reviews; add one line to `T3.md`'s Security dispatch saying the clone stays for the sweep, in the ticket for 2, 4 and 5.
+Reply 👍 to accept, or write your answer.
+
+**D2 · human** · waits: nothing
+Review-debt 31 lists the 22 run-guard findings this run did not fix (15 from `/adhd` round 1, 6 from round 2, and the review nits), by ID, severity and file:line. Route them to the architecture plan with review-debt 28 items 6 and 7, and take A1 first as its own small ticket? Two of them are yours to rule on: A12 (one kind of remote cleanup is now a hard stop while a run is active, as review-debt 28 item 5 asked) and B5 (a naming question in the deploy row).
+➡️ Yes: most share one cause, the guard matching patterns against raw command text, so each fix adds an alternative and the recheck reviewer advised against extending the longest one further. A1 is high and narrow, and the owner's global instructions point agents at that CLI. Keep A12 as built. Leave B5 until the plan.
+Reply 👍 to accept, or write your answer.
+
+**D3 · human** · waits: nothing
+PR #22 has merged, which was the condition for two machine-wide steps the owner approved at triage and kept out of the run: upgrading gstack past the release that removed `/cso`, and changing `/cso` to `/security-review` in the owner's global CLAUDE.md rule for cleanup and kill scripts. Do both now, attended?
+➡️ Yes, in an attended session: read what the gstack upgrade changes besides `/cso` first and show it, then run `/gstack-upgrade` and `python3 -m pytest -q` in this repo. Nothing in the repo names `/cso` any more, so the suite's installed-skills check no longer depends on it.
+Reply 👍 to accept, or write your answer.
+
+**Final status, run `pocock-orchestration-2026-12-04-0418`** (done under (a) at turn tally 16 of 70: the one named spec is merged)
+
+| Ticket | State | Evidence |
+|---|---|---|
+| 01 `/security-review` replaces `/cso` | merged in PR #22 | ticket review clean at `efdde4e`, first time |
+| 02 retrospective rules | merged in PR #22 | ticket review clean at `a072fdb`, first time |
+| 03 guard patterns | merged in PR #22 | ticket review clean at `e99a5c1` after one fix round (attempt 2 of 3, same route); `/adhd` at `06acfac` and on the fix |
+
+Merge gate for PR #22 (https://github.com/orloworks/pocock-orchestration/pull/22) at head `e99a5c1`: ticket reviews clean (3 of 3); PR review clean; security review `CLEAN` for the head; full suite green (`471 passed in 107.12s (0:01:47)`). Prove was off (no `--prove`). Merged by squash as `ecc05b4dde08a800f51ef963ce9d0c6bd5b3d569` with `gh pr ready 22` and T3 `pull_request_merge` (expected head `e99a5c189412cb4f603d2b216aef0dad3c8418e4`). No tag, no deploy and no hard-stop action was taken; no fixer ran after the PR existed (0 of 5). Routes: every delegate on claudeAgent `claude-sonnet-5-5` (builder and fixer by the run override; TDD worker, independent code review and retrospective by the machine routes); no escalation, no arbiter call, no fallback. `bin/acceptance` has no list to run (no charter). Open entries: D1, D2, D3 (each waits on nothing). The guard is turned off at this stop.

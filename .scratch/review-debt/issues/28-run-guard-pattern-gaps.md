@@ -1,6 +1,6 @@
 # 28: the run guard lets some guarded commands through
 
-Status: items 1–5 moved into `.scratch/security-review/spec.md` ticket 03 (not takeable on its own); items 6 and 7 ready-for-human (the architecture plan)
+Status: items 1–5 resolved via PR #22 (`.scratch/security-review/spec.md` ticket 03; what its `/adhd` reviews found beyond them is review-debt 31); items 6 and 7 ready-for-human (the architecture plan)
 Blocked by: None
 Source: `/cso` at PR #21's head (run `1796351697645-fb9421daabac1388`, 2026-12-03) and the `/adhd` review of `run-guard.sh` at `0e546c6`, both from run `pocock-orchestration-2026-12-03`. The owner answered D3 in `.scratch/post-review-fixes/spec.md`: merge PR #21 as it is and fix these in their own ticket.
 

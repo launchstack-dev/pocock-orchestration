@@ -1,6 +1,6 @@
 # 29: rule changes from the post-review-fixes run's retrospective
 
-Status: moved into `.scratch/security-review/spec.md`: items 5 and 6 in ticket 01, items 1–4, 7 and 8 in ticket 02 (not takeable on its own)
+Status: resolved via PR #22 (`.scratch/security-review/spec.md`: items 5 and 6 in ticket 01, items 1–4, 7 and 8 in ticket 02). Item 5's "retry `start` once on `SNAPSHOT_RACE`" was not built: it is a rule of the `/cso` launcher, which that spec removes.
 Blocked by: None (items 5 and 6 edit build's **Security** step, which issue 30 may replace)
 Source: the retrospective of run `pocock-orchestration-2026-12-03` (delegate `prf-1203-retro`), relayed as D5 in `.scratch/post-review-fixes/spec.md`, plus that spec's D2. The owner answered yes to both on 2026-12-03.
 

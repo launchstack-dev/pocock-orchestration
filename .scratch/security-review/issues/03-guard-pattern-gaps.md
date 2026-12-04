@@ -1,6 +1,6 @@
 # 03: Close the gaps in the run guard's patterns
 
-Status: ready-for-agent
+Status: resolved via PR #22 (squash `ecc05b4`; ticket review clean at `e99a5c1` after one fix round; `/adhd` findings not fixed are listed in review-debt 31)
 Blocked by: None (can start immediately)
 Weight: Standard. It changes the guard that enforces the run's hard stops, so it gets an `/adhd` review.
 
@@ -14,10 +14,10 @@ While a run is active, the guard blocks the commands behind review-debt 28 items
 
 ## Acceptance criteria
 
-- [ ] One blocked-list case per finding (items 1–5) in `tests/test_run_guard.py`, each red at the base and green at the candidate.
-- [ ] No category is added; `run-guard.sh status` output is byte-identical to the base.
-- [ ] Commands the guard allows today and should still allow (existing allowed-list cases) still pass.
-- [ ] Every new or changed nonzero exit prints one line saying why (review-debt 29 item 4).
-- [ ] **Race-report flake (found 2026-12-04 at launch):** `test_concurrent_on_calls_with_different_ids_exactly_one_wins` fails about once in 140 racing rounds under load. The loser still exits 1, but prints `run: unknown` and the `rm -r <marker>` remedy for a healthy marker instead of naming the winner. Diagnose it with Pocock `diagnosing-bugs` and fix the root cause in `on`'s lost-race path. The test then passes 10 consecutive runs.
-- [ ] An `/adhd` review of `run-guard.sh` at the candidate; findings fixed or listed for the owner by ID only.
-- [ ] `tests/test_run_guard.py` and the full suite are green.
+- [x] One blocked-list case per finding (items 1–5) in `tests/test_run_guard.py`, each red at the base and green at the candidate.
+- [x] No category is added; `run-guard.sh status` output is byte-identical to the base.
+- [x] Commands the guard allows today and should still allow (existing allowed-list cases) still pass.
+- [x] Every new or changed nonzero exit prints one line saying why (review-debt 29 item 4).
+- [x] **Race-report flake (found 2026-12-04 at launch):** `test_concurrent_on_calls_with_different_ids_exactly_one_wins` fails about once in 140 racing rounds under load. The loser still exits 1, but prints `run: unknown` and the `rm -r <marker>` remedy for a healthy marker instead of naming the winner. Diagnose it with Pocock `diagnosing-bugs` and fix the root cause in `on`'s lost-race path. The test then passes 10 consecutive runs.
+- [x] An `/adhd` review of `run-guard.sh` at the candidate; findings fixed or listed for the owner by ID only.
+- [x] `tests/test_run_guard.py` and the full suite are green.

@@ -1,6 +1,6 @@
 # 30: gstack removed `/cso`, and the installed copy can't report complete
 
-Status: moved into `.scratch/security-review/spec.md` ticket 01 (not takeable on its own; resolved when that spec's PR merges)
+Status: resolved via PR #22 (`.scratch/security-review/spec.md` ticket 01). Still to do, attended, by the owner's earlier approval: upgrade gstack, and change `/cso` to `/security-review` in the owner's global CLAUDE.md.
 Blocked by: None
 Source: D4 in `.scratch/post-review-fixes/spec.md` (run `pocock-orchestration-2026-12-03`). The owner answered yes to "upgrade gstack so `/cso` search works". The upgrade was not run, because checking it first showed it removes `/cso`.
 

@@ -61,6 +61,256 @@ def test_allows_routine_work(cmd, repo):
     assert run(cmd, repo) == 0, cmd
 
 
+# finding 3f5d0a2e49ff2469ad161a1e4a3d8ce2
+@pytest.mark.parametrize("cmd, category", [
+    ("git push \\\n--force origin feat", "force-push"),
+    ("git push origin \\\nmain", "push-to-main"),
+])
+def test_blocks_finding_3f5d0a2e_continuation_lines(cmd, category, repo):
+    code, err = run(cmd, repo, err=True)
+    assert code == 2, (cmd, err)
+    assert f"[{category}]" in err, err
+
+
+@pytest.mark.parametrize("cmd", [
+    "git push -u origin feat \\\n--follow-tags",
+    "echo a \\\nmain",
+])
+def test_allows_finding_3f5d0a2e_near_misses(cmd, repo):
+    assert run(cmd, repo) == 0, cmd
+
+
+# finding c70084726d4b80b9af592a0df6dff3c7
+@pytest.mark.parametrize("cmd", [
+    "wrangler pages deploy dist --project-name site",
+    "wrangler versions deploy",
+    "wrangler triggers deploy",
+])
+def test_blocks_finding_c7008472_wrangler_subcommand_deploys(cmd, repo):
+    code, err = run(cmd, repo, err=True)
+    assert code == 2, (cmd, err)
+    assert "[deploy]" in err, err
+
+
+@pytest.mark.parametrize("cmd", [
+    "wrangler versions list",
+    "wrangler pages project list",
+    "wrangler triggers --help",
+])
+def test_allows_finding_c7008472_near_misses(cmd, repo):
+    assert run(cmd, repo) == 0, cmd
+
+
+# finding 097275be615b96ae21900abce1a7a0cb
+@pytest.mark.parametrize("cmd", [
+    "git push origin +feat",
+    "git push origin +HEAD:feat",
+    "git -C app push origin +feat",
+])
+def test_blocks_finding_097275be_plus_refspec(cmd, repo):
+    code, err = run(cmd, repo, err=True)
+    assert code == 2, (cmd, err)
+    assert "[force-push]" in err, err
+
+
+@pytest.mark.parametrize("cmd", [
+    "git push origin feat+x",
+    "git push -u origin HEAD:feat",
+    "git log --oneline +feat",
+])
+def test_allows_finding_097275be_near_misses(cmd, repo):
+    assert run(cmd, repo) == 0, cmd
+
+
+# finding 2c90b703bf6b82fe8239122753fcc78f
+@pytest.mark.parametrize("cmd, category", [
+    ("git --git-dir /x push -f", "force-push"),
+    ("git --git-dir /x --work-tree /y push origin main", "push-to-main"),
+    ("git --namespace ns push --force origin feat", "force-push"),
+    ("git --git-dir=/x push -f", "force-push"),
+])
+def test_blocks_finding_2c90b703_global_option_with_separate_value(cmd, category, repo):
+    code, err = run(cmd, repo, err=True)
+    assert code == 2, (cmd, err)
+    assert f"[{category}]" in err, err
+
+
+@pytest.mark.parametrize("cmd", [
+    "git --git-dir /x status",
+    "git --git-dir /x push -u origin feat",
+    "git --work-tree /y log main..HEAD",
+])
+def test_allows_finding_2c90b703_near_misses(cmd, repo):
+    assert run(cmd, repo) == 0, cmd
+
+
+# review-debt 28 item 5a
+@pytest.mark.parametrize("cmd", [
+    "git push --mirror",
+    "git push --mirror origin",
+    "git -C app push origin --mirror",
+])
+def test_blocks_item_5a_push_mirror(cmd, repo):
+    code, err = run(cmd, repo, err=True)
+    assert code == 2, (cmd, err)
+    assert "[force-push]" in err, err
+
+
+@pytest.mark.parametrize("cmd", [
+    "git remote add mirror /x",
+    "git clone --mirror /x /y",
+    "git push -u origin mirror-fix",
+])
+def test_allows_item_5a_near_misses(cmd, repo):
+    assert run(cmd, repo) == 0, cmd
+
+
+# review-debt 28 item 5b
+@pytest.mark.parametrize("cmd", [
+    "git push origin --delete feat",
+    "git push --delete origin feat",
+    "git push -d origin feat",
+    "git push origin :feat",
+    "git -C app push origin :feat",
+])
+def test_blocks_item_5b_push_delete(cmd, repo):
+    code, err = run(cmd, repo, err=True)
+    assert code == 2, (cmd, err)
+    assert "[force-push]" in err, err
+
+
+@pytest.mark.parametrize("cmd", [
+    "git push -u origin HEAD:feat",
+    "git push origin feat:feat",
+    "git push -u origin feat",
+    "git push --dry-run origin feat",
+    "git branch --delete feat",
+    "git branch -d feat",
+    "git remote prune origin",
+])
+def test_allows_item_5b_near_misses(cmd, repo):
+    assert run(cmd, repo) == 0, cmd
+
+
+# review-debt 28 item 5c
+@pytest.mark.parametrize("cmd", [
+    "make deploy",
+    "make -C app deploy",
+    "cd app && make deploy ENV=prod",
+    "make -j4 deploy",
+])
+def test_blocks_item_5c_make_deploy(cmd, repo):
+    code, err = run(cmd, repo, err=True)
+    assert code == 2, (cmd, err)
+    assert "[deploy]" in err, err
+
+
+@pytest.mark.parametrize("cmd", [
+    "make test",
+    "make build",
+    "make test-deploy",
+    "make -n test",
+    "grep deploy Makefile",
+])
+def test_allows_item_5c_near_misses(cmd, repo):
+    assert run(cmd, repo) == 0, cmd
+
+
+# R1-1
+@pytest.mark.parametrize("cmd", [
+    "git commit -m 'feat: make deploy safer'",
+    'git commit -m "make sure the deploy script is idempotent"',
+    'git commit -m "docs: make the deploy docs clearer"',
+    'gh pr create --draft --body "We should make it easy to deploy"',
+    "echo make sure to deploy later",
+    'echo "make it so, deploy later"',
+    "make deploy-check",
+    "make deployment-diagram",
+    "make lint\nmake deploy-docs-preview-links",
+    "grep -rn make deploy/",
+    "make -C deploy test",
+    "make -f deploy.mk test",
+    "cmake deploy",
+])
+def test_allows_r1_1_make_deploy_prose_and_near_misses(cmd, repo):
+    assert run(cmd, repo) == 0, cmd
+
+
+@pytest.mark.parametrize("cmd", [
+    "make deploy",
+    "make deploy ENV=prod",
+    "cd app && make deploy",
+    "make -j4 deploy",
+    "make -j 4 deploy",
+    "make -C app deploy",
+    "make -f Makefile.prod deploy",
+    "make --directory app deploy",
+    "make -n deploy",
+    "make deploy staging",
+    "sudo make deploy",
+    "/usr/bin/make deploy",
+    "bash -c 'make deploy'",
+    "make deploy;echo done",
+])
+def test_blocks_r1_1_make_deploy_forms(cmd, repo):
+    code, err = run(cmd, repo, err=True)
+    assert code == 2, (cmd, err)
+    assert "[deploy]" in err, err
+
+
+# R1-2
+@pytest.mark.parametrize("cmd", [
+    "wrangler pages deployment list",
+    "wrangler pages deployment tail",
+    "wrangler pages deployment list --project-name site",
+])
+def test_allows_r1_2_wrangler_pages_deployment_reads(cmd, repo):
+    assert run(cmd, repo) == 0, cmd
+
+
+@pytest.mark.parametrize("cmd", [
+    "wrangler pages deploy dist --project-name site",
+    "wrangler versions deploy",
+    "wrangler triggers deploy",
+    "wrangler pages deploy",
+    "cf pages deploy dist",
+    "void versions deploy --yes",
+])
+def test_blocks_r1_2_subcommand_deploys_keep_blocking(cmd, repo):
+    code, err = run(cmd, repo, err=True)
+    assert code == 2, (cmd, err)
+    assert "[deploy]" in err, err
+
+
+# R1-3
+@pytest.mark.parametrize("cmd, category", [
+    ("git --attr-source HEAD push -f", "force-push"),
+    ("git --attr-source HEAD push origin main", "push-to-main"),
+    ("git --config-env user.name=NAME push -f", "force-push"),
+    ("git --super-prefix sub/ push -f", "force-push"),
+    ("git --shallow-file /x push -f", "force-push"),
+    ("git -c user.name=x push -f", "force-push"),
+    ("git -C app push -f", "force-push"),
+    ("git --work-tree /y push -f", "force-push"),
+    ("git --namespace ns push -f", "force-push"),
+    ("git --git-dir /x --attr-source HEAD -c a.b=c push --force origin feat", "force-push"),
+])
+def test_blocks_r1_3_each_global_option_with_separate_value(cmd, category, repo):
+    code, err = run(cmd, repo, err=True)
+    assert code == 2, (cmd, err)
+    assert f"[{category}]" in err, err
+
+
+@pytest.mark.parametrize("cmd", [
+    "git --attr-source HEAD status",
+    "git --attr-source HEAD push -u origin feat",
+    "git --config-env user.name=NAME log main..HEAD",
+    "git --exec-path=/x status",
+])
+def test_allows_r1_3_near_misses(cmd, repo):
+    assert run(cmd, repo) == 0, cmd
+
+
 def test_off_when_no_run_is_active(repo):
     assert run("void deploy", repo, on=False) == 0
 
@@ -443,3 +693,22 @@ def test_a_race_lost_to_the_same_run_id_still_succeeds(fresh, tmp_path):
     assert r.returncode == 0, r
     assert hook(fresh).returncode == 2
     assert list((fresh / ".git").glob("autopilot-run.*")) == [], "on left its temp file behind"
+
+
+def test_on_that_cannot_create_the_marker_says_why_ln_failed(fresh, tmp_path):
+    env = _env_with_ln_shim(tmp_path, 'echo "ln: Permission denied (shim)" >&2')
+    r = _run_on(GUARD, "r1", fresh, env)
+    assert r.returncode == 1, r
+    assert "Permission denied (shim)" in r.stderr, r.stderr
+    assert "not on" in r.stderr.lower(), r.stderr
+
+
+def test_the_race_loser_does_not_repeat_lns_own_error(fresh, tmp_path):
+    marker = fresh / ".git" / "autopilot-run"
+    env = _env_with_ln_shim(
+        tmp_path,
+        f"printf 'other-run\\t2026-01-01T00:00:00Z\\n' > '{marker}'\necho \"ln: File exists (shim)\" >&2")
+    r = _run_on(GUARD, "r2", fresh, env)
+    assert r.returncode == 1, r
+    assert "other-run" in r.stdout + r.stderr, r
+    assert "File exists (shim)" not in r.stdout + r.stderr, r

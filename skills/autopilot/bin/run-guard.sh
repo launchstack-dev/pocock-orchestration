@@ -1,14 +1,18 @@
 #!/usr/bin/env bash
 # PreToolUse hook (Bash): hard stops while an unattended `/autopilot run` is active.
 # Each pair contains a category name and its extended regex.
-# `git` plus global options (-C <dir>, -c <k=v>, --flag) before `push`.
-push='git([[:space:]]+-[Cc][[:space:]]+[^[:space:]]+|[[:space:]]+--?[[:alnum:]-]+(=[^[:space:]]*)?)*[[:space:]]+push'
+# `git` plus its global options before `push`.
+push='git([[:space:]]+-[Cc][[:space:]]+[^[:space:]]+|[[:space:]]+--(git-dir|work-tree|namespace|super-prefix|config-env|attr-source|shallow-file)[[:space:]]+[^[:space:]]+|[[:space:]]+--?[[:alnum:]-]+(=[^[:space:]]*)?)*[[:space:]]+push'
+# `make` options, then `deploy` as a target. Value-taking options are matched whole so `make -C deploy test` is not a deploy.
+make_opts='make([[:space:]]+(-[CfIoWE][[:space:]]*[^[:space:]]+|-[jl]([[:space:]]*[0-9]+)?|-[^[:space:]CfIoWEjl-][^[:space:]]*|--(directory|file|makefile|include-dir|old-file|assume-old|what-if|new-file|assume-new|eval)[=[:space:]][^[:space:]]+|--[[:alnum:]-]+(=[^[:space:]]*)?|[[:alpha:]_][[:alnum:]_]*=[^[:space:]]*))*[[:space:]]+deploy'
+# At the start of a command any target counts; elsewhere (`sudo make`, `bash -c '...'`) only an end, a quote or an option, so prose like "make deploy safer" passes.
+make_deploy='(^|[;&|({`])[[:space:]]*'"$make_opts"'([[:space:]]|$|[;&|)])|(^|[^[:alnum:]_.-])'"$make_opts"'([[:space:]]*($|[;&|)`'"'\"#"'])|[[:space:]]+(-|[[:alpha:]_][[:alnum:]_]*=))'
 stops=(
-  deploy '(void|wrangler|cf)[[:space:]]+deploy|(bun|npm|pnpm|yarn)[[:space:]]+(run[[:space:]]+)?deploy|deploy\.sh' # production deploys and deploy scripts
+  deploy '(void|wrangler|cf)[[:space:]]+(deploy|(pages|versions|triggers)[[:space:]]+deploy([^[:alnum:]_-]|$))|(bun|npm|pnpm|yarn)[[:space:]]+(run[[:space:]]+)?deploy|deploy\.sh|'"$make_deploy" # production deploys and deploy scripts
   remote-data '(wrangler|void)[[:space:]]+([^|;&]*[[:space:]])?--remote([^[:alnum:]_-]|$)|migrat[^|;&]*(--remote|--prod|production)' # remote data commands and production migrations
   secrets '(void|wrangler)[[:space:]]+secret[[:space:]]+(put|delete)|infisical[[:space:]]+secrets' # secrets operations
   live-money 'stripe-live|stripe[^|;&]*--live' # live Stripe operations
-  force-push "$push"'[^|;&]*(--force|[[:space:]]-[[:alnum:]]*f[[:alnum:]]*([^[:alnum:]-]|$))' # force pushes
+  force-push "$push"'[^|;&]*(--(force|mirror|delete)|[[:space:]]-[[:alnum:]]*[fd][[:alnum:]]*([^[:alnum:]-]|$)|[[:space:]][+:][^[:space:]])' # force pushes, mirrors and remote deletions
   push-to-main "$push"'[^|;&]*[[:space:]:+](refs/heads/)?(main|master)([^[:alnum:]_./-]|$)' # pushes to the default branch
   admin-merge 'gh[[:space:]]+pr[[:space:]]+merge[^|;&]*--admin' # bypassing branch protection
 )
@@ -33,16 +37,20 @@ if [[ ${1:-} == on || ${1:-} == off ]]; then
   }
 fi
 
-if exists && [[ -f $marker && -r $marker ]]; then
-  if [[ ! -s $marker ]]; then
-    run=legacy clear=legacy
-  elif IFS=$'\t' read -r run started <"$marker" && [[ -n $run && -n $started ]]; then
-    clear=$run
+load_marker() {
+  run= started= clear=
+  if exists && [[ -f $marker && -r $marker ]]; then
+    if [[ ! -s $marker ]]; then
+      run=legacy clear=legacy
+    elif IFS=$'\t' read -r run started <"$marker" && [[ -n $run && -n $started ]]; then
+      clear=$run
+    fi
   fi
-fi
-detail="run: ${run:-unknown}, started: ${started:-unknown}"
-if [[ -n $clear ]]; then printf -v recovery 'To clear it, run:\n%q off %q' "$0" "$clear"
-else printf -v recovery 'Cannot read run ownership. The owner clears it by running:\nrm -r %q' "$marker"; fi
+  detail="run: ${run:-unknown}, started: ${started:-unknown}"
+  if [[ -n $clear ]]; then printf -v recovery 'To clear it, run:\n%q off %q' "$0" "$clear"
+  else printf -v recovery 'Cannot read run ownership. The owner clears it by running:\nrm -r %q' "$marker"; fi
+}
+load_marker
 
 registered() {
   local file
@@ -76,6 +84,7 @@ case ${1:-} in
     exit "$missing";;
   on)
     if exists; then
+      load_marker  # the load above may predate the marker: a racing `on` can create it in between
       [[ $clear == "$2" && -n $started ]] && exit 0
       printf 'Guard already active (%s).\n%s\n' "$detail" "$recovery" >&2
       exit 1
@@ -85,9 +94,9 @@ case ${1:-} in
     trap 'rm -f -- "$temp"' EXIT
     printf '%s\t%s\n' "$2" "$started" >"$temp" || exit 1
     # ln fails if the marker exists, so one racing `on` wins and the marker is never empty or half written.
-    ln -- "$temp" "$marker" 2>/dev/null && exit 0
+    lnerr=$(ln -- "$temp" "$marker" 2>&1) && exit 0
     if exists; then bash "$0" on "$2"; exit; fi  # lost the race: report the winner, or accept our own id
-    echo "Cannot create the run marker $marker: the guard is not on." >&2; exit 1;;
+    echo "Cannot create the run marker $marker: the guard is not on. ${lnerr:-ln failed without a message}" >&2; exit 1;;
   off)
     if [[ -n $clear && $clear == "$2" ]]; then rm -- "$marker"; exit $?; fi
     exists || exit 0
@@ -104,7 +113,8 @@ block() {
 }
 [[ -n $clear ]] || block guard "Cannot read the run marker. Command: $cmd"
 [[ $parsed == true ]] || block guard 'Cannot parse the hook payload.'
+joined=${cmd//\\$'\n'/ }
 for ((i = 0; i < ${#stops[@]}; i += 2)); do
-  if printf '%s' "$cmd" | grep -Eq -- "${stops[i+1]}"; then block "${stops[i]}" "Command: $cmd"; fi
+  if printf '%s' "$joined" | grep -Eq -- "${stops[i+1]}"; then block "${stops[i]}" "Command: $cmd"; fi
 done
 exit 0

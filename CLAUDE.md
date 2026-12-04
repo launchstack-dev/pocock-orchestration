@@ -20,6 +20,8 @@ edits on the checked-out branch are live immediately.
   only the test files their diff touches and cite that line for the rest.
   Set `TMPDIR` outside any checkout.
 - Cite each step by name (for example, build's **Prove**). The test suite rejects citations by number.
+- A ticket or fix that changes a rule returns its restatement list: every other sentence in `skills/`, `README.md`, `GLOSSARY.md` and `docs/` that states or cites the rule, each marked edited or standing, and the state of each caller of any step it changes. The lead rejects a report without the list.
+- In `skills/autopilot/bin/`, every nonzero exit prints one line saying why, with no `2>/dev/null` on a command whose failure sets the exit code, and each new exit path gets a test.
 - Add a rule to `SKILL.md` only when no pack skill does the job, and say so in
   the line. Today that is Ask (who answers when the user is absent: the charter's tiers, the panel and the arbiter), the merge gate, filing architecture findings, `/autopilot run` and its launch, the pstack skip rule, ticket weight, the role policy (`## Roles`: dispatch, attempts and escalation, the run record, the TDD-worker handoff), the verify skill's staleness rule (pstack refreshes but never says when), and the `flows` skill (no pack maps user flows before grilling).
 - The previous engine (frontier script, modes, gates) is in git history before
@@ -52,7 +54,7 @@ Use only the owner listed for a job:
 - Build → implement-spec (implement for one ticket), with tdd
 - Code review → code-review · bugs → diagnosing-bugs · visual polish → /design-review
 - Testing the running app → /qa-only (report) or /qa (find and fix); not part of /autopilot build
-- Proof → the repo's verify-* skill and /pstack:blast-radius · security → /cso
+- Proof → the repo's verify-* skill and /pstack:blast-radius · security → /security-review
 - Ship (open or update a PR from a branch) → /ship, Claude Code's built-in: opens the PR, reviews it, watches it until merged, never merges. gstack's VERSION/CHANGELOG pipeline is /gstack-ship.
 - Deploy (merge and release to production) → /land-and-deploy, which runs the repo's deploy script, then /canary
 - Inside /autopilot build, PRs come from implement-spec and merge through the merge gate. /ship is not called there.

@@ -32,7 +32,7 @@ flowchart TB
 |---|---|---|
 | [Matt Pocock's skills](https://github.com/mattpocock/skills) | yes | `setup-matt-pocock-skills`, `grill-with-docs`, `grilling`, `codebase-design`, `improve-codebase-architecture`, `triage`, `to-spec`, `to-tickets`, `implement-spec`, `implement`, `tdd`, `code-review`, `diagnosing-bugs`, `prototype`, `wayfinder` |
 | [gstack](https://github.com/garrytan/gstack) | yes | `/plan-design-review`, `/design-consultation`, `/design-shotgun`, `/design-review`, `/plan-eng-review`, `/cso`; also routed to by hand: `/qa-only`, `/qa`, `/land-and-deploy`, `/canary` |
-| [pstack](https://github.com/cursor/plugins/tree/main/pstack) | optional | `/pstack:create-verification-skill`, `/pstack:maintain-verification-skill`, `/pstack:blast-radius`, `/pstack:interrogate`, `/pstack:reflect`, `/pstack:correct`, design red flags. Without it, autopilot skips each `/pstack:` step and names it in the report. `--prove` needs it. |
+| [pstack](https://github.com/cursor/plugins/tree/main/pstack) | optional | `/pstack:create-verification-skill`, `/pstack:maintain-verification-skill`, `/pstack:blast-radius`, `/pstack:interrogate`, `/pstack:reflect`, `/pstack:correct`, design red flags. Without it, autopilot skips each `/pstack:` step and names it in the report. `--prove`, `verify` and `harden` need it and stop without it. |
 | `flows` (this repo) | yes | Maps user flows before grilling, which no pack does. |
 
 `python3 -m pytest -q` in this repo fails, naming the skill, if a pack upgrade removes or renames one that autopilot calls.

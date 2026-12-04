@@ -13,7 +13,7 @@ A thin sequencer. Each step calls one skill from a pack. Every rule here belongs
 
 **Calling skills.** gstack skills run through the Skill tool. Pocock and pstack skills are user-only (`disable-model-invocation`), so read their `SKILL.md` and follow it. That is Pocock's `chief-of-staff` pattern, and it is what pstack's Claude Code adapter prescribes.
 
-If pstack isn't installed, skip every `/pstack:` step and name each skipped step in a one-line note in the report (autopilot's own: no pack says what to do when another pack is missing). When `ketchup` is skipped, write the build report directly with the same items. Skip pstack's design red flags in plan's **Architecture** too. `--prove`, `/autopilot verify` and `/autopilot harden` are the exception: they need pstack, so without it they stop before any work and say to install it in setup's **Packs** step or drop the flag.
+If pstack isn't installed, skip every `/pstack:` step and name each skipped step in a one-line note in the report (autopilot's own: no pack says what to do when another pack is missing). When `ketchup` is skipped, write the build report directly with the same items. Skip pstack's design red flags in plan's **Architecture** too. `--prove`, `/autopilot verify` and `/autopilot harden` are the exception: they need pstack, so without it they stop before any work and say to install it in setup's **Packs** step or, for `--prove`, drop the flag.
 
 ```bash
 skill() { for d in ~/.claude/skills ~/.agents/skills ~/.claude/plugins/cache/*/pstack/*/skills; do [ -f "$d/$1/SKILL.md" ] && echo "$d/$1/SKILL.md" && return; done; echo "missing: $1" >&2; return 1; }
@@ -253,7 +253,7 @@ Check out or create the spec's integration branch and run `/autopilot verify` th
    Any result other than clean parks the PR without calling the arbiter. Post a human entry per [Ask](#ask) that waits on the PR.
    Include only each supported finding's ID, severity, file:line and `gstack-cso inspect <run>`. Keep the attack scenario in the private report. Recommend `/cso`'s repair. A 👍 sends one fixer the finding privately, then reruns the steps from **Design review** onward; that fixer counts toward the five-fixer cap, and with the cap spent the PR stays parked.
    A report or log that names a helper failure counts as **partial**, even when its status line says **complete**.
-   For a **partial** or **not assessed** result, name the missing prerequisite and recommend rerunning the check once it is met. For a budget overrun, recommend a rerun with `--paths` covering the changed paths.
+   For a **partial** or **not assessed** result, name the missing prerequisite (or the helper that failed) and recommend rerunning the check once it is met. For a budget overrun, recommend a rerun with `--paths` covering the changed paths.
 
 When proof or review fails, the [arbiter](#ask) uses the spec, tickets and every round's findings to choose continue, park or scrap.
 - **continue**: dispatch a fresh delegate on the fixer route under [Roles](#roles), then rerun from **Design review**;
@@ -349,7 +349,7 @@ Autopilot's own, because no pack sequences plan → build → harden unattended.
    - a spec with ready tickets → `build` for that spec;
    - a research, audit or spike question → a `wayfinder` ticket;
    - every spec merged but a check still red → Pocock `diagnosing-bugs` on that check, and its fix goes in as a `ready-for-agent` ticket that the next `build` takes; the run isn't done because the tickets ran out;
-   - after every 3 merged PRs, or the same failure twice → run harden's **Reflect and correct** for proposals only and post a human entry for each proposal per [Ask](#ask).
+   - after every 3 merged PRs, or the same failure twice → run harden's **Reflect and correct** (without pstack, skip it and note that in the report) for proposals only and post a human entry for each proposal per [Ask](#ask).
 3. **Delegate one unit per fresh subagent.** Use builder for specs and diagnosis, planner for plans and decision or research tickets, independent code review for audits, and retrospective for hardening. Brief spec builders to read `~/.claude/skills/autopilot/SKILL.md` and follow `/autopilot build`. Every brief says unattended. Take back each result with evidence.
    - **Retry before parking.** Follow [Roles](#roles). Post a human entry per [Ask](#ask) for each parked unit.
    - **At most 3 units at once.** Every unit's worktree and dev processes share this machine, and disk is the constraint. When a unit finishes, check that its worktree is removed and its processes stopped before starting the next. The lead does not work units itself.

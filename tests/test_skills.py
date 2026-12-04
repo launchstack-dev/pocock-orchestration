@@ -707,6 +707,32 @@ def test_skip_rule_exception_names_every_pstack_only_path() -> None:
     assert "need pstack" in exception, "the skip rule's exception must say these paths need pstack"
 
 
+def test_skip_rule_exception_scopes_drop_the_flag_to_prove() -> None:
+    skip_rule = next(p for p in SKILL.read_text().split("\n\n") if SKIP_RULE in p).lower()
+    exception = next(x for x in re.split(r"(?<=\.) ", skip_rule) if "the exception" in x)
+    assert "for `--prove`, drop the flag" in exception, "only --prove has a flag: say 'for `--prove`, drop the flag'"
+
+
+def test_run_pick_skips_the_harden_bullet_without_pstack() -> None:
+    pick = step_text(section("run"), "Pick the next unit from the state")
+    bullet = next((b for b in pick.split("\n   - ") if "reflect and correct" in b), "")
+    assert bullet, "Pick must keep its harden bullet"
+    for word in ("without pstack", "skip", "note"):
+        assert word in bullet, f"Pick's harden bullet must say what a run without pstack does: missing {word!r}"
+
+
+def test_how_it_works_pstack_row_agrees_with_the_skip_rules_exception() -> None:
+    docs = (ROOT / "docs" / "how-it-works.md").read_text()
+    row = next(x for x in docs.splitlines() if x.startswith("| [pstack]")).lower()
+    for path in ("--prove", "verify", "harden"):
+        assert path in row, f"how-it-works' pstack row must name {path} as needing pstack"
+    assert "stop" in row, "how-it-works' pstack row must say those paths stop without pstack"
+
+
+def test_readme_setup_row_says_the_prove_verify_run_needs_pstack() -> None:
+    assert re.search(r"needs? pstack", readme_row("setup").lower()), "README's setup row must say the --prove verify run needs pstack"
+
+
 def test_each_pstack_only_path_cites_the_skip_rules_exception() -> None:
     setup = section("setup")
     paths = {
@@ -797,7 +823,7 @@ def test_no_proof_or_verify_map_in_skill_files() -> None:
     for path in (SKILL, T3_GUIDE, README, FLOWS):
         text = path.read_text().lower()
         for term in ("proof map", "verify map", "`verify-*` map"):
-            assert term not in text, f"{path.relative_to(ROOT)} must not use {term!r}; GLOSSARY says avoid it"
+            assert term not in text, f"{path.relative_to(ROOT)} must not use {term!r}; say 'verify skill'"
     assert "verify skill" in FLOWS.read_text().lower(), "flows must say 'verify skill'"
 
 
@@ -1029,7 +1055,7 @@ def test_tdd_exemption_covers_only_tickets_that_add_no_code() -> None:
     roles = roles_text().lower()
     exempt = next((s for s in re.split(r"(?<=[.])\s+", roles) if "adds no code" in s), "")
     assert "skips the tdd worker" in exempt, "## Roles: a ticket that adds no code skips the TDD worker"
-    assert "only" in exempt, "## Roles: the exemption covers only tickets that add no code"
+    assert "only a ticket that adds no code skips the tdd worker" in exempt, "## Roles: the exemption covers only tickets that add no code"
     assert "acceptance command" in roles and "base" in roles.split("acceptance command", 1)[1].split(".", 1)[0], (
         "## Roles: the exempt ticket's red-first evidence is its acceptance command failing at the base")
 
@@ -1587,9 +1613,11 @@ def test_merge_gate_security_line_cites_cso_clean() -> None:
 
 def test_security_step_counts_a_named_helper_failure_as_partial() -> None:
     security = step_text(section("build"), "Security")
-    sentence = next((s for s in re.split(r"(?<=\.) ", security) if "helper failure" in s), "")
-    assert "report or log" in sentence and "partial" in sentence, "a report or log naming a helper failure must count as partial"
-    assert "complete" in sentence, "the rule must hold even when the status line says complete"
+    sentences = [s for s in re.split(r"(?<=\.) ", security) if "helper failure" in s]
+    assert sentences, "Security must say what a named helper failure counts as"
+    for sentence in sentences:  # every such sentence, so an added contradicting one is caught
+        assert "report or log" in sentence and "counts as **partial**" in sentence, "a report or log naming a helper failure must count as partial"
+    assert "complete" in sentences[0], "the rule must hold even when the status line says complete"
 
 
 def test_merge_gate_security_line_counts_a_helper_failure_as_partial() -> None:

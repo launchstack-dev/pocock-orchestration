@@ -20,6 +20,7 @@ Before Ask picks an Autonomy tier for an unattended question, a sizer sizes the 
 - [ ] Where two clauses fire the larger size wins, and a question no clause can be checked for returns `unsizable`, treated as Large.
 - [ ] A charter Autonomy line still matches by topic; the effective tier is the stricter of the line's tier and the size's tier.
 - [ ] Wherever Ask records an answer it adds `size: <size> (<clause>; <citation>)`, and the decision-list entry template carries the same line.
+- [ ] `to-spec`'s seam check and `to-tickets`' slicing approval are sized like any other unattended ask (the spec's **Plan approvals are sized too**): the seam check takes the size of its seams, the slicing approval is Medium by rule, and neither goes to the owner by default. `plan --auto`'s sentence listing what goes through Ask is edited or marked standing.
 - [ ] ADR-0003 stands: the arbiter's interface is unchanged, and the sizer is described as a second role on its route.
 - [ ] `GLOSSARY.md` defines decision size, sizer and gate.
 - [ ] One `tests/test_skills.py` test per rule above, each mutation-checked (rule deleted, test fails, rule restored).

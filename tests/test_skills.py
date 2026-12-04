@@ -1937,8 +1937,8 @@ def test_how_it_works_ask_section_says_gated_always_waits_large_waits_only_witho
     assert_says(
         ask_docs_raw(),
         lambda s: s.startswith("A Gated decision"),
-        "A Gated decision always waits on you, with a recommendation the panel prepared.",
-        "how-it-works must say a Gated decision always waits on you, with a recommendation the panel prepared",
+        "A Gated decision always waits on you, with a recommendation the panel prepared or, after a re-size, the answer as built.",
+        "how-it-works must say a Gated decision always waits on you, with a recommendation the panel prepared or, after a re-size, the answer as built",
     )
 
 
@@ -3038,7 +3038,7 @@ def test_ask_sizing_says_the_size_selects_the_tier_except_under_auto_grill() -> 
 def test_ask_says_under_auto_grill_the_size_is_recorded_but_does_not_change_who_answers() -> None:
     assert_says(
         ask_section(),
-        lambda s: "does not change who answers" in s,
+        lambda s: s.startswith("Under `--auto-grill` outside `plan --auto`, sizing runs too"),
         "Under `--auto-grill` outside `plan --auto`, sizing runs too and its size is recorded, but the size does not change who answers: these are its own rules.",
         "Ask must say under `--auto-grill` outside `plan --auto` sizing runs and is recorded but does not change who answers",
     )
@@ -3078,7 +3078,7 @@ def test_glossary_gate_says_no_agent_settles_a_gated_kind_except_under_auto_gril
         glossary_entry("Gate"),
         lambda s: s.startswith("A named kind of decision"),
         f"A named kind of decision no agent settles on its own ({EXCEPT_AUTO_GRILL}, see Ask): "
-        "money movement, live data, a deploy, secrets, auth, a public contract used outside the repo.",
+        "money movement, live data, a deploy, secrets, auth, a public contract used outside the repo, a data model already used outside the repo.",
         "the Gate entry must say no agent settles a named kind on its own, except under `--auto-grill` outside `plan --auto`, and list the kinds",
     )
 
@@ -3128,3 +3128,364 @@ def test_ask_panel_bullet_pins_the_medium_returned_rule_and_the_other_sizes_stan
         "For any other size the panel's answer stands.",
         "the panel bullet must say for any other size the panel's answer stands",
     )
+
+
+# decision-sizing 04: live sizing. Each rule is one case-sensitive full-sentence match on a sentence found by
+# a loose locator inside a named section, step or paragraph, so a flipped word, a dropped clause or an appended exception fails.
+def _live_sentences(text: str) -> list[str]:
+    """Sentences of a text, whitespace normalised, case and markup kept, a leading bullet dash dropped."""
+    return [re.sub(r"^- ", "", s) for s in re.split(r"(?<=[.!?])\s+", " ".join(text.split()))]
+
+
+def _has(part: str):
+    return lambda s: part in s
+
+
+def _starts(part: str):
+    return lambda s: s.startswith(part)
+
+
+def _pinned(sentences: list[str], where: str, locator, named: str, exact: str) -> None:
+    hits = [s for s in sentences if locator(s)]
+    assert len(hits) == 1, f"{where} must have exactly one sentence {named}; found {len(hits)}. It must say: {exact}"
+    assert re.fullmatch(re.escape(exact), hits[0]), f"{where} must say exactly: {exact}\nfound: {hits[0]}"
+
+
+def _ask_paragraph(prefix: str) -> str:
+    whole = [p for p in re.split(r"\n\s*\n", SKILL.read_text()) if p.strip().startswith(prefix)]
+    assert len(whole) == 1, f"SKILL.md must have exactly one paragraph starting {prefix!r}; found {len(whole)}"
+    ask = [p.strip() for p in re.split(r"\n\s*\n", ask_section()) if p.strip().startswith(prefix)]
+    assert len(ask) == 1, f"Ask must hold the paragraph starting {prefix!r}"
+    return ask[0]
+
+
+def _live_sizing_sentences() -> list[str]:
+    return _live_sentences(_ask_paragraph("**Live sizing.**"))
+
+
+def _resize_sentences() -> list[str]:
+    return _live_sentences(_ask_paragraph("A re-size is a sizing"))
+
+
+def _ask_table_row(label: str) -> str:
+    hits = [x.strip() for x in ask_section().splitlines() if x.startswith(f"| {label} |")]
+    assert len(hits) == 1, f"Ask must have exactly one table row starting '| {label} |'; found {len(hits)}"
+    return hits[0]
+
+
+def test_live_sizing_the_large_row_carries_the_dependents_counts_three_or_two_when_returned_and_unapproved() -> None:
+    exact = "| **Large** | Changes persisted data shape, adds or changes a seam another region builds on, or three or more tickets or later decisions depend on it (two or more, for a decision recorded as `(returned)` and not yet approved) | `debate` |"
+    row = _ask_table_row("**Large**")
+    assert row == exact, f"Ask's Large row must say exactly: {exact}\nfound: {row}"
+
+
+def test_live_sizing_the_sizer_receives_the_record_without_size_lines_for_a_resize() -> None:
+    _pinned(_live_sentences(_ask_paragraph("**The sizer**")), "Ask's sizer paragraph", _has("For a re-size it also receives"), "containing 'For a re-size it also receives'",
+            "For a re-size it also receives the decision's record with its `size:` lines left out, which shows whether the decision is `(returned)` and not yet approved, so it can check the Large row's dependents clause.")
+
+
+def test_live_sizing_a_size_is_not_fixed_when_a_decision_is_recorded() -> None:
+    _pinned(_live_sizing_sentences(), "Ask's Live sizing paragraph", _has("is not fixed"), "containing 'is not fixed'",
+            "**Live sizing.** A size is not fixed when a decision is recorded.")
+
+
+def test_live_sizing_only_a_decision_with_a_size_line_is_recounted() -> None:
+    _pinned(_live_sizing_sentences(), "Ask's Live sizing paragraph", _has("Only a decision that carries"), "containing 'Only a decision that carries'",
+            "Only a decision that carries a `size:` line is re-counted, and a decision the owner answered (in an attended session, by settling its `human` entry, or with ✗ on its returned entry) is never re-counted.")
+
+
+def test_live_sizing_the_lead_recounts_each_such_decisions_dependents_at_ticket_writing_show_the_order_and_a_citing_decision() -> None:
+    _pinned(_live_sizing_sentences(), "Ask's Live sizing paragraph", _has("re-counts each such"), "containing 're-counts each such'",
+            "The lead re-counts each such decision's dependents, the tickets whose `Decisions:` line names it and the later decisions that cite it, when tickets are written, when build's **Show the order** runs, and when a new decision cites a recorded one.")
+
+
+def test_live_sizing_the_count_reads_every_ticket_in_the_tracker_across_specs() -> None:
+    _pinned(_live_sizing_sentences(), "Ask's Live sizing paragraph", _has("The count reads"), "containing 'The count reads'",
+            "The count reads every ticket in the tracker that carries a `Decisions:` line, across specs, not only the spec being planned or built.")
+
+
+def test_live_sizing_the_lead_is_the_run_lead_or_the_plan_or_build_session() -> None:
+    _pinned(_live_sizing_sentences(), "Ask's Live sizing paragraph", _has("The lead is the run lead"), "containing 'The lead is the run lead'",
+            "The lead is the run lead in a run, and the plan or build session when there is no run lead.")
+
+
+def test_live_sizing_a_subagent_returns_the_decisions_it_cites_and_does_not_recount() -> None:
+    _pinned(_live_sizing_sentences(), "Ask's Live sizing paragraph", _has("A subagent returns"), "containing 'A subagent returns'",
+            "A subagent returns the decisions it cites in its result and does not re-count.")
+
+
+def test_live_sizing_in_a_run_the_lead_recounts_around_each_unit_and_the_build_brief_names_the_tickets_that_wait() -> None:
+    _pinned(_live_sizing_sentences(), "Ask's Live sizing paragraph", _has("In a run the lead re-counts"), "containing 'In a run the lead re-counts'",
+            "In a run the lead re-counts when a unit returns tickets or decisions and before it delegates a build, and each build brief names the tickets that wait on a re-size, which that build does not start.")
+
+
+def test_live_sizing_a_decision_is_sized_again_once_for_each_dependents_count_of_the_large_row_it_reaches() -> None:
+    _pinned(_live_sizing_sentences(), "Ask's Live sizing paragraph", _has("is sized again once for each"), "containing 'is sized again once for each'",
+            "A recorded decision is sized again once for each dependents count of the Large row that its dependents reach, however many re-counts follow.")
+
+
+def test_live_sizing_a_resize_runs_only_unattended_and_attended_it_is_an_attended_ask() -> None:
+    _pinned(_live_sizing_sentences(), "Ask's Live sizing paragraph", _has("runs only unattended"), "containing 'runs only unattended'",
+            "A re-size runs only unattended: in an attended session a decision that reaches a count is put to the user as an attended ask, and no sizer, panel or debate runs; a count reached at build's **Show the order** is acted on once the build is unattended.")
+
+
+def test_live_sizing_a_size_n_a_entry_carries_no_decision_and_is_never_recounted() -> None:
+    _pinned(_live_sizing_sentences(), "Ask's Live sizing paragraph", _starts("An entry marked `size: n/a`"), "starting 'An entry marked `size: n/a`'",
+            "An entry marked `size: n/a` carries no decision and is never re-counted.")
+
+
+def test_live_sizing_a_resize_is_a_sizing_by_a_fresh_sizer_told_nothing_of_the_earlier_size() -> None:
+    _pinned(_resize_sentences(), "Ask's re-size paragraph", _starts("A re-size is a sizing"), "starting 'A re-size is a sizing'",
+            "A re-size is a sizing: the lead only counts, and a fresh sizer, which is not told the earlier size, sizes the decision again from the question, the options, and the tickets and decisions that now cite it.")
+
+
+def test_live_sizing_a_resizes_options_are_those_recorded_and_the_answer_as_built_is_one_of_them() -> None:
+    _pinned(_resize_sentences(), "Ask's re-size paragraph", _starts("The options are"), "starting 'The options are'",
+            "The options are those the record holds, and the answer as built is always one of them; the debate's missing-option cynic applies as usual.")
+
+
+def test_live_sizing_a_resize_only_moves_a_decision_up_a_size() -> None:
+    _pinned(_resize_sentences(), "Ask's re-size paragraph", _has("only moves"), "containing 'only moves'",
+            "A re-size only moves a decision up a size; a result that is not larger changes nothing.")
+
+
+def test_live_sizing_a_decision_moved_up_gets_the_new_sizes_process_before_any_further_ticket_that_names_it() -> None:
+    _pinned(_resize_sentences(), "Ask's re-size paragraph", _has("gets that size's process"), "containing \"gets that size's process\"",
+            "A decision that moves up a size gets that size's process, the tier its new size selects with a matching charter line pinning as above, before any further ticket that names it starts.")
+
+
+def test_live_sizing_a_ticket_naming_a_resized_decision_waits_and_a_running_ticket_is_not_stopped() -> None:
+    _pinned(_resize_sentences(), "Ask's re-size paragraph", _has("already running"), "containing 'already running'",
+            "A ticket that names it waits for that process, and for the owner's answer when the process ends as a `human` entry; a ticket already running is not stopped, and the rest of the frontier goes on.")
+
+
+def test_live_sizing_in_a_resizes_panel_or_debate_the_answer_as_built_takes_the_recommended_answers_place() -> None:
+    _pinned(_resize_sentences(), "Ask's re-size paragraph", _starts("In a re-size's panel or debate"), "starting \"In a re-size's panel or debate\"",
+            "In a re-size's panel or debate the answer as built takes the place of the recommended answer: it is labelled as built, is not marked as the recommended option, and an objection is one that would replace it.")
+
+
+def test_live_sizing_a_resize_that_upholds_no_objection_keeps_the_built_answer_and_records_the_size_line() -> None:
+    _pinned(_resize_sentences(), "Ask's re-size paragraph", _starts("If the panel or debate upholds no objection"), "starting 'If the panel or debate upholds no objection'",
+            "If the panel or debate upholds no objection (consensus, in the debate's sense), the built answer stands and the new `size:` line is recorded.")
+
+
+def test_live_sizing_a_resize_that_ends_on_another_answer_follows_the_human_tier() -> None:
+    _pinned(_resize_sentences(), "Ask's re-size paragraph", _starts("If it ends on an answer other than"), "starting 'If it ends on an answer other than'",
+            "If it ends on an answer other than the one built (a panel whose arbiter upholds an objection, a debate that revises the answer, or a debate with no consensus after the third round), the decision follows the `human` tier: its entry recommends the outcome, quotes the upheld or surviving objection and names the tickets already built on the old answer.")
+
+
+def test_live_sizing_the_medium_returned_build_rule_does_not_apply_to_a_resize() -> None:
+    _pinned(_resize_sentences(), "Ask's re-size paragraph", _starts("The rule that builds a Medium"), "starting 'The rule that builds a Medium'",
+            "The rule that builds a Medium decision's answer as `returned` does not apply to a re-size.")
+
+
+def test_live_sizing_built_tickets_are_not_undone_and_nothing_built_changes_without_the_owner() -> None:
+    _pinned(_resize_sentences(), "Ask's re-size paragraph", _starts("Tickets already built"), "starting 'Tickets already built'",
+            "Tickets already built are not undone by the re-size itself, and nothing built is changed without the owner.")
+
+
+def test_live_sizing_a_resize_that_sends_a_decision_to_the_owner_follows_up_an_open_human_entry_or_posts_one_linking_an_open_returned_entry() -> None:
+    _pinned(_resize_sentences(), "Ask's re-size paragraph", _starts("A re-size that sends the decision to the owner"), "starting 'A re-size that sends the decision to the owner'",
+            "A re-size that sends the decision to the owner adds a follow-up comment to its open `human` entry when it has one, with no second entry; otherwise it posts a `human` entry, which links the decision's open returned entry when there is one, and that returned entry's 👍 and ✗ keep their meaning.")
+
+
+def test_live_sizing_the_old_resize_sentences_are_gone() -> None:
+    text = " ".join(SKILL.read_text().split())
+    for gone in (
+        "the options with the answer as built marked among them",
+        "At two dependents",
+        "the entry then waits as a `human` entry",
+        "Where the decision already has an open entry",
+    ):
+        assert gone not in text, f"SKILL.md must no longer say {gone!r}"
+
+
+def test_live_sizing_a_resize_does_not_approve_a_returned_decision() -> None:
+    _pinned(_resize_sentences(), "Ask's re-size paragraph", _has("does not approve"), "containing 'does not approve'",
+            "A re-size does not approve a decision recorded as `(returned)`: its entry stays open for the owner's 👍 or ✗.")
+
+
+def test_live_sizing_a_resize_is_recorded_as_a_second_size_line_or_a_follow_up_comment() -> None:
+    _pinned(_resize_sentences(), "Ask's re-size paragraph", _has("second `size:` line"), "containing 'second `size:` line'",
+            "A re-size that moves a decision up is recorded where the decision is recorded, as a second `size:` line beneath the first; a posted entry takes it in a follow-up comment.")
+
+
+def test_live_sizing_a_resize_under_auto_grill_outside_plan_auto_does_not_change_who_answers() -> None:
+    exact = "Under `--auto-grill` outside `plan --auto`, a re-size is recorded and, as sizing there, does not change who answers; the rest of this paragraph is about every other unattended run."
+    sentences = _resize_sentences()
+    _pinned(sentences, "Ask's re-size paragraph", _has("--auto-grill"), "containing '--auto-grill'", exact)
+    assert sentences[1] == exact, f"Ask's re-size paragraph must say the --auto-grill sentence second, so it frames every tier sentence after it; its second sentence is: {sentences[1]}"
+
+
+def _plan_spec_and_slice() -> str:
+    plan = section("plan")
+    start = step(plan, "Spec and slice")
+    assert start >= 0, "plan needs its Spec and slice step"
+    return plan[start:].split("\n### ", 1)[0]
+
+
+def test_live_sizing_plans_spec_and_slice_adds_a_decisions_line_to_each_ticket() -> None:
+    _pinned(_live_sentences(_plan_spec_and_slice()), "plan's Spec and slice step", _has("Decisions:"), "containing 'Decisions:'",
+            "Add a `Decisions:` line to each ticket, naming the ADRs and decision-list entries it depends on (`None` when it names none), as you record its weight (autopilot's own: no pack skill names the decisions a ticket depends on).")
+
+
+def test_live_sizing_plans_spec_and_slice_recounts_dependents_by_ask_without_restating_the_thresholds() -> None:
+    text = _plan_spec_and_slice()
+    _pinned(_live_sentences(text), "plan's Spec and slice step", _has("re-count"), "containing 're-count'",
+            "Then re-count dependents as [Ask](#ask) says under live sizing.")
+    for restated in ("reach three", "reach two"):
+        assert restated not in text, f"plan's Spec and slice step must not restate the threshold {restated!r}: Ask defines it once"
+
+
+def test_live_sizing_plan_auto_end_does_not_hold_to_spec_for_a_resize_entry_at_spec_and_slice() -> None:
+    plan = section("plan")
+    start = plan.find("### `plan --auto`")
+    assert start >= 0, "plan needs its `plan --auto` subsection"
+    text = plan[start:]
+    _pinned(_live_sentences(text), "plan --auto", _has("re-size at **Spec and slice**"), "containing 're-size at **Spec and slice**'",
+            "An open entry from a re-size at **Spec and slice** does not hold `to-spec`: publish the tickets that do not name its decision as ready, and the ones that name it wait as [Ask](#ask) says under live sizing.")
+    end = next((x for x in text.splitlines() if x.startswith("- **End.**")), "")
+    assert end, "plan --auto needs its End bullet"
+    for restated in ("reach three", "reach two"):
+        assert restated not in end, f"plan --auto's End bullet must not restate the threshold {restated!r}: Ask defines it once"
+
+
+def _show_the_order() -> str:
+    build = section("build")
+    start = step(build, "Show the order")
+    assert start >= 0, "build needs its Show the order step"
+    rest = build[start:]
+    following = re.search(r"(?m)^\d+\. ", rest[1:])
+    return rest[: 1 + following.start()] if following else rest
+
+
+def test_live_sizing_show_the_order_recounts_dependents_from_the_decisions_lines() -> None:
+    text = _show_the_order()
+    _pinned(_live_sentences(text), "build's Show the order step", _starts("**Dependents.**"), "starting '**Dependents.**'",
+            "**Dependents.** Re-count each recorded decision's dependents as [Ask](#ask) says under live sizing.")
+    for restated in ("reach three", "reach two"):
+        assert restated not in text, f"build's Show the order step must not restate the threshold {restated!r}: Ask defines it once"
+
+
+def test_live_sizing_show_the_order_lists_each_ticket_with_no_decisions_line_and_goes_on() -> None:
+    _pinned(_live_sentences(_show_the_order()), "build's Show the order step", _has("because the re-count cannot see it"), "containing 'because the re-count cannot see it'",
+            "List each ticket of this spec that has no `Decisions:` line, because the re-count cannot see it; the build goes on.")
+
+
+def _run_stop() -> str:
+    run = section("run")
+    start = step(run, "Stop")
+    assert start >= 0, "run needs its Stop step"
+    return run[start:].split("\n\n**Steering the lead**", 1)[0]
+
+
+def test_live_sizing_the_final_report_counts_decisions_per_size_and_the_upward_resizes() -> None:
+    _pinned(_live_sentences(_run_stop()), "run's Stop step", _has("The final report counts"), "containing 'The final report counts'",
+            "The final report counts decisions per size, each at its last `size:` line, and the upward re-sizes, one per added line; an `n/a` line is not a decision and is not counted.")
+
+
+def test_live_sizing_the_final_status_table_carries_those_counts_and_ends_with_the_closing_list() -> None:
+    _pinned(_live_sentences(_run_stop()), "run's Stop step", _has("Surface the final status table"), "containing 'Surface the final status table'",
+            "Surface the final status table required by launch's **Brief** either way, with those counts, ending with the **closing list**.")
+
+
+def test_live_sizing_the_counts_sentence_comes_before_the_status_table_sentence_in_run_stop() -> None:
+    text = " ".join(_run_stop().split())
+    counts, table = text.find("The final report counts"), text.find("Surface the final status table")
+    assert counts >= 0 and table >= 0, "run's Stop step needs both the final-report counts sentence and the Surface the final status table sentence"
+    assert counts < table, "run's Stop step must state the final report counts before it says to surface the final status table"
+
+
+def test_live_sizing_is_defined_once_and_nothing_else_restates_the_thresholds() -> None:
+    files = [SKILL, T3_GUIDE, README, ROOT / "GLOSSARY.md", CLAUDE, *sorted((ROOT / "docs").rglob("*.md"))]
+    text = "\n".join(f.read_text() for f in files)
+    for restated in ("reach three", "reach two"):
+        assert text.count(restated) == 0, f"{restated!r} must not occur in skills, README, GLOSSARY, CLAUDE or docs: the thresholds live only in Ask's Large row; found {text.count(restated)}"
+    large = _ask_table_row("**Large**")
+    for count in ("three or more", "two or more"):
+        assert large.count(count) == 1, f"Ask's Large row must say {count!r} exactly once; found {large.count(count)}"
+    assert SKILL.read_text().count("**Live sizing.**") == 1, "SKILL.md must carry the **Live sizing.** label exactly once"
+    assert "re-count" not in T3_GUIDE.read_text(), "T3.md must restate nothing about live sizing, so it never says re-count"
+
+
+def test_live_sizing_the_glossary_says_a_decision_size_is_sized_again_upward_only() -> None:
+    _pinned(_live_sentences(glossary_entry("Decision size")), "GLOSSARY.md's Decision size entry", _has("sized again"), "containing 'sized again'",
+            "It is sized again, upward only, as tickets come to depend on it.")
+
+
+def test_live_sizing_how_it_works_says_a_decision_is_sized_again_and_the_final_report_counts_sizes() -> None:
+    text = (ROOT / "docs" / "how-it-works.md").read_text()
+    paragraphs = [p for p in re.split(r"\n\s*\n", text) if p.strip().startswith("Before any tier")]
+    assert len(paragraphs) == 1, f"docs/how-it-works.md must have exactly one paragraph starting 'Before any tier'; found {len(paragraphs)}"
+    _pinned(_live_sentences(paragraphs[0]), "docs/how-it-works.md's 'Before any tier' paragraph", _has("sized again"), "containing 'sized again'",
+            "A decision is sized again, never down, when tickets come to depend on it, and the run's final report counts decisions per size and the re-sizes.")
+
+
+def test_live_sizing_reference_lists_the_decisions_line_under_labels_and_weights() -> None:
+    labels = (ROOT / "docs" / "reference.md").read_text().partition("## Labels and weights")[2].split("\n## ", 1)[0]
+    exact = "- **Decisions** line: each ticket names the ADRs and decision-list entries it depends on, so a decision's dependents can be counted ([Ask](../skills/autopilot/SKILL.md#ask), live sizing)."
+    hits = [x.rstrip() for x in labels.splitlines() if x.startswith("- **Decisions** line")]
+    assert len(hits) == 1, f"docs/reference.md's Labels and weights must have exactly one line starting '- **Decisions** line'; found {len(hits)}. It must say: {exact}"
+    assert hits[0] == exact, f"docs/reference.md's Decisions line must say exactly: {exact}\nfound: {hits[0]}"
+
+
+@pytest.mark.parametrize("path", [ROOT / "docs" / "how-it-works.md", README], ids=["how-it-works", "README"])
+def test_live_sizing_the_sequence_diagram_status_line_carries_decision_counts(path: Path) -> None:
+    exact = "R->>You: status table + decision counts + closing list (decisions, hard-stop commands)"
+    hits = [x.strip() for x in path.read_text().splitlines() if "R->>You: status table" in x]
+    assert len(hits) == 1, f"{path.name} must have exactly one 'R->>You: status table' diagram line; found {len(hits)}. It must say: {exact}"
+    assert hits[0] == exact, f"{path.name}'s diagram line must say exactly: {exact}\nfound: {hits[0]}"
+
+
+# decision-sizing 04, third attempt: a data model used outside the repo is Gated, a re-size on the `human` tier
+# recommends the answer as built, and a re-size that reaches the owner follows up or links the open entry.
+def test_live_sizing_the_gated_row_names_a_data_model_already_used_outside_the_repo() -> None:
+    exact = "| **Gated** | Matches a named gate: money movement, live data, a deploy, secrets, auth, a public contract used outside the repo, a data model already used outside the repo | `human` |"
+    row = _ask_table_row("**Gated**")
+    assert row == exact, f"Ask's Gated row must say exactly: {exact}\nfound: {row}"
+
+
+def test_live_sizing_only_the_gated_row_of_the_sizing_table_claims_a_data_model() -> None:
+    rows = [x.strip() for x in ask_section().splitlines() if x.startswith("| **")]
+    claiming = [r for r in rows if "data model" in r]
+    assert len(claiming) == 1 and claiming[0].startswith("| **Gated** |"), (
+        f"exactly one row of Ask's Sizing table, the Gated row, must claim a data model; found {claiming}"
+    )
+
+
+def test_live_sizing_how_it_works_before_any_tier_lists_a_data_model_used_outside_the_repo_as_gated() -> None:
+    text = (ROOT / "docs" / "how-it-works.md").read_text()
+    paragraphs = [p for p in re.split(r"\n\s*\n", text) if p.strip().startswith("Before any tier")]
+    assert len(paragraphs) == 1, f"docs/how-it-works.md must have exactly one paragraph starting 'Before any tier'; found {len(paragraphs)}"
+    _pinned(_live_sentences(paragraphs[0]), "docs/how-it-works.md's 'Before any tier' paragraph", _starts("Before any tier applies"), "starting 'Before any tier applies'",
+            "Before any tier applies, a sizer sizes each unattended decision by what a wrong answer costs: Gated (money, live data, a deploy, secrets, auth, a public contract or a data model used outside the repo), Large, Medium or Small.")
+
+
+def test_live_sizing_the_human_bullet_says_a_resizes_entry_recommends_the_answer_as_built() -> None:
+    lines = ask_section().splitlines()
+    start = next((i for i, l in enumerate(lines) if l.startswith("- **human:**")), None)
+    assert start is not None, "Ask must hold a bullet starting '- **human:**'"
+    end = next((i for i in range(start + 1, len(lines)) if not lines[i].strip() or lines[i].startswith("- **")), len(lines))
+    _pinned(_live_sentences("\n".join(lines[start:end])), "Ask's human bullet", _has("recommendation the panel prepared"), "containing 'recommendation the panel prepared'",
+            "A Gated question's entry carries a recommendation the panel prepared: one red team and the arbiter, as for a Medium decision, except that a re-size's entry recommends the answer as built (live sizing, below).")
+
+
+def test_live_sizing_the_charter_says_a_returned_entry_never_waits_though_a_resize_can_add_a_human_entry() -> None:
+    text = SKILL.read_text()
+    charter = text.split("## `/autopilot charter`", 1)[1].split("\n## `/autopilot plan`", 1)[0]
+    paragraphs = [p for p in re.split(r"\n\s*\n", charter) if p.strip().startswith("The Autonomy lines above are the default.")]
+    assert len(paragraphs) == 1, f"the charter section must have exactly one paragraph starting 'The Autonomy lines above are the default.'; found {len(paragraphs)}"
+    _pinned(_live_sentences(paragraphs[0]), "the charter's Autonomy paragraph", _starts("A `returned` entry never waits"), "starting 'A `returned` entry never waits'",
+            "A `returned` entry never waits, though a re-size can add a separate `human` entry that does ([Ask](#ask), live sizing): nobody answering in time costs a cheap redo later, while waiting costs the whole run (party-votes' pricing decision held its tickets for 43 hours, and the owner then took the recommended answer).")
+    stale = [s for s in _live_sentences(text) if "A `returned` decision never waits" in s]
+    assert not stale, f"SKILL.md must no longer say 'A `returned` decision never waits': {stale}"
+
+
+def test_live_sizing_a_returned_decision_approved_with_thumbs_up_is_still_recounted_at_the_ordinary_count() -> None:
+    _pinned(_live_sizing_sentences(), "Ask's Live sizing paragraph", _has("approved with 👍"), "containing 'approved with 👍'",
+            "A `(returned)` decision the owner approved with 👍, and whose `human` entry, if a re-size posted one, is not settled, is still re-counted, and the Large row's lower count for an unapproved one no longer applies to it.")
+
+
+def test_live_sizing_a_resize_on_the_human_tier_runs_no_panel_and_recommends_the_answer_as_built() -> None:
+    _pinned(_resize_sentences(), "Ask's re-size paragraph", _starts("Where that tier is `human`"), "starting 'Where that tier is `human`'",
+            "Where that tier is `human` (the new size is Gated, or a charter line pins the topic to `human`), no panel or debate runs: its `human` entry recommends the answer as built and names the tickets already built on it.")

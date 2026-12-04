@@ -1,6 +1,6 @@
 # 04: A decision is sized again as tickets come to depend on it
 
-Status: ready-for-human (parked after three attempts; candidate `1ddff26` on local branch `autopilot/decision-sizing-04b`; one open blocker, R3-1; waits on D18 in the spec's Comments)
+Status: resolved via PR #24 (squash `55e6f01` on `autopilot/t3-routing-followups`, 2026-12-04)
 Blocked by: 03 (collision: both edit `SKILL.md` and `tests/test_skills.py`; it needs only 02)
 Weight: Standard. It can reopen a recorded decision in the middle of a build.
 

@@ -1,6 +1,6 @@
 # Spec: size each unattended decision, then debate in proportion
 
-**Status:** ready-for-human (tickets 01, 02, 03, 05 and 06 merged through PR #23, squash `e605be5`; ticket 04 parked after three attempts and waits on D18 in Comments)
+**Status:** resolved (tickets 01, 02, 03, 05 and 06 merged through PR #23, squash `e605be5`; ticket 04 through PR #24, squash `55e6f01`; follow-ups in `.scratch/review-debt/issues/36-decision-sizing-run-follow-ups.md`)
 **Category:** enhancement
 **Source:** the owner's revision in `.scratch/architecture-review-2026-12-03/issues/05-ask-mode-table.md` (2026-12-04), reviewed with `/adhd` the same day. Evidence: `docs/research/autonomous-design-decisions-2026-12-03/` (report 1, verified) and `docs/research/autonomous-spec-design-2026-12-04/` (report 2, unverified outline). Claim IDs point into each report's `ledger.md`.
 
@@ -234,7 +234,7 @@ The breakdown and waves above are approved. The owner's addition: approving a ti
 - [x] 01 sizer, size selects tier: merged, PR #23 (`e605be5`)
 - [x] 02 debate tier for Large: merged, PR #23
 - [x] 03 no charter uses sizing: merged, PR #23
-- [ ] 04 live sizing: parked after three attempts, waits on D18; candidate `1ddff26` on local `autopilot/decision-sizing-04b`
+- [x] 04 live sizing: merged, PR #24 (squash `55e6f01`)
 - [x] 05 measure undeclared decisions: merged, PR #23
 - [x] 06 measure checkable objections: merged, PR #23
 
@@ -373,3 +373,9 @@ Reply 👍 to accept the recommendations, or write your answer per number.
 Owner's replies, 2026-12-04 after the stop: "yes on all" in the launching thread at 22:11 UTC (read there by the run's lead) and "finish it" in the run's own thread:
 
 Settled D18: never re-counted when the owner settled the decision's `human` entry; the 👍 rule covers only a returned decision with no settled `human` entry. One more fixer round on the candidate, then a review, a draft PR against the base and the merge gate. The launching thread is doing that round: its commit `3ed8776` is on `autopilot/decision-sizing-04b`, in its own worktree. The run's lead also dispatched a fixer (clientRequestId `ds-1204-04-fix-a4`); it found that commit, changed nothing and stopped, and the run's lead stood down so the ticket has one owner.
+
+Settled D19: 👍 as recommended (owner, "yes on all", 2026-12-04). Items 1, 2, 3, 5 and 6 adopted, 4 and 7 in part, 8 left. Both new PR review questions become follow-ups. All are filed in `.scratch/review-debt/issues/36-decision-sizing-run-follow-ups.md`; nothing is built by this line.
+
+Ticket 04 fix a4 (`3ed8776`, one sentence and its pinned test; `tests/test_skills.py` 373 passed, 1 failed with the test changed first): Review of `3ed8776` against `1ddff26`: CLEAN (fresh reviewer on the independent code review route; nine cells of returned entry by `human` entry each give one answer that agrees with D15 to D18; two mutations, both caught; one nit carried to review-debt 36).
+
+PR #24 (ticket 04), attended, by the launching thread: PR review on `3ed8776` against `e605be5` found one blocker, B1 (inside a run no one owned holding the tickets that wait on a re-size; 30 mutations, all caught; no test weakened). Fix `f4aad5e` adds one sentence to Ask's Live sizing and its test (red first in `072fee1`); the launching thread wrote it as a duty the spec already gives the lead, and the owner may veto it. Review of `f4aad5e` against `3ed8776`: CLEAN (three mutations, all caught). Security step: not triggered (prose and prose tests only). Full local suite at `f4aad5e`: `595 passed in 55.01s`. Merged by squash with the head pinned to `f4aad5e`: **PR #24 merged as `55e6f01`**. No GitHub CI run fired or was dispatched. Ticket 04 marked resolved; the spec is resolved. Nits are in review-debt 36.

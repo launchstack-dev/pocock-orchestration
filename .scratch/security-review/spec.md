@@ -88,3 +88,9 @@ One spec, three tickets, one PR. The edges and build's collision rule decide the
 ## Comments
 
 - 2026-12-03, owner at triage: for this PR only, build's **Security** step follows this spec's new text on the integration branch, because the live skill still names `/cso`, which can't report clean. The merge still needs a CLEAN security review at the head.
+- 2026-12-04, run notes for run pocock-orchestration-2026-12-04-0418 (approved by the owner at launch):
+  - Base: `autopilot/t3-routing-followups`. No charter: the no-charter path, on this spec only.
+  - Route overrides for this run: builder, fixer and the builder escalation run on Claude (`claude-sonnet-5-5`, escalation `claude-opus-5-5`); small read-only tasks run on `claude-haiku-5-5`. Reason: the Codex guard block check hasn't passed.
+  - This PR's security step follows this spec's new `/security-review` text on the integration branch, not the live `/cso` text (owner, at triage). The merge still needs CLEAN at the head.
+  - Public repo: guard and runner findings appear only as ID, severity and file:line.
+  - Turn bound: 70.

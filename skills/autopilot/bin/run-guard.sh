@@ -8,7 +8,7 @@ stops=(
   remote-data '(wrangler|void)[[:space:]]+([^|;&]*[[:space:]])?--remote([^[:alnum:]_-]|$)|migrat[^|;&]*(--remote|--prod|production)' # remote data commands and production migrations
   secrets '(void|wrangler)[[:space:]]+secret[[:space:]]+(put|delete)|infisical[[:space:]]+secrets' # secrets operations
   live-money 'stripe-live|stripe[^|;&]*--live' # live Stripe operations
-  force-push "$push"'[^|;&]*(--force|[[:space:]]-[[:alnum:]]*f[[:alnum:]]*([^[:alnum:]-]|$))' # force pushes
+  force-push "$push"'[^|;&]*(--force|[[:space:]]-[[:alnum:]]*f[[:alnum:]]*([^[:alnum:]-]|$)|[[:space:]][+][^[:space:]])' # force pushes
   push-to-main "$push"'[^|;&]*[[:space:]:+](refs/heads/)?(main|master)([^[:alnum:]_./-]|$)' # pushes to the default branch
   admin-merge 'gh[[:space:]]+pr[[:space:]]+merge[^|;&]*--admin' # bypassing branch protection
 )

@@ -101,6 +101,27 @@ def test_allows_finding_c7008472_near_misses(cmd, repo):
     assert run(cmd, repo) == 0, cmd
 
 
+# finding 097275be615b96ae21900abce1a7a0cb
+@pytest.mark.parametrize("cmd", [
+    "git push origin +feat",
+    "git push origin +HEAD:feat",
+    "git -C app push origin +feat",
+])
+def test_blocks_finding_097275be_plus_refspec(cmd, repo):
+    code, err = run(cmd, repo, err=True)
+    assert code == 2, (cmd, err)
+    assert "[force-push]" in err, err
+
+
+@pytest.mark.parametrize("cmd", [
+    "git push origin feat+x",
+    "git push -u origin HEAD:feat",
+    "git log --oneline +feat",
+])
+def test_allows_finding_097275be_near_misses(cmd, repo):
+    assert run(cmd, repo) == 0, cmd
+
+
 def test_off_when_no_run_is_active(repo):
     assert run("void deploy", repo, on=False) == 0
 

@@ -59,7 +59,8 @@ flowchart TD
   start -->|an idea| oh["/office-hours (you run it)"] --> plan
   start -->|a feature| plan
   start -->|messy codebase| arch["/autopilot architecture<br/>findings filed as needs-triage"] --> triage
-  triage -->|related or big| plan
+  triage -->|too big| plan
+  triage -->|shares files or needs an order| spec["to-spec → to-tickets<br/>one spec with edges"] --> build
   triage -->|standalone ready issue| build
   plan["/autopilot plan<br/>flows → grill-with-docs → UX → codebase-design<br/>→ /plan-eng-review → to-spec → to-tickets"] --> build
   build["/autopilot build (unattended)"] --> merged[(merged PR)]
@@ -167,12 +168,12 @@ stateDiagram-v2
 | Triage result | Next step |
 |---|---|
 | ready, stands alone | `/autopilot build #<n>`, a one-ticket build |
-| ready, related to others | `to-spec` on the group, then `to-tickets` (writes `Blocked by:`), then `/autopilot build <spec>` |
+| ready, shares files with others or needs one first | `to-spec` on the group, then `to-tickets` (writes `Blocked by:`), then `/autopilot build <spec>` |
 | too big for one PR, or a new seam | `/autopilot plan`. For an architecture candidate, plan's **Decide** runs the skill's **Grilling loop** on it. |
 | rejected | closed with the reason, plus an ADR if a later review would suggest it again |
 | `needs-info` / `ready-for-human` | build never touches it |
 
-It ends by printing the build commands, in order.
+Groups follow dependencies, never themes. Issues that share files or need an order are one group, so the spec's `Blocked by:` edges carry the order: `build` and `run` read order nowhere else. Separate groups are independent, which is what makes launching several of them at once safe. Before you approve, triage shows each group's waves, collisions included. It ends with the build commands; their order is a suggestion, never a dependency.
 
 ### Attended or headless
 
@@ -197,7 +198,7 @@ flowchart TD
   c --> t["/autopilot triage (you)"]
   t -->|reject| x["closed + ADR"]
   t -->|small, alone| b1["/autopilot build #n"]
-  t -->|related| s["to-spec → to-tickets"] --> b2["/autopilot build spec<br/>or launch with the spec named"]
+  t -->|shares files or needs an order| s["to-spec → to-tickets"] --> b2["/autopilot build spec<br/>or launch with the spec named"]
   t -->|new seam| pl["/autopilot plan<br/>Decide = the skill's Grilling loop"] --> b2
 ```
 

@@ -135,11 +135,13 @@ Turns raw issues (bug reports, requests, an old backlog) into work `build` can t
 1. **Label.** Follow Pocock `triage`, starting with "show me anything that needs my attention". You pick each issue and approve its outcome. Every issue ends with one category (`bug` or `enhancement`) and one state:
    - `ready-for-agent`: it has an agent brief, so `build` can take it;
    - `ready-for-human`, `needs-info`, `wontfix`: `build` never touches these.
-2. **Group the `ready-for-agent` issues.** Show them grouped and recommend one route per group; you approve the grouping:
-   - **Stands alone** (no other open issue touches the same code or needs it first): `/autopilot build #<n>`. One issue is a one-ticket graph, so there is nothing to order.
-   - **Related** (same area, or one needs another done first): run `to-spec` on the group, then `to-tickets`, which writes the `Blocked by:` edges. Then `/autopilot build <spec>`.
+2. **Group the `ready-for-agent` issues** by dependency, never by theme. Issues that edit the same files, or where one needs another done first, are one group. `build` and `run` read order only from a spec's `Blocked by:` edges, so separate groups must be independent: no shared files and no order between them. That is what lets `/autopilot launch` name several groups and the run build them at once. (Autopilot's own rule: Pocock `triage` stops at each issue's state.) Recommend one route per group:
+   - **Stands alone** (shares no files with another open ready issue and needs none first): `/autopilot build #<n>`. One issue is a one-ticket graph, so there is nothing to order.
+   - **Related** (shares files with another, or one needs another done first): run `to-spec` on the group, then `to-tickets`, which writes the `Blocked by:` edges. Then `/autopilot build <spec>`.
    - **Too big for one PR**: send it to `/autopilot plan`.
-3. **End** with the list of build commands to run, in order.
+
+   Before you approve, show the waves each group's issues imply (wave 1 is the issues that need nothing first; an issue that shares files with one in its wave moves to the next), and say that the groups are independent of each other. `to-tickets` and build's **Show the order** later confirm the waves from the real tickets.
+3. **End** with the list of build commands. Their order is a suggestion, never a dependency: if one command must run before another, their issues belong in one group.
 
 ## `/autopilot charter` — attended, before any unattended plan
 

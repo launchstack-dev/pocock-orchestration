@@ -47,7 +47,8 @@ flowchart LR
   sources -->|needs-triage| triage["triage<br/>(attended)"]
   setup["setup<br/>once"] --> triage
   triage -->|ready-for-agent, alone| build
-  triage -->|related or big| plan["plan<br/>(attended)"]
+  triage -->|shares files or needs an order| spec["to-spec, to-tickets<br/>(one spec, edges)"] --> build
+  triage -->|too big| plan["plan<br/>(attended)"]
   plan -->|spec + tickets| build["build<br/>(unattended)"] --> gate{"merge<br/>gate"} --> merged[(merged PR)]
   charter["charter"] --> launch["launch"] --> run["run<br/>(unattended loop)"]
   run -->|plan --auto| plan
@@ -69,7 +70,7 @@ Outside the flow: `/qa-only` and `/qa` test the running app by hand, and `/pstac
 | `help [question]` | yes | Names the command or pack skill that fits, like Pocock's `ask-matt`. |
 | `setup [repo]` | yes, once per repo | Installs missing required packs once per machine, after one approval. It offers pstack as optional and configures its model roles when installed. Then it runs `setup-matt-pocock-skills`, writes autopilot's `## Skill routing` block, and opens a draft PR. When setup is given `--prove`, it runs `/autopilot verify` on the setup branch before opening the PR. |
 | `architecture [direction]` | yes | Pocock `improve-codebase-architecture` explores the code and writes its HTML report. Then the findings are filed: one parent issue plus one `needs-triage` sub-issue per candidate, with `Blocked by:` order and diagrams, for `triage` to pick up later. |
-| `triage [repo]` | yes | Pocock `triage` labels each issue. The `ready-for-agent` ones get grouped: a standalone issue builds alone, related issues go through `to-spec` and `to-tickets` so they get a build order, and big ones go to `plan`. `build` never takes raw issues. |
+| `triage [repo]` | yes | Pocock `triage` labels each issue. The `ready-for-agent` ones get grouped by dependency, never by theme: a standalone issue builds alone, issues that share files or need an order go through `to-spec` and `to-tickets` so the spec's edges carry the order, and big ones go to `plan`. Separate groups are independent, and you see each group's waves before you approve. `build` never takes raw issues. |
 | `plan [repo]` | yes (or `--auto-grill`) | `grill-with-docs` → UX (`/plan-design-review`, `/design-consultation`, `/design-shotgun` or `prototype`) → `codebase-design` + pstack red flags → `/plan-eng-review` → `to-spec` → `to-tickets`. |
 | `build [repo]` | no | Setup check → call `/autopilot verify` first when build is given `--prove` (needs pstack) → ticket-graph check → `implement-spec` → `/design-review` (UI) → Prove (**off by default**; `--prove` adds `verify-<app>` + `blast-radius`) → independent `claude -p` review → `/cso` when Heavy or risky (findings park the PR) → arbiter → merge gate → report. |
 | `verify [repo]` | yes | Creates the repo's verify skill if it is missing and refreshes it if stale. When called directly, it refreshes existing skills regardless of age. `build` calls it with `--prove`. |

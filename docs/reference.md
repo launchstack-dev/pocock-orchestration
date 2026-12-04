@@ -12,7 +12,7 @@ In Claude Code the command is `/autopilot <command>`. In Codex it is `$autopilot
 | `setup [repo]` | attended, once per repo | Installs any missing packs after one approval, then registers the run guard. Runs `setup-matt-pocock-skills`, writes the `## Skill routing` block, and opens a draft PR. |
 | `routes [show \| set \| reset]` | attended | Shows or changes which harness and model runs each role. See [Routes](#routes). |
 | `architecture [direction]` | attended | Runs Pocock `improve-codebase-architecture` and files its findings as `needs-triage` issues. |
-| `triage [repo]` | attended | Runs Pocock `triage`, then groups the `ready-for-agent` issues into a build order. |
+| `triage [repo]` | attended | Runs Pocock `triage`, then groups the `ready-for-agent` issues by dependency (shared files or an order make one spec with edges; separate groups are independent) and shows each group's waves before you approve. |
 | `charter` | attended | Writes `docs/agents/charter.md` and `docs/agents/acceptance.json`, dry-runs the checks, creates the parent issue, and opens the PR you merge. |
 | `plan [repo]` | attended by default | flows → `grill-with-docs` → UX → `codebase-design` → `/plan-eng-review` → `to-spec` → `to-tickets`. |
 | `build [repo]` | unattended | Builds ready tickets, reviews them, and merges through the merge gate. |

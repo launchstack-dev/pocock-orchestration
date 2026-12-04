@@ -1,6 +1,6 @@
 # 05: Skill-text loose ends
 
-Status: ready-for-agent
+Status: built, in PR #21 (parked on D3 in the spec)
 Blocked by: 04
 Weight: Lite. Five bounded prose rules, each with a test.
 
@@ -20,8 +20,8 @@ Five behaviours. Each review-debt issue's body and the spec's Implementation Dec
 
 ## Acceptance criteria
 
-- [ ] Each of the five behaviours has a test that fails when its rule is deleted.
-- [ ] The README, GLOSSARY and docs/ agree with each changed rule.
-- [ ] `python3 -m pytest -q` is green.
+- [x] Each of the five behaviours has a test that fails when its rule is deleted.
+- [x] The README, GLOSSARY and docs/ agree with each changed rule.
+- [x] `python3 -m pytest -q` is green.
 
 ## Comments

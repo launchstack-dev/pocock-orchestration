@@ -1,6 +1,6 @@
 # 04: Prefactor the citation test helpers
 
-Status: ready-for-agent
+Status: built, in PR #21 (parked on D3 in the spec)
 Blocked by: None (can start immediately)
 Weight: Lite. Test-only.
 
@@ -14,10 +14,10 @@ The citation tests check citations instead of restating them. The name resolver 
 
 ## Acceptance criteria
 
-- [ ] There is no hard-coded list of citation pairs.
-- [ ] Mutation check: a dangling citation turns the suite red.
-- [ ] Mutation check: a citation by number turns the suite red.
-- [ ] Every citation test uses the one citation regex.
-- [ ] `python3 -m pytest -q` is green.
+- [x] There is no hard-coded list of citation pairs.
+- [x] Mutation check: a dangling citation turns the suite red.
+- [x] Mutation check: a citation by number turns the suite red.
+- [x] Every citation test uses the one citation regex.
+- [x] `python3 -m pytest -q` is green.
 
 ## Comments

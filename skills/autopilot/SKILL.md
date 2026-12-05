@@ -267,7 +267,7 @@ After **5** fixer runs per PR, the next failure follows **park**. The cap counts
 
 **The merge gate** (autopilot's own). Merge only when every one of these holds on the PR's current head:
 - Prove passed, when it ran (it is off unless `--prove`);
-- every ticket review and the PR review opens with **CLEAN** for this head under [Roles](#roles) **Review**; **FINDINGS** and **NOT ASSESSED** do not merge;
+- every ticket review opens with **CLEAN** for its candidate and the PR review with **CLEAN** for this head, under [Roles](#roles) **Review**; **FINDINGS** and **NOT ASSESSED** do not merge;
 - the security check is clean for this head, if triggered: the **Security** step's status line reads **CLEAN** for this head. **FINDINGS** and **NOT ASSESSED** do not merge.
 - the repo's CI entry point is green locally.
 

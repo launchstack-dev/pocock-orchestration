@@ -91,7 +91,7 @@ flowchart TD
 
 The merge gate passes only when every one of these holds on the PR's current head:
 - Prove passed, if it ran;
-- every ticket review and the PR review opens with CLEAN for the head;
+- every ticket review opens with CLEAN for its candidate, and the PR review with CLEAN for the head;
 - `/security-review` is CLEAN for the head, if it was triggered;
 - the repo's CI entry point is green locally.
 

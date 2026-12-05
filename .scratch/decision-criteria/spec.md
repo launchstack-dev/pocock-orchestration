@@ -50,7 +50,7 @@ Six small rules, each in the step that already owns the subject. None adds a tie
 6. As the owner, I want the arbiter's confidence to mean its check settled the question, so that the `escalate` rule rests on something I can verify.
 7. As the owner, I want a run that is making progress to extend itself once at the bound, so that it doesn't stop two tickets from done.
 8. As the owner, I want a run that is not making progress to stop at the bound, and any second extension to be mine.
-9. As the owner, I want units still running at the bound to finish under the guard.
+9. As the owner, I want every writer still running or unconfirmed at any stop to keep the guard until it is confirmed stopped, so that no agent writes unguarded after the run ends.
 10. As the owner, I want the thread I launched from to tell me when the run stops and what it left for me, so that I never have to go and ask.
 11. As the owner, I want one answer to "which thread is in charge": the run's lead inside the run, my thread for everything I see.
 12. As the owner, I want a plan that needs more than five answers from me to stop and say the spec is too detailed, so that I re-scope once and don't answer nineteen questions.
@@ -62,6 +62,7 @@ Six small rules, each in the step that already owns the subject. None adds a tie
 - A blocking finding cites a file and line and the acceptance criterion, spec decision or documented standard it breaks. Anything else is a nit: recorded, never blocking.
 - CLEAN means no blocking finding. NOT ASSESSED means the reviewer could not read the diff or the base, or gave no status line.
 - The merge gate requires CLEAN for the current head on every ticket review and the PR review.
+- This line is the review role's status in the delegate result that `.scratch/t3-environments/spec.md` defines. That spec reuses it and does not define a second one.
 
 **The check rule** (Ask's arbiter paragraph, three sentences). A ruling on a disputed finding, a disputed test or an objection cites its check: a command, a grep, a named source or a mutation. An agent other than the one that made the claim runs it. When no check is possible the ruling says so; a disputed review finding is then upheld, and a decision follows its size.
 - **Confidence.** The arbiter returns high when its check settles the question as worded, and low when the check settles a narrower question or no check was possible. The `escalate` rule reads it as today.
@@ -70,6 +71,7 @@ Six small rules, each in the step that already owns the subject. None adds a tie
 - When the tally reaches N minus 3, the lead applies one test: something merged in the last 10 turns, no unit is on its third attempt, and every remaining ticket is unblocked or waits only on a ticket in progress.
 - If it passes, the lead grants one extension: remaining tickets times the run's average turns per finished ticket, capped at half of N. It records the evidence. Otherwise, and at the extended bound, the run stops under (b). A further extension is a human entry.
 - Units in flight finish under the guard; the lead dispatches nothing new.
+- At every stop, not only the bound, the guard stays on until every writer the run dispatched (queued, running, or with a reply that never arrived) has returned or is confirmed stopped. One that can't be confirmed is listed in the final table as pending cleanup, and the guard stays on for it. Today the bound turns the guard off at once.
 - A relaunched run counts from zero against the N in its new brief.
 - The `/goal` line says so, because its evaluator reads only the conversation.
 
@@ -99,6 +101,7 @@ Six small rules, each in the step that already owns the subject. None adds a tie
 - A second arbiter on a different model.
 - Any change to the run guard or to build's **Hard stops**.
 - Codex hook trust (review-debt 35): the owner grants it.
+- Placing delegates on another machine (Geekom): `.scratch/t3-environments/spec.md`, which builds after this spec and after the first product run.
 
 ## Further Notes
 
@@ -107,3 +110,5 @@ Six small rules, each in the step that already owns the subject. None adds a tie
 - A checkable question that matches no sizing clause (the owner's D11 on the decision-sizing spec, first part) stays open. It waits for the product run like the rest of Ask.
 
 ## Comments
+
+- 2026-12-05, launching thread: reviewed against `.scratch/t3-environments/spec.md` and its `/adhd` review. Two changes here. The review status line is now the one definition both specs use. The stop rule now holds the guard for every unconfirmed writer at every stop, not only at the bound; this is the local half of that review's second amendment, and it is the same rule the remote stage needs.

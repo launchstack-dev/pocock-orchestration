@@ -112,3 +112,5 @@ Six small rules, each in the step that already owns the subject. None adds a tie
 ## Comments
 
 - 2026-12-05, launching thread: reviewed against `.scratch/t3-environments/spec.md` and its `/adhd` review. Two changes here. The review status line is now the one definition both specs use. The stop rule now holds the guard for every unconfirmed writer at every stop, not only at the bound; this is the local half of that review's second amendment, and it is the same rule the remote stage needs.
+
+- 2026-12-05: tickets 01 to 06 published after the owner approved the slicing ("Go"). All edit `SKILL.md`, so they build in order, one at a time.

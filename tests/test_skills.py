@@ -3717,3 +3717,7 @@ def test_decision_review_runs_at_every_stop_and_never_edits_the_skill() -> None:
 
 def test_decision_review_harden_runs_it_too() -> None:
     assert "Then run the decision review from run's **Stop** over the runs since the last harden." in section("harden")
+
+
+def test_decision_review_t3_finish_is_the_same_delegate() -> None:
+    assert "In a run it is the same delegate as the decision review in SKILL.md's run **Stop**, not a second one." in T3_GUIDE.read_text()

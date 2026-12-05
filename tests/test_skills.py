@@ -3659,3 +3659,37 @@ def test_turn_bound_the_docs_say_a_progressing_run_extends_itself_once() -> None
     assert "At the bound a run that is still making progress extends itself once; a second extension is yours." in reference
     for doc in (README, ROOT / "docs" / "reference.md"):
         assert "or the turn bound, with at most one extension it grants itself, is reached." in doc.read_text(), f"{doc.name} must say the run may extend once"
+
+
+# decision-criteria 04: the launching thread stays the owner's thread and keeps a clean context.
+OWNERS_THREAD = [
+    "The thread that ran launch is the owner's thread, and the run's lead stays the orchestrator of that run.",
+    "After **Start** it schedules a check on the run thread every 20 minutes, because T3's thread wait returns at once while delegates are pending.",
+    "Each check reports the turn tally and each ticket's state in a line or two, and relays any owner answer to the run thread.",
+    "When the run stops, it checks the run's claims against evidence (merged PRs, the guard reading `run: none`, the base's full-suite line), reports the status table and the closing list with a recommended answer per decision, and deletes the schedule.",
+    "It never dispatches into a live run and never works one of its units; other work the owner sends it meanwhile is fine.",
+    "It keeps a clean context: attended planning runs in its own planning session (under T3 the owner's thread launches it and gives the owner its link; in Claude Code the owner opens a new session), building goes to a run or to `implement-spec`, and a result handed back to it or to a run's lead is its status line, evidence lines and links, with the detail left in the delegate's thread and the tracker.",
+    "In Claude Code without T3 the session that types the `/goal` line is both.",
+]
+
+
+def _owners_thread_step() -> str:
+    launch = section("launch")
+    assert "5. **Owner's thread.**" in launch, "launch must have an **Owner's thread** step after **Start**"
+    assert launch.index("4. **Start.**") < launch.index("5. **Owner's thread.**"), "**Owner's thread** follows **Start**"
+    return launch.split("5. **Owner's thread.**", 1)[1]
+
+
+@pytest.mark.parametrize("sentence", OWNERS_THREAD, ids=range(len(OWNERS_THREAD)))
+def test_owners_thread_step_states_each_rule(sentence: str) -> None:
+    assert sentence in " ".join(_owners_thread_step().split()), f"launch's Owner's thread must say: {sentence}"
+
+
+def test_owners_thread_t3_hands_the_launching_thread_to_the_step() -> None:
+    assert "The launching thread then follows launch's **Owner's thread** in SKILL.md." in T3_GUIDE.read_text()
+
+
+def test_owners_thread_glossary_names_both_roles() -> None:
+    glossary = " ".join(GLOSSARY.read_text().split())
+    assert "**Owner's thread** The thread the owner launched a run from." in glossary
+    assert "**Orchestrator session** The run's lead." in glossary

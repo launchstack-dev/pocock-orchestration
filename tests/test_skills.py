@@ -3574,3 +3574,34 @@ def test_review_status_glossary_entries_say_what_each_term_means() -> None:
 def test_review_status_the_gate_reads_each_ticket_review_at_its_candidate_and_the_pr_review_at_the_head() -> None:
     lines = [l for l in _merge_gate().splitlines() if "every ticket review" in l]
     assert lines == ["- every ticket review opens with **CLEAN** for its candidate and the PR review with **CLEAN** for this head, under [Roles](#roles) **Review**; **FINDINGS** and **NOT ASSESSED** do not merge;"], f"found {lines}"
+
+
+# decision-criteria 02: a disputed ruling cites a check someone else ran, and confidence means the check settled it.
+def _arbiter_paragraph() -> str:
+    paragraph = next((p for p in ask_section().split("\n\n") if p.startswith("**The arbiter**")), None)
+    assert paragraph, "Ask must define **The arbiter**"
+    return paragraph
+
+
+def test_check_rule_a_disputed_ruling_cites_a_check_run_by_someone_other_than_the_claimant() -> None:
+    _pinned(_live_sentences(_arbiter_paragraph()), "Ask's arbiter paragraph", _has("cites its check"), "containing 'cites its check'",
+            "A ruling on a disputed finding, a disputed test or an objection cites its check (a command, a grep, a named source or a mutation), run by an agent other than the one that made the claim.")
+
+
+def test_check_rule_with_no_check_a_finding_is_upheld_and_a_decision_follows_its_size() -> None:
+    _pinned(_live_sentences(_arbiter_paragraph()), "Ask's arbiter paragraph", _has("no check is possible"), "containing 'no check is possible'",
+            "When no check is possible the ruling says so; a disputed review finding is then upheld, and a decision follows its size.")
+
+
+def test_check_rule_confidence_is_high_only_when_the_check_settles_the_question_as_worded() -> None:
+    _pinned(_live_sentences(_arbiter_paragraph()), "Ask's arbiter paragraph", _has("Confidence is high"), "containing 'Confidence is high'",
+            "Confidence is high when the check settles the question as worded, and low when it settles a narrower question or no check was possible.")
+
+
+def test_check_rule_t3_disputed_finding_cites_the_check_rule() -> None:
+    assert "For a disputed finding, ask the arbiter to uphold or dismiss using the finding, the builder's rebuttal, the base and candidate SHAs, and the check [Ask](SKILL.md#ask)'s arbiter requires." in T3_GUIDE.read_text()
+
+
+def test_check_rule_glossary_arbiter_defines_confidence_by_the_check() -> None:
+    entry = " ".join(GLOSSARY.read_text().split()).split("**Arbiter**", 1)[1].split("**Ask**", 1)[0]
+    assert "High confidence means its check settled the question as worded." in entry

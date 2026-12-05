@@ -3698,3 +3698,22 @@ def test_owners_thread_glossary_names_both_roles() -> None:
 def test_owners_thread_the_docs_list_it_after_start() -> None:
     for doc in (README, ROOT / "docs" / "reference.md"):
         assert "Preflight → Brief → Confirm → Start → Owner's thread." in doc.read_text(), f"{doc.name} must list the Owner's thread step"
+
+
+# decision-criteria 05: a plan that needs more than five owner answers stops and re-scopes.
+def test_question_cap_plan_auto_end_stops_at_the_sixth_human_entry() -> None:
+    end = next(l for l in plan_auto_section().splitlines() if l.startswith("- **End.**"))
+    _pinned(_live_sentences(end), "plan --auto's End", _has("sixth `human` entry"), "containing 'sixth `human` entry'",
+            "When a plan's sixth `human` entry would be posted, the plan stops asking and ends with its list and one more entry recommending that the spec be re-scoped at product level; returned entries and hard stops are not counted.")
+
+
+# decision-criteria 06: the run-end retrospective counts revised rulings.
+DECISION_REVIEW = "Before the final status, a fresh delegate on the retrospective route runs the decision review: it lists each ruling later revised (an owner's ✗ or an answer against a recommendation, an upward re-size, a dismissed finding raised again), counts rulings made, rulings revised and rulings with no check possible, and proposes each change as a human entry per [Ask](#ask); it never edits the skill."
+
+
+def test_decision_review_runs_at_every_stop_and_never_edits_the_skill() -> None:
+    _pinned(_stop_sentences(), "run's Stop", _has("decision review"), "containing 'decision review'", DECISION_REVIEW)
+
+
+def test_decision_review_harden_runs_it_too() -> None:
+    assert "Then run the decision review from run's **Stop** over the runs since the last harden." in section("harden")

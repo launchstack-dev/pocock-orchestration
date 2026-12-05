@@ -2585,9 +2585,7 @@ def test_run_guard_is_driven_by_on_off_and_status() -> None:
     first = next(l for l in run_sec.splitlines() if l.startswith("**First turn.**"))
     assert re.search(r"run-guard\.sh\S*\s+on\s+<run", first), "First turn must call run-guard.sh on <run id>"
     stop = next(l for l in run_sec.splitlines() if l.startswith("6. **Stop"))
-    report = next(l for l in run_sec.splitlines() if l.startswith("5. **Report"))
-    assert re.search(r"off\s+<run", stop), "Stop must name off <run id>"
-    assert re.search(r"off\s+<run", report), "the turn-bound stop in Report must name off <run id>"
+    assert re.search(r"off\s+<run", stop), "Stop must name off <run id>; the turn-bound stop lives there too (decision-criteria 03)"
     assert "status claude" in run_sec.split("**First turn.**", 1)[0], "run intro must check status claude"
     guard_step = section("setup").split("**Run guard, once per machine.**", 1)[1].split("\n   - Re-check", 1)[0]
     assert "status claude" in guard_step, "setup's Run guard step must check status claude"
@@ -3654,3 +3652,10 @@ def test_turn_bound_no_stop_path_turns_the_guard_off_before_writers_are_confirme
     sentences = _live_sentences(run_turn_steps())
     offs = [s for s in sentences if "run-guard.sh off <run id>" in s]
     assert offs and all("confirmed stopped" in s for s in offs), f"every guard-off in the run loop waits for writers: {offs}"
+
+
+def test_turn_bound_the_docs_say_a_progressing_run_extends_itself_once() -> None:
+    reference = (ROOT / "docs" / "reference.md").read_text()
+    assert "At the bound a run that is still making progress extends itself once; a second extension is yours." in reference
+    for doc in (README, ROOT / "docs" / "reference.md"):
+        assert "or the turn bound, with at most one extension it grants itself, is reached." in doc.read_text(), f"{doc.name} must say the run may extend once"

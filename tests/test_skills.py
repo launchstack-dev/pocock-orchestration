@@ -3663,8 +3663,9 @@ def test_turn_bound_the_docs_say_a_progressing_run_extends_itself_once() -> None
 
 # decision-criteria 04: the launching thread stays the owner's thread and keeps a clean context.
 OWNERS_THREAD = [
-    "The thread that ran launch is the owner's thread, and the run's lead stays the orchestrator of that run.",
+    "Under T3, the thread that ran launch is the owner's thread, and the run's lead stays the orchestrator of that run.",
     "After **Start** it schedules a check on the run thread every 20 minutes, because T3's thread wait returns at once while delegates are pending.",
+    "A relaunch deletes any earlier schedule for the same run id before it schedules a new one.",
     "Each check reports the turn tally and each ticket's state in a line or two, and relays any owner answer to the run thread.",
     "When the run stops, it checks the run's claims against evidence (merged PRs, the guard reading `run: none`, the base's full-suite line), reports the status table and the closing list with a recommended answer per decision, and deletes the schedule.",
     "It never dispatches into a live run and never works one of its units; other work the owner sends it meanwhile is fine.",
@@ -3721,3 +3722,12 @@ def test_decision_review_harden_runs_it_too() -> None:
 
 def test_decision_review_t3_finish_is_the_same_delegate() -> None:
     assert "In a run it is the same delegate as the decision review in SKILL.md's run **Stop**, not a second one." in T3_GUIDE.read_text()
+
+
+def test_reload_state_resumes_the_extended_bound() -> None:
+    assert "resume the turn tally and any extended bound from the latest checkpoint" in section("run")
+
+
+def test_orchestrator_is_the_session_that_runs_run() -> None:
+    assert "The session that runs `run` is the **orchestrator**" in roles_text()
+    assert "- orchestrator, which is the session that runs `run`;" in (ROOT / "docs" / "reference.md").read_text()

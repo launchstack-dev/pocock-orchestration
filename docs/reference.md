@@ -59,7 +59,7 @@ A route is the harness, model and options for one role. Routes are resolved in l
 ```
 
 The roles are:
-- orchestrator, which is the session itself;
+- orchestrator, which is the session that runs `run`;
 - planner, heavy-review and arbiter;
 - independent code review;
 - builder and fixer;

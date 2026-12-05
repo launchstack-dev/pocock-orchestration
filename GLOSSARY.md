@@ -23,7 +23,7 @@ The stronger route a role's third attempt runs on.
 The next authorized route when the chosen one can't run (quota, limit, missing harness). It does not count as an attempt.
 
 **Arbiter**  
-A fresh agent that receives a question, options with one recommended, and evidence. It works without the asker's reasoning and returns one option, a one-line reason, and high or low confidence. Its callers are the panel, the debate, `--auto-grill`, grilling's close, build's failed checks, disputed review findings and disputed acceptance checks. _Avoid_ “panel judge” and “fix judge.”
+A fresh agent that receives a question, options with one recommended, and evidence. It works without the asker's reasoning and returns one option, a one-line reason, and high or low confidence. High confidence means its check settled the question as worded. Its callers are the panel, the debate, `--auto-grill`, grilling's close, build's failed checks, disputed review findings and disputed acceptance checks. _Avoid_ “panel judge” and “fix judge.”
 
 **Review status**  
 The first line of a ticket review or a PR review: `Review of <head> against <base>: CLEAN | FINDINGS | NOT ASSESSED (<reason>)`. The merge gate reads a ticket review's line for its candidate and the PR review's for the head being merged. The security review has its own line of the same shape.

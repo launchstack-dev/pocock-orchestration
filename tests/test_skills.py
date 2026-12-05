@@ -3591,7 +3591,7 @@ def test_check_rule_a_disputed_ruling_cites_a_check_run_by_someone_other_than_th
 
 def test_check_rule_with_no_check_the_disputed_claim_is_upheld() -> None:
     _pinned(_live_sentences(_arbiter_paragraph()), "Ask's arbiter paragraph", _has("no check is possible"), "containing 'no check is possible'",
-            "When no check is possible the ruling says so, and the disputed finding, test or objection is upheld.")
+            "When no check is possible the ruling says so, and the safer outcome wins: a disputed finding or objection is upheld, a disputed acceptance check counts as `red`, and a test the builder disputes stands.")
 
 
 def test_check_rule_on_a_disputed_ruling_confidence_is_high_only_when_the_check_settles_it() -> None:

@@ -25,6 +25,16 @@ The next authorized route when the chosen one can't run (quota, limit, missing h
 **Arbiter**  
 A fresh agent that receives a question, options with one recommended, and evidence. It works without the asker's reasoning and returns one option, a one-line reason, and high or low confidence. Its callers are the panel, the debate, `--auto-grill`, grilling's close, build's failed checks, disputed review findings and disputed acceptance checks. _Avoid_ “panel judge” and “fix judge.”
 
+**Review status**  
+The first line of a ticket review or a PR review: `Review of <head> against <base>: CLEAN | FINDINGS | NOT ASSESSED (<reason>)`. The merge gate reads it for the head being merged. The security review has its own line of the same shape.
+
+**Blocking finding**  
+A review finding that cites a file and line and the acceptance criterion, spec decision or documented standard it breaks. One or more makes the status FINDINGS.  
+_Avoid_: "must fix" without a citation.
+
+**Nit**  
+Any other review finding. It is recorded and never blocks a merge.
+
 **Ask**  
 The one rule for putting a question to whoever answers it. Attended, that is the user via AskUserQuestion. Unattended, the decision's size and the charter's Autonomy tier answer it, size first (except under `--auto-grill` outside `plan --auto`, where the size is recorded but does not change who answers); with no charter, the size alone answers it. Every ask carries a recommended answer.
 

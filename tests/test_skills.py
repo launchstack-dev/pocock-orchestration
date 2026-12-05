@@ -3518,8 +3518,8 @@ def test_review_status_a_blocking_finding_cites_file_line_and_what_it_breaks_and
 
 
 def test_review_status_each_status_is_defined() -> None:
-    _pinned(_live_sentences(_roles_review()), "Roles' Review", _has("**CLEAN** means"), "containing '**CLEAN** means'",
-            "**CLEAN** means no blocking finding, **FINDINGS** one or more, and **NOT ASSESSED** that the reviewer could not read the diff or the base, or gave no status line.")
+    _pinned(_live_sentences(_roles_review()), "Roles' Review", _has("`CLEAN` means"), "containing '`CLEAN` means'",
+            "`CLEAN` means no blocking finding, `FINDINGS` one or more, and `NOT ASSESSED` that the reviewer could not read the diff or the base, or gave no status line.")
 
 
 def test_review_status_the_merge_gate_requires_clean_for_this_head_on_every_review() -> None:
@@ -3529,7 +3529,8 @@ def test_review_status_the_merge_gate_requires_clean_for_this_head_on_every_revi
 
 def test_review_status_no_review_in_the_skill_is_called_clean_or_non_clean_in_lowercase() -> None:
     text = SKILL.read_text()
-    stale = [m.group(0) for m in re.finditer(r"[^.\n]*\b(?:non-clean|a clean review|review is clean|review are clean|reviews? (?:is|are) clean|is clean)\b[^.\n]*", text)]
+    # The security check keeps its own wording; it is not a ticket or PR review.
+    stale = [m.group(0) for m in re.finditer(r"[^.\n]*\b(?:non-clean|a clean review|reviews? (?:is|are) clean|is clean)\b[^.\n]*", text) if "security" not in m.group(0).lower()]
     assert not stale, f"SKILL.md must name the review status, not the word clean: {stale}"
 
 
@@ -3537,7 +3538,7 @@ def test_review_status_build_and_attempts_use_the_status() -> None:
     build = section("build")
     assert "Confirm every ticket review's status line reads **CLEAN** for its candidate." in build
     assert "The PR review's status line must read **CLEAN** for the head before merge." in build
-    assert "a ticket review that is not **CLEAN**" in roles_text()
+    assert "a ticket review that is not `CLEAN`" in roles_text()
 
 
 def test_review_status_t3_review_dispatch_asks_for_the_line_first() -> None:

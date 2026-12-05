@@ -3717,7 +3717,9 @@ def test_decision_review_runs_at_every_stop_and_never_edits_the_skill() -> None:
 
 
 def test_decision_review_harden_runs_it_too() -> None:
-    assert "Then run the decision review from run's **Stop** over the runs since the last harden." in section("harden")
+    harden = section("harden")
+    assert "2. **Decision review.** Only when you run `/autopilot harden`, never from run's **Pick the next unit from the state**, run the decision review from run's **Stop** over the runs since the last harden; it needs no pstack." in harden
+    assert "decision review" not in harden.split("2. **Decision review.**")[0]
 
 
 def test_decision_review_t3_finish_is_the_same_delegate() -> None:

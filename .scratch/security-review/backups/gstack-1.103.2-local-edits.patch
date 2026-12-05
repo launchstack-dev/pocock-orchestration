@@ -1,0 +1,35 @@
+diff --git a/SKILL.md b/SKILL.md
+index cd75fa43..530aea86 100644
+--- a/SKILL.md
++++ b/SKILL.md
+@@ -158,6 +158,8 @@ Skills that run plan reviews (`/plan-*-review`, `/codex review`) include the EXI
+ 
+ ## Route first
+ 
++Disabled on this install (never invoke or suggest them): `/ship`.
++
+ This is the gstack router. Its one job is to send the request to the right skill.
+ 
+ 1. If the request is to test behavior, find bugs, QA or dogfood software → invoke `/qa`,
+@@ -218,7 +220,6 @@ whenever a routing rule below matches, subject to "When to invoke, and when not
+ - User asks about visual polish, design audit of a live site, "this looks off" → invoke `/design-review`
+ - User asks to audit the live developer experience, time-to-hello-world → invoke `/devex-review`
+ - User asks to run the checks, make the tests pass, "check my work" while building → invoke `/build-check`
+-- User asks to ship, push, create a PR, "let's land this", "send it" → invoke `/ship` (deploying is `/land-and-deploy`, below)
+ - User asks to merge + deploy + verify as one flow → tell them to type `/land-and-deploy`; never merge or deploy by hand
+ - User asks to rebase or revive an old PR, "modernize this PR", whether a stale PR is still worth landing → tell them to type `/modernize`
+ - User asks to configure deployment for the project → invoke `/setup-deploy`
+diff --git a/lib/cso/cli.ts b/lib/cso/cli.ts
+index 7628e17b..09896eeb 100644
+--- a/lib/cso/cli.ts
++++ b/lib/cso/cli.ts
+@@ -1713,7 +1713,8 @@ async function search(args: string[]) {
+     }
+     files.push({ path: entry.path, shown: publicSnapshotPath(manifest, entry.path, entry.pathId).path });
+   }
+-  const worker = new Worker(new URL('./search-worker.ts', import.meta.url).href),
++  // .js, not .ts: `bun build --compile` embeds the worker as search-worker.js, and from source bun maps .js back to the .ts file.
++  const worker = new Worker(new URL('./search-worker.js', import.meta.url).href),
+     step = (message: object) =>
+       new Promise<boolean>((resolve) => {
+         const timer = setTimeout(() => resolve(false), Math.max(0, stopAt - Date.now()));

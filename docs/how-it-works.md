@@ -64,7 +64,7 @@ flowchart TD
   triage -->|standalone ready issue| build
   plan["/autopilot plan<br/>flows → grill-with-docs → UX → codebase-design<br/>→ /plan-eng-review → to-spec → to-tickets"] --> build
   build["/autopilot build (unattended)"] --> merged[(merged PR)]
-  merged -->|every few builds| harden["/autopilot harden<br/>reflect → correct"]
+  merged -->|every few builds| harden["/autopilot harden<br/>reflect → correct → decision review"]
   merged -->|you ship| deploy["/land-and-deploy → /canary"]
 ```
 

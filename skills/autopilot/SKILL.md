@@ -296,7 +296,7 @@ Look for `verify-*` skills under the repo's `.claude/skills/` or `.cursor/skills
 Needs pstack (the skip rule's exception).
 
 1. **Reflect and correct.** Run `/pstack:reflect`, which waits for your approval. Then run `/pstack:correct`, which turns repeated mistakes into types, lint or tests. Any workflow change goes through the `github-actions-budget` skill.
-2. **Decision review.** Only when you run `/autopilot harden`, never from run's **Pick the next unit from the state**, run the decision review from run's **Stop** over the runs since the last harden; it needs no pstack.
+2. **Decision review.** Only when you run `/autopilot harden`, never from run's **Pick the next unit from the state**, run the decision review from run's **Stop** over the runs since the last harden.
 
 ## `/autopilot launch [repo]` — attended
 

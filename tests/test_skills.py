@@ -3718,7 +3718,7 @@ def test_decision_review_runs_at_every_stop_and_never_edits_the_skill() -> None:
 
 def test_decision_review_harden_runs_it_too() -> None:
     harden = section("harden")
-    assert "2. **Decision review.** Only when you run `/autopilot harden`, never from run's **Pick the next unit from the state**, run the decision review from run's **Stop** over the runs since the last harden; it needs no pstack." in harden
+    assert "2. **Decision review.** Only when you run `/autopilot harden`, never from run's **Pick the next unit from the state**, run the decision review from run's **Stop** over the runs since the last harden." in harden
     assert "decision review" not in harden.split("2. **Decision review.**")[0]
 
 
@@ -3733,3 +3733,21 @@ def test_reload_state_resumes_the_extended_bound() -> None:
 def test_orchestrator_is_the_session_that_runs_run() -> None:
     assert "The session that runs `run` is the **orchestrator**" in roles_text()
     assert "- orchestrator, which is the session that runs `run`;" in (ROOT / "docs" / "reference.md").read_text()
+
+
+def test_decision_review_never_runs_from_the_mid_run_harden_call() -> None:
+    pick = step_text(section("run"), "Pick the next unit from the state")
+    assert "harden's **reflect and correct**" in pick
+    assert "decision review" not in pick
+
+
+def test_glossary_owners_thread_is_t3_only() -> None:
+    glossary = (ROOT / "GLOSSARY.md").read_text()
+    assert "Under T3 the owner talks to the owner's thread, not to it." in glossary
+    assert "In Claude Code without T3, one session is both." in glossary
+
+
+def test_harden_rows_name_the_decision_review() -> None:
+    assert "for repeat mistakes, then the decision review. Needs pstack." in README.read_text()
+    assert "lint rules or tests, then the decision review. Needs pstack." in (ROOT / "docs" / "reference.md").read_text()
+    assert "reflect → correct → decision review" in (ROOT / "docs" / "how-it-works.md").read_text()

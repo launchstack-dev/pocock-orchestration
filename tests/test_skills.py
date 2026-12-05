@@ -545,9 +545,12 @@ def run_turn_steps() -> str:
 def test_run_keeps_a_turn_tally_that_stops_dispatch_at_n_minus_3() -> None:
     report = next(l for l in run_turn_steps().splitlines() if l.startswith("5. **Report"))
     assert "turn tally" in report, "the tally sits in the wave-report step"
-    assert "N minus 3" in report or "N − 3" in report, "it stops dispatching and writes the table at N minus 3"
     assert "check-ins" in report, "the tally counts background-task notices and check-ins"
-    assert "**Brief**" in report or "**Launcher**" in report, "the Report step names the condition's home so 'about N' and (b) resolve"
+    # decision-criteria 03: the bound moved to Stop; Report keeps only the tally.
+    stop = next(l for l in run_turn_steps().splitlines() if l.startswith("6. **Stop"))
+    assert "N minus 3" in stop, "Stop applies the bound at N minus 3"
+    assert "**Brief**" in stop, "Stop names the condition's home so 'about N' and (b) resolve"
+    assert "N minus 3" not in report, "Report no longer states the bound"
 
 
 def test_run_launcher_branch_a_updates_the_parent_checklist() -> None:
@@ -2885,7 +2888,7 @@ def test_turn_tally_is_checkpointed_and_resumed_after_compaction() -> None:
     assert "latest" in reload, "Reload state must take the latest checkpoint's tally"
     report = step_text(run, "Report")
     assert re.search(tally_with_checkpoint, report), "run's Report must point the tally rule at the checkpoint, not only the wave report"
-    assert "n minus 3" in report, "the N-3 stop rule stays in Report"
+    assert "n minus 3" in step_text(run, "Stop"), "the N-3 rule lives in Stop (decision-criteria 03)"
 
 
 def test_no_charter_run_never_runs_acceptance_or_waits_for_a_list() -> None:
@@ -3605,3 +3608,49 @@ def test_check_rule_t3_disputed_finding_cites_the_check_rule() -> None:
 def test_check_rule_glossary_arbiter_defines_confidence_by_the_check() -> None:
     entry = " ".join(GLOSSARY.read_text().split()).split("**Arbiter**", 1)[1].split("**Ask**", 1)[0]
     assert "High confidence means its check settled the question as worded." in entry
+
+# decision-criteria 03: a progressing run extends itself once, and no stop drops the guard on a live writer.
+def _stop_sentences() -> list[str]:
+    stop = next(l for l in run_turn_steps().splitlines() if l.startswith("6. **Stop"))
+    return _live_sentences(stop)
+
+
+def test_turn_bound_at_n_minus_3_the_lead_holds_dispatch_and_applies_the_progress_test() -> None:
+    _pinned(_stop_sentences(), "run's Stop", _has("N minus 3"), "containing 'N minus 3'",
+            "Use the bound N from launch's **Brief**: when the tally reaches N minus 3, the lead dispatches nothing new and applies one test: something merged in the last 10 turns, no unit is on its third attempt, and every remaining ticket is unblocked or waits only on a ticket in progress.")
+
+
+def test_turn_bound_a_passing_test_grants_one_capped_extension_with_its_evidence() -> None:
+    _pinned(_stop_sentences(), "run's Stop", _has("grants one extension"), "containing 'grants one extension'",
+            "If it passes, the lead grants one extension of the remaining tickets times the run's average turns per finished ticket, capped at half of N, records the test's evidence and the new bound in its checkpoint, and dispatches again.")
+
+
+def test_turn_bound_a_failing_test_or_the_extended_bound_stops_and_a_second_extension_is_the_owners() -> None:
+    _pinned(_stop_sentences(), "run's Stop", _has("further extension"), "containing 'further extension'",
+            "If it fails, and at the extended bound, the run stops under (b) in launch's **Brief**, and a further extension is a human entry per [Ask](#ask).")
+
+
+def test_stop_the_guard_stays_on_until_every_writer_is_confirmed_stopped() -> None:
+    _pinned(_stop_sentences(), "run's Stop", _has("confirmed stopped"), "containing 'confirmed stopped'",
+            "At every stop, units in flight finish and the lead dispatches nothing new, and the guard stays on until every writer the run dispatched (queued, running, or with a reply that never arrived) has returned or is confirmed stopped; then run `~/.claude/skills/autopilot/bin/run-guard.sh off <run id>`.")
+
+
+def test_stop_an_unconfirmed_writer_is_pending_cleanup_and_keeps_the_guard() -> None:
+    _pinned(_stop_sentences(), "run's Stop", _has("pending cleanup"), "containing 'pending cleanup'",
+            "A writer that can't be confirmed is listed in the final table as pending cleanup, and the guard stays on for it.")
+
+
+def test_turn_bound_a_relaunched_run_counts_from_zero() -> None:
+    _pinned(_stop_sentences(), "run's Stop", _has("counts its tally from zero"), "containing 'counts its tally from zero'",
+            "A run that launch relaunches counts its tally from zero against the N in its new brief.")
+    assert "unless launch relaunched the run" in step_text(section("run"), "Reload state"), "Reload state must not resume a relaunched run's old tally"
+
+
+def test_turn_bound_the_goal_line_carries_the_extension() -> None:
+    assert "If not done by about <N> turns, or by the end of one extension the lead grants under run's Stop, stop under (b)." in section("launch")
+
+
+def test_turn_bound_no_stop_path_turns_the_guard_off_before_writers_are_confirmed() -> None:
+    sentences = _live_sentences(run_turn_steps())
+    offs = [s for s in sentences if "run-guard.sh off <run id>" in s]
+    assert offs and all("confirmed stopped" in s for s in offs), f"every guard-off in the run loop waits for writers: {offs}"

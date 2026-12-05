@@ -3564,7 +3564,7 @@ def test_review_status_attempts_sends_a_fixer_only_after_a_review_that_is_not_cl
 def test_review_status_glossary_entries_say_what_each_term_means() -> None:
     glossary = " ".join(GLOSSARY.read_text().split())
     for entry in (
-        "**Review status** The first line of a ticket review or a PR review: `Review of <head> against <base>: CLEAN | FINDINGS | NOT ASSESSED (<reason>)`. The merge gate reads it for the head being merged.",
+        "**Review status** The first line of a ticket review or a PR review: `Review of <head> against <base>: CLEAN | FINDINGS | NOT ASSESSED (<reason>)`. The merge gate reads a ticket review's line for its candidate and the PR review's for the head being merged.",
         "**Blocking finding** A review finding that cites a file and line and the acceptance criterion, spec decision or documented standard it breaks. One or more makes the status FINDINGS.",
         "**Nit** Any other review finding. It is recorded and never blocks a merge.",
     ):

@@ -3693,3 +3693,8 @@ def test_owners_thread_glossary_names_both_roles() -> None:
     glossary = " ".join(GLOSSARY.read_text().split())
     assert "**Owner's thread** The thread the owner launched a run from." in glossary
     assert "**Orchestrator session** The run's lead." in glossary
+
+
+def test_owners_thread_the_docs_list_it_after_start() -> None:
+    for doc in (README, ROOT / "docs" / "reference.md"):
+        assert "Preflight → Brief → Confirm → Start → Owner's thread." in doc.read_text(), f"{doc.name} must list the Owner's thread step"

@@ -165,7 +165,7 @@ Outside the flow: `/qa-only` and `/qa` test the running app by hand, and `/pstac
 | `harden` | yes | Runs `reflect` and `correct` to propose types, lint rules, or tests for repeat mistakes. Needs pstack. |
 | `routes [show \| set \| reset]` | yes | Shows or changes which harness and model runs each role, for this run, this repo or this machine. |
 | `charter` | yes | Writes `docs/agents/charter.md` and `docs/agents/acceptance.json` from your goals, dry-runs the checks and creates the parent issue: the standard an unattended run decides against. |
-| `launch [repo]` | yes, short | Preflight → Brief → Confirm → Start. Starts an unattended `run`: prints the `/goal` line on Claude Code, and opens the run thread itself under T3. |
+| `launch [repo]` | yes, short | Preflight → Brief → Confirm → Start → Owner's thread. Starts an unattended `run`: prints the `/goal` line on Claude Code, and opens the run thread itself under T3. |
 | `run` | no | The loop `launch` starts. It plans and builds from the charter until `bin/acceptance` says DONE (with no charter, until every named spec is merged) or the turn bound, with at most one extension it grants itself, is reached. |
 
 Options for the commands above

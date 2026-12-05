@@ -5,7 +5,10 @@ Autopilot coordinates planning, implementation, review, and retrospectives acros
 ## Language
 
 **Orchestrator session**  
-The session accountable to the user for an entire Autopilot run. It coordinates work across tickets and owns delegation and escalation decisions.
+The run's lead. It coordinates work across tickets and owns delegation and escalation decisions inside the run. The owner talks to the owner's thread, not to it.
+
+**Owner's thread**  
+The thread the owner launched a run from. It watches the run, relays the owner's answers, and when the run stops checks its claims and reports the closing list. It never dispatches into a live run, and it hands long planning and building to their own sessions.
 
 **Role**  
 A kind of delegated work in a run (planner, builder, fixer, reviewer, arbiter, …) that a role route is chosen for.

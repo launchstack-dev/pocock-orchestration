@@ -3588,14 +3588,14 @@ def test_check_rule_a_disputed_ruling_cites_a_check_run_by_someone_other_than_th
             "A ruling on a disputed finding, a disputed test or an objection cites its check (a command, a grep, a named source or a mutation), run by an agent other than the one that made the claim.")
 
 
-def test_check_rule_with_no_check_a_finding_is_upheld_and_a_decision_follows_its_size() -> None:
+def test_check_rule_with_no_check_the_disputed_claim_is_upheld() -> None:
     _pinned(_live_sentences(_arbiter_paragraph()), "Ask's arbiter paragraph", _has("no check is possible"), "containing 'no check is possible'",
-            "When no check is possible the ruling says so; a disputed review finding is then upheld, and a decision follows its size.")
+            "When no check is possible the ruling says so, and the disputed finding, test or objection is upheld.")
 
 
-def test_check_rule_confidence_is_high_only_when_the_check_settles_the_question_as_worded() -> None:
-    _pinned(_live_sentences(_arbiter_paragraph()), "Ask's arbiter paragraph", _has("Confidence is high"), "containing 'Confidence is high'",
-            "Confidence is high when the check settles the question as worded, and low when it settles a narrower question or no check was possible.")
+def test_check_rule_on_a_disputed_ruling_confidence_is_high_only_when_the_check_settles_it() -> None:
+    _pinned(_live_sentences(_arbiter_paragraph()), "Ask's arbiter paragraph", _has("confidence is high"), "containing 'confidence is high'",
+            "On such a ruling, confidence is high when the check settles the question as worded, and low when it settles a narrower question or no check was possible.")
 
 
 def test_check_rule_t3_disputed_finding_cites_the_check_rule() -> None:

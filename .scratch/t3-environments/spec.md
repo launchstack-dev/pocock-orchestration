@@ -1,7 +1,7 @@
 # Portable Autopilot delegation in T3
 
 Status: ready-for-agent
-Blocked by: `.scratch/decision-criteria/spec.md` merged (both edit Roles and `T3.md`), the first product run's report (Ask is frozen until then, and the skills are symlinked live, so a run must not see them change), and the owner actions under Comments. Stage 3 also needs the owner's explicit yes: it changes where the run guard holds.
+Blocked by: stages 1 and 2, none: run control merged in PR #25, and on 2026-12-05 the owner moved them ahead of the first product run so that run can use Geekom ("Yes do it"). They touch Roles and `T3.md`, not Ask, and build while no run is live. Stage 2's Geekom pilot also waits on the owner signing Codex in there; the launching thread then trusts the run guard hook there (owner's yes, 2026-12-05). Stage 3 waits on the stage 2 pilot report and the owner's explicit yes: it changes where the run guard holds.
 
 ## Problem Statement
 

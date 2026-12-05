@@ -3522,11 +3522,6 @@ def test_review_status_each_status_is_defined() -> None:
             "`CLEAN` means no blocking finding, `FINDINGS` one or more, and `NOT ASSESSED` that the reviewer could not read the diff or the base, or gave no status line.")
 
 
-def test_review_status_the_merge_gate_requires_clean_for_this_head_on_every_review() -> None:
-    lines = [l for l in _merge_gate().splitlines() if "every ticket review" in l]
-    assert lines == ["- every ticket review and the PR review opens with **CLEAN** for this head under [Roles](#roles) **Review**; **FINDINGS** and **NOT ASSESSED** do not merge;"], f"the merge gate's review bullet must name the status line; found {lines}"
-
-
 def test_review_status_no_review_in_the_skill_is_called_clean_or_non_clean_in_lowercase() -> None:
     text = SKILL.read_text()
     # The security check keeps its own wording; it is not a ticket or PR review.
@@ -3552,4 +3547,30 @@ def test_review_status_glossary_defines_review_status_blocking_finding_and_nit()
 
 
 def test_review_status_how_it_works_states_the_gate_as_the_skill_does() -> None:
-    assert "- every ticket review and the PR review opens with CLEAN for the head;" in HOW_IT_WORKS.read_text()
+    assert "- every ticket review opens with CLEAN for its candidate, and the PR review with CLEAN for the head;" in HOW_IT_WORKS.read_text()
+
+
+def test_review_status_build_sends_a_review_that_is_not_clean_to_the_fixer() -> None:
+    _pinned(_live_sentences(section("build")), "build", _has("to the fixer with the findings"), "containing to the fixer with the findings",
+            "Send a review that is not **CLEAN** to the fixer with the findings under Roles' attempt rule and review the revised candidate.")
+
+
+def test_review_status_attempts_sends_a_fixer_only_after_a_review_that_is_not_clean() -> None:
+    attempts = next(p for p in roles_text().split("\n\n") if p.startswith("**Attempts.**"))
+    _pinned(_live_sentences(attempts), "Roles' Attempts", _has("send a fixer"), "containing 'send a fixer'",
+            "If a ticket attempt remains after a review that is not `CLEAN`, send a fixer and count the round toward that ticket's attempts.")
+
+
+def test_review_status_glossary_entries_say_what_each_term_means() -> None:
+    glossary = " ".join(GLOSSARY.read_text().split())
+    for entry in (
+        "**Review status** The first line of a ticket review or a PR review: `Review of <head> against <base>: CLEAN | FINDINGS | NOT ASSESSED (<reason>)`. The merge gate reads it for the head being merged.",
+        "**Blocking finding** A review finding that cites a file and line and the acceptance criterion, spec decision or documented standard it breaks. One or more makes the status FINDINGS.",
+        "**Nit** Any other review finding. It is recorded and never blocks a merge.",
+    ):
+        assert entry in glossary, f"GLOSSARY.md must say: {entry}"
+
+
+def test_review_status_the_gate_reads_each_ticket_review_at_its_candidate_and_the_pr_review_at_the_head() -> None:
+    lines = [l for l in _merge_gate().splitlines() if "every ticket review" in l]
+    assert lines == ["- every ticket review opens with **CLEAN** for its candidate and the PR review with **CLEAN** for this head, under [Roles](#roles) **Review**; **FINDINGS** and **NOT ASSESSED** do not merge;"], f"found {lines}"

@@ -3605,7 +3605,7 @@ def test_check_rule_t3_disputed_finding_cites_the_check_rule() -> None:
 
 def test_check_rule_glossary_arbiter_defines_confidence_by_the_check() -> None:
     entry = " ".join(GLOSSARY.read_text().split()).split("**Arbiter**", 1)[1].split("**Ask**", 1)[0]
-    assert "High confidence means its check settled the question as worded." in entry
+    assert "On a disputed finding, test or objection, high confidence means its check settled the question as worded; other rulings report confidence as before." in entry
 
 # decision-criteria 03: a progressing run extends itself once, and no stop drops the guard on a live writer.
 def _stop_sentences() -> list[str]:
@@ -3630,7 +3630,7 @@ def test_turn_bound_a_failing_test_or_the_extended_bound_stops_and_a_second_exte
 
 def test_stop_the_guard_stays_on_until_every_writer_is_confirmed_stopped() -> None:
     _pinned(_stop_sentences(), "run's Stop", _has("confirmed stopped"), "containing 'confirmed stopped'",
-            "At every stop, units in flight finish and the lead dispatches nothing new, and the guard stays on until every writer the run dispatched (queued, running, or with a reply that never arrived) has returned or is confirmed stopped; then run `~/.claude/skills/autopilot/bin/run-guard.sh off <run id>`.")
+            "At every stop, units in flight finish and the lead dispatches no new unit, and the guard stays on until every writer the run dispatched (queued, running, or with a reply that never arrived) has returned or is confirmed stopped; then run `~/.claude/skills/autopilot/bin/run-guard.sh off <run id>`.")
 
 
 def test_stop_an_unconfirmed_writer_is_pending_cleanup_and_keeps_the_guard() -> None:

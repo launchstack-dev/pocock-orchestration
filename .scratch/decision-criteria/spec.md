@@ -52,6 +52,7 @@ Six small rules, each in the step that already owns the subject. None adds a tie
 8. As the owner, I want a run that is not making progress to stop at the bound, and any second extension to be mine.
 9. As the owner, I want every writer still running or unconfirmed at any stop to keep the guard until it is confirmed stopped, so that no agent writes unguarded after the run ends.
 10. As the owner, I want the thread I launched from to tell me when the run stops and what it left for me, so that I never have to go and ask.
+10a. As the owner, I want my thread to hand long planning and building to their own sessions and keep only short results, so that a long dialogue never fills the context I steer from.
 11. As the owner, I want one answer to "which thread is in charge": the run's lead inside the run, my thread for everything I see.
 12. As the owner, I want a plan that needs more than five answers from me to stop and say the spec is too detailed, so that I re-scope once and don't answer nineteen questions.
 13. As the owner, I want the run-end retrospective to list the rulings that were later revised and count them, so that the next change to Ask is based on what went wrong.
@@ -80,6 +81,7 @@ Six small rules, each in the step that already owns the subject. None adds a tie
 - After **Start**, the owner's thread schedules a check on the run thread (every 20 minutes; T3's thread wait returns at once while delegates are pending, so it cannot be the wait). Each check reports the tally and ticket states in a line or two, and relays any owner answer to the run thread.
 - When the run stops, it checks the run's claims against evidence (merged PRs, the guard reading `run: none`, the base's suite line), reports the closing list with a recommendation per decision, and deletes the schedule.
 - It never dispatches into a live run and never works one of its units. Other work the owner sends it meanwhile is fine.
+- **It keeps a clean context.** The owner's thread holds decisions, links and short status, not long work. Attended planning (grilling through `to-tickets`, which need one context) runs in its own planning session: under T3 the owner's thread launches it and gives the owner its link, and in Claude Code the owner opens a new session. Building goes to a run or to `implement-spec`, which gives each ticket a fresh implementer. A result handed back to the owner's thread or to a run's lead is its status line, its evidence lines and its links; the detail stays in the delegate's thread and the tracker.
 - In Claude Code without T3 there is one session, which is both.
 
 **The owner-question cap** (`plan --auto`'s **End**). When a plan's sixth `human` entry would be posted, the plan stops asking: it ends with the list and one more entry recommending that the spec be re-scoped at product level. Returned entries and hard stops are not counted.

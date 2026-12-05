@@ -16,6 +16,7 @@ Under T3, after launch's **Start**, the launching thread schedules a check on th
 ## Acceptance criteria
 
 - [ ] A named step after launch's **Start** states the owner's thread, the scheduled check, the take-up at the stop, and that it never dispatches into a live run, as the spec words them. `T3.md` cites it.
+- [ ] The step says the owner's thread keeps a clean context: attended planning runs in its own planning session (a T3 link, or a new Claude Code session), building goes to a run or `implement-spec`, and a result handed back to it or to a run's lead is the status line, evidence lines and links, with the detail left in the delegate's thread and the tracker.
 - [ ] `GLOSSARY.md` names the owner's thread beside the orchestrator.
 - [ ] Claude Code without T3 is stated as one session that is both.
 - [ ] One test per rule, each shown red first.

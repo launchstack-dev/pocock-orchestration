@@ -162,11 +162,11 @@ Outside the flow: `/qa-only` and `/qa` test the running app by hand, and `/pstac
 | `plan [repo]` | yes (or `--auto-grill`) | `grill-with-docs` → UX (`/plan-design-review`, `/design-consultation`, `/design-shotgun` or `prototype`) → `codebase-design` + pstack red flags → `/plan-eng-review` → `to-spec` → `to-tickets`. |
 | `build [repo]` | no | Setup check → call `/autopilot verify` first when build is given `--prove` (needs pstack) → ticket-graph check → `implement-spec` → `/design-review` (UI) → Prove (**off by default**; `--prove` adds `verify-<app>` + `blast-radius`) → independent `claude -p` review → `/security-review` when Heavy or risky (anything but CLEAN parks the PR) → arbiter → merge gate → report. |
 | `verify [repo]` | yes | Creates the repo's verify skill if it is missing and refreshes it if stale. When called directly, it refreshes existing skills regardless of age. `build` calls it with `--prove`. Needs pstack. |
-| `harden` | yes | Runs `reflect` and `correct` to propose types, lint rules, or tests for repeat mistakes. Needs pstack. |
+| `harden` | yes | Runs `reflect` and `correct` to propose types, lint rules, or tests for repeat mistakes, then the decision review. Needs pstack. |
 | `routes [show \| set \| reset]` | yes | Shows or changes which harness and model runs each role, for this run, this repo or this machine. |
 | `charter` | yes | Writes `docs/agents/charter.md` and `docs/agents/acceptance.json` from your goals, dry-runs the checks and creates the parent issue: the standard an unattended run decides against. |
-| `launch [repo]` | yes, short | Preflight → Brief → Confirm → Start. Starts an unattended `run`: prints the `/goal` line on Claude Code, and opens the run thread itself under T3. |
-| `run` | no | The loop `launch` starts. It plans and builds from the charter until `bin/acceptance` says DONE (with no charter, until every named spec is merged) or the turn bound is reached. |
+| `launch [repo]` | yes, short | Preflight → Brief → Confirm → Start → Owner's thread. Starts an unattended `run`: prints the `/goal` line on Claude Code, and opens the run thread itself under T3. |
+| `run` | no | The loop `launch` starts. It plans and builds from the charter until `bin/acceptance` says DONE (with no charter, until every named spec is merged) or the turn bound, with at most one extension it grants itself, is reached. |
 
 Options for the commands above
 

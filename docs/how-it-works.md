@@ -64,7 +64,7 @@ flowchart TD
   triage -->|standalone ready issue| build
   plan["/autopilot plan<br/>flows → grill-with-docs → UX → codebase-design<br/>→ /plan-eng-review → to-spec → to-tickets"] --> build
   build["/autopilot build (unattended)"] --> merged[(merged PR)]
-  merged -->|every few builds| harden["/autopilot harden<br/>reflect → correct"]
+  merged -->|every few builds| harden["/autopilot harden<br/>reflect → correct → decision review"]
   merged -->|you ship| deploy["/land-and-deploy → /canary"]
 ```
 
@@ -91,7 +91,7 @@ flowchart TD
 
 The merge gate passes only when every one of these holds on the PR's current head:
 - Prove passed, if it ran;
-- every ticket review and the PR review are clean;
+- every ticket review opens with CLEAN for its candidate, and the PR review with CLEAN for the head;
 - `/security-review` is CLEAN for the head, if it was triggered;
 - the repo's CI entry point is green locally.
 

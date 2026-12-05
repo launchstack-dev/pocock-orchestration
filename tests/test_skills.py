@@ -545,9 +545,12 @@ def run_turn_steps() -> str:
 def test_run_keeps_a_turn_tally_that_stops_dispatch_at_n_minus_3() -> None:
     report = next(l for l in run_turn_steps().splitlines() if l.startswith("5. **Report"))
     assert "turn tally" in report, "the tally sits in the wave-report step"
-    assert "N minus 3" in report or "N − 3" in report, "it stops dispatching and writes the table at N minus 3"
     assert "check-ins" in report, "the tally counts background-task notices and check-ins"
-    assert "**Brief**" in report or "**Launcher**" in report, "the Report step names the condition's home so 'about N' and (b) resolve"
+    # decision-criteria 03: the bound moved to Stop; Report keeps only the tally.
+    stop = next(l for l in run_turn_steps().splitlines() if l.startswith("6. **Stop"))
+    assert "N minus 3" in stop, "Stop applies the bound at N minus 3"
+    assert "**Brief**" in stop, "Stop names the condition's home so 'about N' and (b) resolve"
+    assert "N minus 3" not in report, "Report no longer states the bound"
 
 
 def test_run_launcher_branch_a_updates_the_parent_checklist() -> None:
@@ -2582,9 +2585,7 @@ def test_run_guard_is_driven_by_on_off_and_status() -> None:
     first = next(l for l in run_sec.splitlines() if l.startswith("**First turn.**"))
     assert re.search(r"run-guard\.sh\S*\s+on\s+<run", first), "First turn must call run-guard.sh on <run id>"
     stop = next(l for l in run_sec.splitlines() if l.startswith("6. **Stop"))
-    report = next(l for l in run_sec.splitlines() if l.startswith("5. **Report"))
-    assert re.search(r"off\s+<run", stop), "Stop must name off <run id>"
-    assert re.search(r"off\s+<run", report), "the turn-bound stop in Report must name off <run id>"
+    assert re.search(r"off\s+<run", stop), "Stop must name off <run id>; the turn-bound stop lives there too (decision-criteria 03)"
     assert "status claude" in run_sec.split("**First turn.**", 1)[0], "run intro must check status claude"
     guard_step = section("setup").split("**Run guard, once per machine.**", 1)[1].split("\n   - Re-check", 1)[0]
     assert "status claude" in guard_step, "setup's Run guard step must check status claude"
@@ -2885,7 +2886,7 @@ def test_turn_tally_is_checkpointed_and_resumed_after_compaction() -> None:
     assert "latest" in reload, "Reload state must take the latest checkpoint's tally"
     report = step_text(run, "Report")
     assert re.search(tally_with_checkpoint, report), "run's Report must point the tally rule at the checkpoint, not only the wave report"
-    assert "n minus 3" in report, "the N-3 stop rule stays in Report"
+    assert "n minus 3" in step_text(run, "Stop"), "the N-3 rule lives in Stop (decision-criteria 03)"
 
 
 def test_no_charter_run_never_runs_acceptance_or_waits_for_a_list() -> None:
@@ -3489,3 +3490,264 @@ def test_live_sizing_a_returned_decision_approved_with_thumbs_up_is_still_recoun
 def test_live_sizing_a_resize_on_the_human_tier_runs_no_panel_and_recommends_the_answer_as_built() -> None:
     _pinned(_resize_sentences(), "Ask's re-size paragraph", _starts("Where that tier is `human`"), "starting 'Where that tier is `human`'",
             "Where that tier is `human` (the new size is Gated, or a charter line pins the topic to `human`), no panel or debate runs: its `human` entry recommends the answer as built and names the tickets already built on it.")
+
+
+# decision-criteria 01: every review opens with a status line, and the merge gate reads it.
+GLOSSARY = ROOT / "GLOSSARY.md"
+HOW_IT_WORKS = ROOT / "docs" / "how-it-works.md"
+REVIEW_LINE = "`Review of <head> against <base>: CLEAN | FINDINGS | NOT ASSESSED (<reason>)`"
+
+
+def _roles_review() -> str:
+    paragraphs = [p for p in roles_text().split("\n\n") if p.startswith("**Review.**")]
+    assert len(paragraphs) == 1, "## Roles must have exactly one **Review.** paragraph"
+    return paragraphs[0]
+
+
+def _merge_gate() -> str:
+    return section("build").split("**The merge gate**", 1)[1].split("**Hard stops.**", 1)[0]
+
+
+def test_review_status_roles_review_states_the_status_line() -> None:
+    _pinned(_live_sentences(_roles_review()), "Roles' Review", _has("open with"), "containing 'open with'",
+            f"A ticket review and a PR review each open with {REVIEW_LINE}.")
+
+
+def test_review_status_a_blocking_finding_cites_file_line_and_what_it_breaks_and_the_rest_are_nits() -> None:
+    _pinned(_live_sentences(_roles_review()), "Roles' Review", _has("blocking finding cites"), "containing 'blocking finding cites'",
+            "A blocking finding cites a file and line and the acceptance criterion, spec decision or documented standard it breaks; anything else is a nit, recorded and never blocking.")
+
+
+def test_review_status_each_status_is_defined() -> None:
+    _pinned(_live_sentences(_roles_review()), "Roles' Review", _has("`CLEAN` means"), "containing '`CLEAN` means'",
+            "`CLEAN` means no blocking finding, `FINDINGS` one or more, and `NOT ASSESSED` that the reviewer could not read the diff or the base, or gave no status line.")
+
+
+def test_review_status_no_review_in_the_skill_is_called_clean_or_non_clean_in_lowercase() -> None:
+    text = SKILL.read_text()
+    # The security check keeps its own wording; it is not a ticket or PR review.
+    stale = [m.group(0) for m in re.finditer(r"[^.\n]*\b(?:non-clean|a clean review|reviews? (?:is|are) clean|is clean)\b[^.\n]*", text) if "security" not in m.group(0).lower()]
+    assert not stale, f"SKILL.md must name the review status, not the word clean: {stale}"
+
+
+def test_review_status_build_and_attempts_use_the_status() -> None:
+    build = section("build")
+    assert "Confirm every ticket review's status line reads **CLEAN** for its candidate." in build
+    assert "The PR review's status line must read **CLEAN** for the head before merge." in build
+    assert "a ticket review that is not `CLEAN`" in roles_text()
+
+
+def test_review_status_t3_review_dispatch_asks_for_the_line_first() -> None:
+    assert "Require the status line from SKILL.md's [`## Roles`](SKILL.md#roles) **Review** as the first line of the result." in T3_GUIDE.read_text()
+
+
+def test_review_status_glossary_defines_review_status_blocking_finding_and_nit() -> None:
+    glossary = GLOSSARY.read_text()
+    for term in ("**Review status**", "**Blocking finding**", "**Nit**"):
+        assert term in glossary, f"GLOSSARY.md must define {term}"
+
+
+def test_review_status_how_it_works_states_the_gate_as_the_skill_does() -> None:
+    assert "- every ticket review opens with CLEAN for its candidate, and the PR review with CLEAN for the head;" in HOW_IT_WORKS.read_text()
+
+
+def test_review_status_build_sends_a_review_that_is_not_clean_to_the_fixer() -> None:
+    _pinned(_live_sentences(section("build")), "build", _has("to the fixer with the findings"), "containing to the fixer with the findings",
+            "Send a review that is not **CLEAN** to the fixer with the findings under Roles' attempt rule and review the revised candidate.")
+
+
+def test_review_status_attempts_sends_a_fixer_only_after_a_review_that_is_not_clean() -> None:
+    attempts = next(p for p in roles_text().split("\n\n") if p.startswith("**Attempts.**"))
+    _pinned(_live_sentences(attempts), "Roles' Attempts", _has("send a fixer"), "containing 'send a fixer'",
+            "If a ticket attempt remains after a review that is not `CLEAN`, send a fixer and count the round toward that ticket's attempts.")
+
+
+def test_review_status_glossary_entries_say_what_each_term_means() -> None:
+    glossary = " ".join(GLOSSARY.read_text().split())
+    for entry in (
+        "**Review status** The first line of a ticket review or a PR review: `Review of <head> against <base>: CLEAN | FINDINGS | NOT ASSESSED (<reason>)`. The merge gate reads a ticket review's line for its candidate and the PR review's for the head being merged.",
+        "**Blocking finding** A review finding that cites a file and line and the acceptance criterion, spec decision or documented standard it breaks. One or more makes the status FINDINGS.",
+        "**Nit** Any other review finding. It is recorded and never blocks a merge.",
+    ):
+        assert entry in glossary, f"GLOSSARY.md must say: {entry}"
+
+
+def test_review_status_the_gate_reads_each_ticket_review_at_its_candidate_and_the_pr_review_at_the_head() -> None:
+    lines = [l for l in _merge_gate().splitlines() if "every ticket review" in l]
+    assert lines == ["- every ticket review opens with **CLEAN** for its candidate and the PR review with **CLEAN** for this head, under [Roles](#roles) **Review**; **FINDINGS** and **NOT ASSESSED** do not merge;"], f"found {lines}"
+
+
+# decision-criteria 02: a disputed ruling cites a check someone else ran, and confidence means the check settled it.
+def _arbiter_paragraph() -> str:
+    paragraph = next((p for p in ask_section().split("\n\n") if p.startswith("**The arbiter**")), None)
+    assert paragraph, "Ask must define **The arbiter**"
+    return paragraph
+
+
+def test_check_rule_a_disputed_ruling_cites_a_check_run_by_someone_other_than_the_claimant() -> None:
+    _pinned(_live_sentences(_arbiter_paragraph()), "Ask's arbiter paragraph", _has("cites its check"), "containing 'cites its check'",
+            "A ruling on a disputed finding, a disputed test or an objection cites its check (a command, a grep, a named source or a mutation), run by an agent other than the one that made the claim.")
+
+
+def test_check_rule_with_no_check_the_disputed_claim_is_upheld() -> None:
+    _pinned(_live_sentences(_arbiter_paragraph()), "Ask's arbiter paragraph", _has("no check is possible"), "containing 'no check is possible'",
+            "When no check is possible the ruling says so, and the safer outcome wins: a disputed finding or objection is upheld, a disputed acceptance check counts as `red`, and a test the builder disputes stands.")
+
+
+def test_check_rule_on_a_disputed_ruling_confidence_is_high_only_when_the_check_settles_it() -> None:
+    _pinned(_live_sentences(_arbiter_paragraph()), "Ask's arbiter paragraph", _has("confidence is high"), "containing 'confidence is high'",
+            "On such a ruling, confidence is high when the check settles the question as worded, and low when it settles a narrower question or no check was possible.")
+
+
+def test_check_rule_t3_disputed_finding_cites_the_check_rule() -> None:
+    assert "For a disputed finding, ask the arbiter to uphold or dismiss using the finding, the builder's rebuttal, the base and candidate SHAs, and the check [Ask](SKILL.md#ask)'s arbiter requires." in T3_GUIDE.read_text()
+
+
+def test_check_rule_glossary_arbiter_defines_confidence_by_the_check() -> None:
+    entry = " ".join(GLOSSARY.read_text().split()).split("**Arbiter**", 1)[1].split("**Ask**", 1)[0]
+    assert "On a disputed finding, test or objection, high confidence means its check settled the question as worded; other rulings report confidence as before." in entry
+
+# decision-criteria 03: a progressing run extends itself once, and no stop drops the guard on a live writer.
+def _stop_sentences() -> list[str]:
+    stop = next(l for l in run_turn_steps().splitlines() if l.startswith("6. **Stop"))
+    return _live_sentences(stop)
+
+
+def test_turn_bound_at_n_minus_3_the_lead_holds_dispatch_and_applies_the_progress_test() -> None:
+    _pinned(_stop_sentences(), "run's Stop", _has("N minus 3"), "containing 'N minus 3'",
+            "Use the bound N from launch's **Brief**: when the tally reaches N minus 3, the lead dispatches nothing new and applies one test: something merged in the last 10 turns, no unit is on its third attempt, and every remaining ticket is unblocked or waits only on a ticket in progress.")
+
+
+def test_turn_bound_a_passing_test_grants_one_capped_extension_with_its_evidence() -> None:
+    _pinned(_stop_sentences(), "run's Stop", _has("grants one extension"), "containing 'grants one extension'",
+            "If it passes, the lead grants one extension of the remaining tickets times the run's average turns per finished ticket, capped at half of N, records the test's evidence and the new bound in its checkpoint, and dispatches again.")
+
+
+def test_turn_bound_a_failing_test_or_the_extended_bound_stops_and_a_second_extension_is_the_owners() -> None:
+    _pinned(_stop_sentences(), "run's Stop", _has("further extension"), "containing 'further extension'",
+            "If it fails, and at the extended bound, the run stops under (b) in launch's **Brief**, and a further extension is a human entry per [Ask](#ask).")
+
+
+def test_stop_the_guard_stays_on_until_every_writer_is_confirmed_stopped() -> None:
+    _pinned(_stop_sentences(), "run's Stop", _has("confirmed stopped"), "containing 'confirmed stopped'",
+            "At every stop, units in flight finish and the lead dispatches no new unit, and the guard stays on until every writer the run dispatched (queued, running, or with a reply that never arrived) has returned or is confirmed stopped; then run `~/.claude/skills/autopilot/bin/run-guard.sh off <run id>`.")
+
+
+def test_stop_an_unconfirmed_writer_is_pending_cleanup_and_keeps_the_guard() -> None:
+    _pinned(_stop_sentences(), "run's Stop", _has("pending cleanup"), "containing 'pending cleanup'",
+            "A writer that can't be confirmed is listed in the final table as pending cleanup, and the guard stays on for it.")
+
+
+def test_turn_bound_a_relaunched_run_counts_from_zero() -> None:
+    _pinned(_stop_sentences(), "run's Stop", _has("counts its tally from zero"), "containing 'counts its tally from zero'",
+            "A run that launch relaunches counts its tally from zero against the N in its new brief.")
+    assert "unless launch relaunched the run" in step_text(section("run"), "Reload state"), "Reload state must not resume a relaunched run's old tally"
+
+
+def test_turn_bound_the_goal_line_carries_the_extension() -> None:
+    assert "If not done by about <N> turns, or by the end of one extension the lead grants under run's Stop, stop under (b)." in section("launch")
+
+
+def test_turn_bound_no_stop_path_turns_the_guard_off_before_writers_are_confirmed() -> None:
+    sentences = _live_sentences(run_turn_steps())
+    offs = [s for s in sentences if "run-guard.sh off <run id>" in s]
+    assert offs and all("confirmed stopped" in s for s in offs), f"every guard-off in the run loop waits for writers: {offs}"
+
+
+def test_turn_bound_the_docs_say_a_progressing_run_extends_itself_once() -> None:
+    reference = (ROOT / "docs" / "reference.md").read_text()
+    assert "At the bound a run that is still making progress extends itself once; a second extension is yours." in reference
+    for doc in (README, ROOT / "docs" / "reference.md"):
+        assert "or the turn bound, with at most one extension it grants itself, is reached." in doc.read_text(), f"{doc.name} must say the run may extend once"
+
+
+# decision-criteria 04: the launching thread stays the owner's thread and keeps a clean context.
+OWNERS_THREAD = [
+    "Under T3, the thread that ran launch is the owner's thread, and the run's lead stays the orchestrator of that run.",
+    "After **Start** it schedules a check on the run thread every 20 minutes, because T3's thread wait returns at once while delegates are pending.",
+    "A relaunch deletes any earlier schedule for the same run id before it schedules a new one.",
+    "Each check reports the turn tally and each ticket's state in a line or two, and relays any owner answer to the run thread.",
+    "When the run stops, it checks the run's claims against evidence (merged PRs, the guard reading `run: none`, the base's full-suite line), reports the status table and the closing list with a recommended answer per decision, and deletes the schedule.",
+    "It never dispatches into a live run and never works one of its units; other work the owner sends it meanwhile is fine.",
+    "It keeps a clean context: attended planning runs in its own planning session (under T3 the owner's thread launches it and gives the owner its link; in Claude Code the owner opens a new session), building goes to a run or to `implement-spec`, and a result handed back to it or to a run's lead is its status line, evidence lines and links, with the detail left in the delegate's thread and the tracker.",
+    "In Claude Code without T3 the session that types the `/goal` line is both.",
+]
+
+
+def _owners_thread_step() -> str:
+    launch = section("launch")
+    assert "5. **Owner's thread.**" in launch, "launch must have an **Owner's thread** step after **Start**"
+    assert launch.index("4. **Start.**") < launch.index("5. **Owner's thread.**"), "**Owner's thread** follows **Start**"
+    return launch.split("5. **Owner's thread.**", 1)[1]
+
+
+@pytest.mark.parametrize("sentence", OWNERS_THREAD, ids=range(len(OWNERS_THREAD)))
+def test_owners_thread_step_states_each_rule(sentence: str) -> None:
+    assert sentence in " ".join(_owners_thread_step().split()), f"launch's Owner's thread must say: {sentence}"
+
+
+def test_owners_thread_t3_hands_the_launching_thread_to_the_step() -> None:
+    assert "The launching thread then follows launch's **Owner's thread** in SKILL.md." in T3_GUIDE.read_text()
+
+
+def test_owners_thread_glossary_names_both_roles() -> None:
+    glossary = " ".join(GLOSSARY.read_text().split())
+    assert "**Owner's thread** The thread the owner launched a run from." in glossary
+    assert "**Orchestrator session** The run's lead." in glossary
+
+
+def test_owners_thread_the_docs_list_it_after_start() -> None:
+    for doc in (README, ROOT / "docs" / "reference.md"):
+        assert "Preflight → Brief → Confirm → Start → Owner's thread." in doc.read_text(), f"{doc.name} must list the Owner's thread step"
+
+
+# decision-criteria 05: a plan that needs more than five owner answers stops and re-scopes.
+def test_question_cap_plan_auto_end_stops_at_the_sixth_human_entry() -> None:
+    end = next(l for l in plan_auto_section().splitlines() if l.startswith("- **End.**"))
+    _pinned(_live_sentences(end), "plan --auto's End", _has("sixth `human` entry"), "containing 'sixth `human` entry'",
+            "When a plan's sixth `human` entry would be posted, the plan stops asking and ends with its list and one more entry recommending that the spec be re-scoped at product level; returned entries and hard stops are not counted.")
+
+
+# decision-criteria 06: the run-end retrospective counts revised rulings.
+DECISION_REVIEW = "Before the final status, a fresh delegate on the retrospective route runs the decision review: it lists each ruling later revised (an owner's ✗ or an answer against a recommendation, an upward re-size, a dismissed finding raised again), counts rulings made, rulings revised and rulings with no check possible, and proposes each change as a human entry per [Ask](#ask); it never edits the skill."
+
+
+def test_decision_review_runs_at_every_stop_and_never_edits_the_skill() -> None:
+    _pinned(_stop_sentences(), "run's Stop", _has("decision review"), "containing 'decision review'", DECISION_REVIEW)
+
+
+def test_decision_review_harden_runs_it_too() -> None:
+    harden = section("harden")
+    assert "2. **Decision review.** Only when you run `/autopilot harden`, never from run's **Pick the next unit from the state**, run the decision review from run's **Stop** over the runs since the last harden." in harden
+    assert "decision review" not in harden.split("2. **Decision review.**")[0]
+
+
+def test_decision_review_t3_finish_is_the_same_delegate() -> None:
+    assert "In a run it is the same delegate as the decision review in SKILL.md's run **Stop**, not a second one." in T3_GUIDE.read_text()
+
+
+def test_reload_state_resumes_the_extended_bound() -> None:
+    assert "resume the turn tally and any extended bound from the latest checkpoint" in section("run")
+
+
+def test_orchestrator_is_the_session_that_runs_run() -> None:
+    assert "The session that runs `run` is the **orchestrator**" in roles_text()
+    assert "- orchestrator, which is the session that runs `run`;" in (ROOT / "docs" / "reference.md").read_text()
+
+
+def test_decision_review_never_runs_from_the_mid_run_harden_call() -> None:
+    pick = step_text(section("run"), "Pick the next unit from the state")
+    assert "harden's **reflect and correct**" in pick
+    assert "decision review" not in pick
+
+
+def test_glossary_owners_thread_is_t3_only() -> None:
+    glossary = (ROOT / "GLOSSARY.md").read_text()
+    assert "Under T3 the owner talks to the owner's thread, not to it." in glossary
+    assert "In Claude Code without T3, one session is both." in glossary
+
+
+def test_harden_rows_name_the_decision_review() -> None:
+    assert "for repeat mistakes, then the decision review. Needs pstack." in README.read_text()
+    assert "lint rules or tests, then the decision review. Needs pstack." in (ROOT / "docs" / "reference.md").read_text()
+    assert "reflect → correct → decision review" in (ROOT / "docs" / "how-it-works.md").read_text()

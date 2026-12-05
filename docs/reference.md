@@ -17,9 +17,9 @@ In Claude Code the command is `/autopilot <command>`. In Codex it is `$autopilot
 | `plan [repo]` | attended by default | flows → `grill-with-docs` → UX → `codebase-design` → `/plan-eng-review` → `to-spec` → `to-tickets`. |
 | `build [repo]` | unattended | Builds ready tickets, reviews them, and merges through the merge gate. |
 | `verify [repo]` | attended | Creates or refreshes the repo's `verify-<app>` skill. It is used only with `--prove`. Needs pstack. |
-| `harden` | attended | Runs `/pstack:reflect`, then `/pstack:correct`, which turns repeat mistakes into types, lint rules or tests. Needs pstack. |
-| `launch [repo]` | attended, short | Preflight → Brief → Confirm → Start. It starts an unattended `run`, running `charter` first when there is no charter. |
-| `run` | unattended | The long loop that `launch` starts: plan and build from the charter until `bin/acceptance` says DONE (with no charter, until every named spec is merged) or the turn bound is reached. You don't type it yourself. |
+| `harden` | attended | Runs `/pstack:reflect`, then `/pstack:correct`, which turns repeat mistakes into types, lint rules or tests, then the decision review. Needs pstack. |
+| `launch [repo]` | attended, short | Preflight → Brief → Confirm → Start → Owner's thread. It starts an unattended `run`, running `charter` first when there is no charter. |
+| `run` | unattended | The long loop that `launch` starts: plan and build from the charter until `bin/acceptance` says DONE (with no charter, until every named spec is merged) or the turn bound, with at most one extension it grants itself, is reached. You don't type it yourself. |
 
 The `flows` skill (`skills/flows/`) is also available on its own: it maps the user flows a feature serves before planning.
 
@@ -38,7 +38,7 @@ The `flows` skill (`skills/flows/`) is also available on its own: it maps the us
 
 `launch` also accepts these in plain words:
 
-- **A turn bound**, for example "for 200 turns". The default is 100. Launch can recommend one: about 10 turns per ticket per review round, plus 5 per long gate, with a minimum of 40.
+- **A turn bound**, for example "for 200 turns". The default is 100. Launch can recommend one: about 10 turns per ticket per review round, plus 5 per long gate, with a minimum of 40. At the bound a run that is still making progress extends itself once; a second extension is yours.
 - **Named specs**, for example "build specs X and Y". These are needed when the charter isn't merged yet.
 - **Run notes**, for example "skip the mobile layout". They are posted as one comment on the parent and apply to this run only.
 
@@ -59,7 +59,7 @@ A route is the harness, model and options for one role. Routes are resolved in l
 ```
 
 The roles are:
-- orchestrator, which is the session itself;
+- orchestrator, which is the session that runs `run`;
 - planner, heavy-review and arbiter;
 - independent code review;
 - builder and fixer;

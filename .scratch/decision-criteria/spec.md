@@ -1,6 +1,6 @@
 # Spec: run control (a checkable review, a checkable ruling, the turn bound, and who takes a run back up)
 
-**Status:** ready-for-agent
+**Status:** resolved via PR #25
 **Category:** enhancement
 **Blocked by:** None. `.scratch/decision-sizing/spec.md` is merged (PR #23 and PR #24), and this spec is written against that text.
 **Source:** the architecture review of 2026-12-04 and its grilling with the owner; then the owner's review of the merged skill against the two research runs in `docs/research/autonomous-*` on the same day, which cut this spec down ("ok go" to five recommendations). The first version of this spec is in git history at `650cfce`.
@@ -117,3 +117,9 @@ Six small rules, each in the step that already owns the subject. None adds a tie
 
 - 2026-12-05: tickets 01 to 06 published after the owner approved the slicing ("Go"). All edit `SKILL.md`, so they build in order, one at a time.
 - 2026-12-05, ticket 02 review (CLEAN on its own definition: three nits, no blocking finding): the check rule's no-check outcome is now "upheld" at every caller, and the confidence definition covers disputed rulings only. Both are the launching thread's readings of the spec, made so that a panel or debate has one answer and undisputed rulings don't reach the owner through `escalate`; the owner may veto either. Carried nit: the debate bullet and ADR-0003 describe the ruling's shape without the check.
+- 2026-12-05: built and merged in PR #25 (squash `aadbc92`). Every ticket review and the PR review ended CLEAN for their heads; full suite 641 passed. Carried nits, none blocking, for the product run to confirm or drop:
+  - 01 N1: a NOT ASSESSED review goes to the fixer "with the findings", though it has none. 01 N2: the blocking-finding check's security exclusion.
+  - 02 F3 (also PR N5): the debate bullet and ADR-0003 describe a ruling without its check. 02 F5: only a builder's test dispute is covered.
+  - 03 F2: "the extended bound" could be read from N or from N minus 3. 03 F3: First turn's guard-off and launch's T3 stop satisfy "at every stop" only implicitly.
+  - 06 N1: what a 👍 on the re-scope entry does when the plan resumes, and whether the count restarts. 06 N2: the cap's order against a re-size's sixth entry.
+  - PR N1: when a writer is pending cleanup the guard does not read `run: none`; the owner's thread should report the writer and the `off` command. PR N3: the extension's average is undefined when no ticket has finished. PR N4: the README and how-it-works sequence diagrams show neither the owner's thread nor the extension. Recheck N1: GLOSSARY's "as before" has no referent.

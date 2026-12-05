@@ -1,6 +1,6 @@
 # 02: A disputed ruling cites a check someone else ran
 
-Status: ready-for-agent
+Status: resolved via PR #25
 Blocked by: 01
 Weight: Standard. It changes what an arbiter ruling must rest on.
 Decisions: None

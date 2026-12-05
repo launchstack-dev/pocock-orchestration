@@ -1,6 +1,6 @@
 # 04: The launching thread stays the owner's thread and takes the run back up
 
-Status: ready-for-agent
+Status: resolved via PR #25
 Blocked by: 03
 Weight: Standard. It changes who reports a run's result to the owner.
 Decisions: None

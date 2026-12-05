@@ -1,6 +1,6 @@
 # 01: Every review opens with a status line, and the merge gate reads it
 
-Status: ready-for-agent
+Status: resolved via PR #25
 Blocked by: None (can start immediately)
 Weight: Standard. It changes what the merge gate accepts as a clean review.
 Decisions: None

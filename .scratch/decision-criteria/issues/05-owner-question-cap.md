@@ -1,6 +1,6 @@
 # 05: A plan that needs more than five owner answers stops and re-scopes
 
-Status: ready-for-agent
+Status: resolved via PR #25
 Blocked by: 04
 Weight: Lite. One rule in plan's **End**.
 Decisions: None

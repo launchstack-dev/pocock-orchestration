@@ -1,6 +1,6 @@
 # 03: A progressing run extends itself once, and no stop drops the guard on a live writer
 
-Status: ready-for-agent
+Status: resolved via PR #25
 Blocked by: 02
 Weight: Standard. It changes when a run ends and when the guard turns off.
 Decisions: None

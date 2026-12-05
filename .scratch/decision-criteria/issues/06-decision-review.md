@@ -1,6 +1,6 @@
 # 06: The run-end retrospective counts revised rulings
 
-Status: ready-for-agent
+Status: resolved via PR #25
 Blocked by: 05
 Weight: Lite. One step in run's **Stop**.
 Decisions: None
